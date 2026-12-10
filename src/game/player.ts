@@ -12,6 +12,14 @@ const SPEED_CROUCH = 0.85;
 const PITCH_LIMIT = 1.45;
 /** Radians per mouse pixel at sensitivity 5. */
 const LOOK_BASE = 0.0021;
+/**
+ * Mouse deltas above this (CSS px in one event) are browser glitches, not
+ * hand movement: pointer lock in Chromium occasionally reports a huge jump
+ * (often right after locking), which would snap the view sideways.
+ */
+const MAX_MOUSE_STEP = 300;
+/** Ignore mouse input this long after the lock engages (its first event is the cursor jump). */
+const LOCK_SETTLE_MS = 80;
 /** Radians per second for arrow-key look. */
 const KEY_LOOK = 1.9;
 
@@ -43,6 +51,10 @@ export class Player {
   private readonly onKeyUp = (e: KeyboardEvent) => this.held.delete(e.code);
   private readonly onBlur = () => this.held.clear();
   private readonly onMouse = (e: MouseEvent) => this.look(e);
+  private settleUntil = 0;
+  private readonly onLockChange = () => {
+    if (this.locked) this.settleUntil = performance.now() + LOCK_SETTLE_MS;
+  };
 
   constructor(private lockTarget: HTMLElement) {
     this.camera = new THREE.PerspectiveCamera(settings.get().controls.fov, 16 / 9, 0.05, 60);
@@ -51,6 +63,7 @@ export class Player {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     document.addEventListener('mousemove', this.onMouse);
+    document.addEventListener('pointerlockchange', this.onLockChange);
     this.unsub = settings.subscribe(() => this.refreshFov());
     this.refreshFov();
   }
@@ -67,10 +80,17 @@ export class Player {
   /** Asks for pointer lock; resolves false where the browser refuses. */
   async lock(): Promise<boolean> {
     if (this.locked) return true;
+    type LockFn = (opts?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
+    const request = this.lockTarget.requestPointerLock.bind(this.lockTarget) as unknown as LockFn;
     try {
-      await (this.lockTarget.requestPointerLock() as unknown as Promise<void> | undefined);
+      // raw mouse input (no OS acceleration) where the browser supports it
+      await request({ unadjustedMovement: true });
     } catch {
-      return false;
+      try {
+        await request();
+      } catch {
+        return false;
+      }
     }
     return this.locked;
   }
@@ -93,6 +113,8 @@ export class Player {
 
   private look(e: MouseEvent): void {
     if (!this.enabled || !this.locked) return;
+    if (performance.now() < this.settleUntil) return;
+    if (Math.abs(e.movementX) > MAX_MOUSE_STEP || Math.abs(e.movementY) > MAX_MOUSE_STEP) return;
     const c = settings.get().controls;
     const k = LOOK_BASE * (c.sensitivity / 5);
     this.yaw -= e.movementX * k;
@@ -195,6 +217,7 @@ export class Player {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     document.removeEventListener('mousemove', this.onMouse);
+    document.removeEventListener('pointerlockchange', this.onLockChange);
     this.unsub();
   }
 }
