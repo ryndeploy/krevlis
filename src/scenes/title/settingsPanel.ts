@@ -52,12 +52,18 @@ interface HeaderRow {
 }
 type Row = OptionRow | SliderRow | KeyRow | ButtonRow | HeaderRow;
 
+/** Gap between slider ticks while dragging or holding an arrow key. */
+const SLIDER_TICK_MS = 120;
+
 export class SettingsPanel extends Panel {
   private tab: Tab = 'graphics';
   private rows: Row[] = [];
   private rowEls: HTMLElement[] = [];
   private index = 0;
   private listening: GameAction | null = null;
+  /** The slider being dragged with the mouse; row hover is ignored meanwhile. */
+  private dragging: HTMLInputElement | null = null;
+  private sliderTickAt = 0;
   private tabsEl: HTMLElement;
   private listEl: HTMLElement;
   private unsub: () => void;
@@ -248,7 +254,9 @@ export class SettingsPanel extends Panel {
     if (row.kind === 'header') return h('div', { class: 'row-header', i18n: row.label });
 
     const el = h('div', { class: `row row--${row.kind}` });
-    el.addEventListener('mouseenter', () => this.setIndex(i, true));
+    el.addEventListener('mouseenter', () => {
+      if (!this.dragging) this.setIndex(i, true);
+    });
 
     if (row.kind === 'button') {
       const b = h('button', { class: 'row-button', type: 'button', i18n: row.label });
@@ -285,10 +293,24 @@ export class SettingsPanel extends Panel {
         step: row.step,
         class: 'slider',
       }) as HTMLInputElement;
-      range.addEventListener('input', () => {
-        row.set(Number(range.value));
+      let last = Number(range.value);
+      range.addEventListener('pointerdown', () => {
+        this.dragging = range;
+        last = row.get(settings.get());
+        window.addEventListener('pointerup', () => (this.dragging = null), { once: true });
       });
-      range.addEventListener('change', () => audio.move());
+      range.addEventListener('input', () => {
+        const v = Number(range.value);
+        row.set(v);
+        if (v !== last) this.sliderTick();
+        last = v;
+      });
+      // release: make sure the final value is the one stored
+      range.addEventListener('change', () => {
+        this.dragging = null;
+        row.set(Number(range.value));
+        this.refreshValues();
+      });
       el.append(
         label,
         h('div', { class: 'row-control' }, [range, h('span', { class: 'row-value row-value--num' })]),
@@ -382,10 +404,18 @@ export class SettingsPanel extends Panel {
       const v = Math.min(row.max, Math.max(row.min, +(row.get(s) + dir * row.step).toFixed(3)));
       if (v !== row.get(s)) {
         row.set(v);
-        audio.move();
+        this.sliderTick();
       }
     }
     this.refreshValues();
+  }
+
+  /** Slider feedback: the usual tick, at most once per SLIDER_TICK_MS while a value keeps changing. */
+  private sliderTick(): void {
+    const now = performance.now();
+    if (now - this.sliderTickAt < SLIDER_TICK_MS) return;
+    this.sliderTickAt = now;
+    audio.move();
   }
 
   private listen(action: GameAction): void {
