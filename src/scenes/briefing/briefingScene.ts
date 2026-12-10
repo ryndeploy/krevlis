@@ -19,7 +19,7 @@ export class BriefingScene implements Layer {
   private done = false;
 
   constructor(private stage: HTMLElement) {
-    this.pages = [this.controlsPage(), this.textPage('2', 'brief.p2.title', null, ['brief.p2.l1', 'brief.p2.l2', 'brief.p2.l3']),
+    this.pages = [this.controlsPage(), this.textPage('2', 'brief.p2.title', null, ['brief.p2.l1', 'brief.p2.esc', 'brief.p2.l2', 'brief.p2.l3']),
       this.textPage('3', 'brief.p3.title', 'brief.p3.lead', ['brief.p3.l1', 'brief.p3.l2', 'brief.p3.l3'], true),
       this.textPage('4', 'brief.p4.title', null, ['brief.p4.l1', 'brief.p4.l2', 'brief.p4.l3'])];
     this.prevBtn = h('button', { class: 'brief-btn', type: 'button', i18n: 'brief.prev' });
