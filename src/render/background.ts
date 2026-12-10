@@ -88,10 +88,13 @@ void main() {
 }
 `;
 
+export type CameraMode = 'title' | 'cctv' | 'approach';
+
 interface Tube {
   mesh: THREE.Mesh;
   light: THREE.PointLight;
   base: number;
+  initialMode: 'steady' | 'flicker';
   mode: 'steady' | 'flicker' | 'dead';
   nextEvent: number;
   off: boolean;
@@ -127,6 +130,7 @@ export class Background {
   /** Eased parallax offset actually applied to the camera. */
   private view = new THREE.Vector2();
   private parallax = true;
+  private camMode: CameraMode = 'title';
   private renderScale = 1;
   private pixelCap = 2;
   private msaa = 4;
@@ -288,7 +292,7 @@ export class Background {
       light.position.set(0, H - 0.25, z);
       this.scene.add(light);
       const mode: Tube['mode'] = i === 2 || i === 6 ? 'flicker' : 'steady';
-      this.tubes.push({ mesh, light, base, mode, nextEvent: 2 + Math.random() * 4, off: false });
+      this.tubes.push({ mesh, light, base, initialMode: mode, mode, nextEvent: 2 + Math.random() * 4, off: false });
     });
 
     // cold backlight at the far end so the figure reads as a silhouette
@@ -353,6 +357,34 @@ export class Background {
     this.dimTarget = v;
   }
 
+  /**
+   * Camera framing. 'title' is the menu shot; 'cctv' a fixed high corner
+   * security camera; 'approach' looks straight down the corridor (opening).
+   * Switching back to 'title' also resets the lingering-on-title changes.
+   */
+  setCameraMode(mode: CameraMode): void {
+    this.camMode = mode;
+    this.camera.fov = mode === 'cctv' ? 66 : mode === 'approach' ? 52 : 58;
+    this.camera.updateProjectionMatrix();
+    if (mode === 'title') {
+      this.setFigure(-20.2, true);
+      this.doorOpenTarget = 0;
+      this.tubes.forEach((tb) => (tb.mode = tb.initialMode));
+    }
+  }
+
+  /** Place the silhouette immediately (the opening drives it directly). */
+  setFigure(z: number, visible: boolean): void {
+    this.figureZ = this.figureTargetZ = z;
+    this.figure.position.z = z;
+    this.figure.visible = visible;
+  }
+
+  /** Kill or restore every tube at once (hard cuts in the opening). */
+  setLightsOut(out: boolean): void {
+    this.tubes.forEach((tb) => (tb.mode = out ? 'dead' : tb.initialMode));
+  }
+
   /** Small changes the longer the player lingers on the title screen. */
   setIdleStage(stage: number): void {
     if (stage >= 1) this.figureTargetZ = -15.6;
@@ -382,7 +414,6 @@ export class Background {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = 58;
     this.camera.updateProjectionMatrix();
     const rw = Math.max(1, Math.round(w * pr));
     const rh = Math.max(1, Math.round(h * pr));
@@ -410,9 +441,19 @@ export class Background {
     this.view.x += (tx - this.view.x) * ease;
     this.view.y += (ty - this.view.y) * ease;
     const v = this.view;
-    this.camera.position.set(-0.95 + swayX + v.x * 0.04, 1.62 + swayY - v.y * 0.02, 2.2);
-    this.camera.lookAt(-5.6 + swayX * 2 + v.x * 0.3, 1.38 + swayY - v.y * 0.12, -24);
-    this.camera.rotation.z += Math.sin(t * 0.13) * 0.004;
+    if (this.camMode === 'cctv') {
+      // bolted to the ceiling corner: no sway, only a faint mount vibration
+      const j = Math.sin(t * 37) * 0.0015;
+      this.camera.position.set(1.3, 2.72, 3.4);
+      this.camera.lookAt(-0.35 + j, 0.5, -15);
+    } else if (this.camMode === 'approach') {
+      this.camera.position.set(swayX * 0.6, 1.6 + swayY * 0.6, 2.2);
+      this.camera.lookAt(0.05 + swayX, 1.5 + swayY, -24);
+    } else {
+      this.camera.position.set(-0.95 + swayX + v.x * 0.04, 1.62 + swayY - v.y * 0.02, 2.2);
+      this.camera.lookAt(-5.6 + swayX * 2 + v.x * 0.3, 1.38 + swayY - v.y * 0.12, -24);
+      this.camera.rotation.z += Math.sin(t * 0.13) * 0.004;
+    }
 
     // tubes
     for (const tube of this.tubes) {
@@ -420,6 +461,7 @@ export class Background {
       if (tube.mode === 'dead') {
         tube.light.intensity = 0;
         (tube.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x1a1d1d);
+        tube.off = false;
         continue;
       }
       if (tube.mode === 'flicker' && tube.nextEvent <= 0) {

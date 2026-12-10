@@ -252,10 +252,14 @@ class AudioEngine {
     n.connect(bp).connect(ng).connect(pan);
     n.start(t, rand(0, 1), dur + 0.3);
 
-    // garbled voice on the voice bus
+    this.garbledVoice(t, dur, pan.pan.value, 1);
+  }
+
+  /** Formant-filtered sawtooth that reads as unintelligible speech. */
+  private garbledVoice(t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
+    const ctx = this.ctx!;
     const v = ctx.createOscillator();
     v.type = 'sawtooth';
-    const base = rand(95, 140);
     v.frequency.setValueAtTime(base, t + 0.12);
     for (let k = 0.2; k < dur; k += rand(0.12, 0.28)) v.frequency.linearRampToValueAtTime(base * rand(0.8, 1.35), t + k);
     const f1 = ctx.createBiquadFilter();
@@ -271,12 +275,12 @@ class AudioEngine {
     const vg = ctx.createGain();
     vg.gain.setValueAtTime(0.0001, t);
     for (let k = 0.15; k < dur - 0.1; k += rand(0.15, 0.35)) {
-      vg.gain.linearRampToValueAtTime(rand(0.01, 0.05), t + k);
-      vg.gain.linearRampToValueAtTime(rand(0.0, 0.01), t + k + 0.08);
+      vg.gain.linearRampToValueAtTime(rand(0.01, 0.05) * level, t + k);
+      vg.gain.linearRampToValueAtTime(rand(0.0, 0.01) * level, t + k + 0.08);
     }
     vg.gain.linearRampToValueAtTime(0.0001, t + dur);
     const vpan = ctx.createStereoPanner();
-    vpan.pan.value = pan.pan.value;
+    vpan.pan.value = panValue;
     const vlp = ctx.createBiquadFilter();
     vlp.type = 'lowpass';
     vlp.frequency.value = 2400;
@@ -432,6 +436,126 @@ class AudioEngine {
     g.gain.setValueAtTime(0.0001, t + 0.16);
     n.connect(shaper).connect(hp).connect(g).connect(this.buses.sfx);
     n.start(t, rand(0, 3), 0.2);
+  }
+
+  // ------------------------------------------------------------------ opening
+
+  /** Tape recorder playback: click, hiss with wow/flutter, a slowed voice. */
+  recorder(dur: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    // play-button clunk
+    const k = ctx.createOscillator();
+    k.type = 'square';
+    k.frequency.setValueAtTime(220, t);
+    k.frequency.exponentialRampToValueAtTime(60, t + 0.05);
+    const kg = ctx.createGain();
+    this.env(kg, t, 0.001, 0.12, 0.06);
+    k.connect(kg).connect(this.buses.sfx);
+    k.start(t);
+    k.stop(t + 0.1);
+    // hiss
+    const n = this.noiseSource();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 4200;
+    hp.Q.value = 0.6;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.linearRampToValueAtTime(0.035, t + 0.15);
+    ng.gain.setValueAtTime(0.035, t + dur);
+    ng.gain.linearRampToValueAtTime(0.0001, t + dur + 0.2);
+    n.connect(hp).connect(ng).connect(this.buses.sfx);
+    n.start(t, rand(0, 1), dur + 0.3);
+    // a low, slowed voice — twice, like a replay
+    this.garbledVoice(t + 0.6, dur * 0.42, 0, 1.6, 72);
+    this.garbledVoice(t + 0.6 + dur * 0.5, dur * 0.4, 0, 1.4, 66);
+  }
+
+  /** A single heavy footstep in the corridor. */
+  footstep(strength = 1): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(95, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    const g = ctx.createGain();
+    this.env(g, t, 0.003, 0.35 * strength, 0.16);
+    o.connect(g).connect(this.buses.sfx);
+    g.connect(this.reverb);
+    o.start(t);
+    o.stop(t + 0.25);
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700;
+    bp.Q.value = 1.5;
+    const ng = ctx.createGain();
+    this.env(ng, t, 0.002, 0.08 * strength, 0.05);
+    n.connect(bp).connect(ng).connect(this.buses.sfx);
+    ng.connect(this.reverb);
+    n.start(t, rand(0, 3), 0.1);
+  }
+
+  /** Deep impact for hard cuts and the logo. */
+  boom(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(28, t + 1.6);
+    const g = ctx.createGain();
+    this.env(g, t, 0.005, 0.7, 2.2);
+    o.connect(g).connect(this.buses.music);
+    g.connect(this.reverb);
+    o.start(t);
+    o.stop(t + 2.4);
+    this.glitch(0.8);
+  }
+
+  /** Rising pressure under the approach shot. Returns a stop function. */
+  riser(dur: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const t = ctx.currentTime;
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    o1.type = o2.type = 'sawtooth';
+    o1.frequency.setValueAtTime(55, t);
+    o2.frequency.setValueAtTime(58.3, t);
+    o1.frequency.linearRampToValueAtTime(82, t + dur);
+    o2.frequency.linearRampToValueAtTime(87.3, t + dur);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(120, t);
+    lp.frequency.exponentialRampToValueAtTime(1400, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + dur);
+    o1.connect(lp);
+    o2.connect(lp);
+    lp.connect(g).connect(this.buses.music);
+    o1.start(t);
+    o2.start(t);
+    const stop = () => {
+      const n = ctx.currentTime;
+      g.gain.cancelScheduledValues(n);
+      g.gain.setValueAtTime(0.0001, n);
+      try {
+        o1.stop(n + 0.02);
+        o2.stop(n + 0.02);
+      } catch {
+        /* already stopped */
+      }
+    };
+    o1.stop(t + dur + 0.05);
+    o2.stop(t + dur + 0.05);
+    return stop;
   }
 
   /** Phone vibrating on a table (prologue). Returns a stop function. */

@@ -4,6 +4,7 @@ import type { Background } from '../../render/background';
 import { audio } from '../../systems/audio';
 import { createNewGame, getSave, latestSave, listSaves, type SaveRecord } from '../../systems/save';
 import { confirmDialog } from '../../ui/dialog';
+import { buildLogo } from '../../ui/logo';
 import { MenuList } from '../../ui/menuList';
 import type { Panel } from '../../ui/panel';
 import { CreditsPanel } from './creditsPanel';
@@ -12,7 +13,8 @@ import { LoadPanel } from './loadPanel';
 import { SettingsPanel } from './settingsPanel';
 
 export interface TitleCallbacks {
-  start(rec: SaveRecord): void;
+  /** isNew: a fresh game (plays the opening and the briefing first). */
+  start(rec: SaveRecord, isNew: boolean): void;
   exit(): void;
   /** Called after the first "press any key" (audio unlock, fullscreen, ...). */
   firstInteraction(): void;
@@ -48,17 +50,7 @@ export class TitleScene {
       { id: 'exit', label: 'menu.exit', onSelect: () => void this.exit() },
     ]);
 
-    // Logo: letters as spans so individual glyphs can sit slightly off.
-    this.logo = h(
-      'h1',
-      { class: 'logo', 'aria-label': 'KREVLIS' },
-      [...'KREVLIS'].map((c, i) =>
-        h('span', { class: `logo-ch logo-ch-${i}`, text: c, 'data-ch': c }, [
-          // the torn R: a displaced middle scanline band (see .logo-tear)
-          i === 1 ? h('span', { class: 'logo-tear', text: c, 'aria-hidden': 'true' }) : null,
-        ]),
-      ),
-    );
+    this.logo = buildLogo();
     this.whisper = h('div', { class: 'whisper', i18n: 'idle.whisper' });
     this.clockEl = h('span', { class: 'hud-clock' });
 
@@ -215,7 +207,7 @@ export class TitleScene {
         const ok = await this.confirm('confirm.overwrite.title', 'confirm.overwrite.body');
         if (!ok) return;
       }
-      this.launch(await createNewGame('auto'));
+      this.launch(await createNewGame('auto'), true);
     } finally {
       this.busy = false;
     }
@@ -230,11 +222,11 @@ export class TitleScene {
     }
   }
 
-  private launch(rec: SaveRecord): void {
+  private launch(rec: SaveRecord, isNew = false): void {
     input.remove(this.menu);
     this.bg.glitch(1, 400);
     audio.glitch(1);
-    this.cb.start(rec);
+    this.cb.start(rec, isNew);
   }
 
   private async exit(): Promise<void> {
