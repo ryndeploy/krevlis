@@ -1315,7 +1315,6 @@ html:lang(en) .prologue-line {
   inset: 0;
   z-index: 40;
   overflow: hidden;
-  cursor: none;
   font-family: var(--serif-kr);
 }
 html:lang(ko) .opening,
