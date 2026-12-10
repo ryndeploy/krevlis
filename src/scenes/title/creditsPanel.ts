@@ -26,7 +26,10 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
   },
   {
     role: { ko: '배경 · 텍스처', en: 'Environment · Textures' },
-    names: [lang === 'ko' ? '절차적 생성 (외부 이미지 미사용)' : 'Procedurally generated (no external images)'],
+    names:
+      lang === 'ko'
+        ? ['텍스처 — 절차적 생성', '인물 실루엣 — AI 생성 이미지(Canva) 기반 가공']
+        : ['Textures — procedurally generated', 'Figure silhouettes — processed from AI-generated images (Canva)'],
   },
 ];
 

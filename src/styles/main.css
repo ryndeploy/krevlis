@@ -19,6 +19,8 @@
   --line: rgba(170, 190, 186, 0.14);
 
   --ui-scale: 1;
+  /* height of each cinematic bar inside the 16:9 frame, in stage pixels (4.2% of 1080) */
+  --bar: 46px;
 }
 
 * {
@@ -81,7 +83,7 @@ button {
   position: absolute;
   left: 0;
   right: 0;
-  height: 4.2%;
+  height: 4.2%; /* = --bar on the 1080 stage */
   background: #000;
   pointer-events: none;
   z-index: 1;
@@ -1073,13 +1075,14 @@ html:lang(ko) .dialog-title {
 /* ------------------------------------------------------------------ credits */
 
 .credits {
+  /* the picture area between the cinematic bars, never the bars themselves */
   position: absolute;
-  inset: 0;
+  inset: var(--bar) 0;
   overflow: hidden;
   opacity: 0;
   transition: opacity 0.6s ease;
   cursor: pointer;
-  mask-image: linear-gradient(180deg, transparent 0, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
 }
 .credits.is-open {
   opacity: 1;
@@ -1093,8 +1096,9 @@ html:lang(ko) .dialog-title {
   animation: roll 34s linear forwards;
 }
 @keyframes roll {
+  /* from just below the picture area until the last line has left its top */
   to {
-    transform: translateY(calc(-100% - 1080px));
+    transform: translateY(calc(-100% - (1080px - 2 * var(--bar))));
   }
 }
 .credits-logo {
@@ -1144,7 +1148,7 @@ html:lang(ko) .dialog-title {
 .credits-hint {
   position: absolute;
   right: 120px;
-  bottom: 80px;
+  bottom: calc(80px - var(--bar));
   font-family: var(--mono);
   font-size: 13px;
   letter-spacing: 0.2em;
