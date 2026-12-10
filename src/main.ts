@@ -5,6 +5,8 @@ import { fade, initStage, sleep } from './core/stage';
 import { setLang } from './i18n';
 import { quitGame, setDisplayMode, watchFullscreen } from './platform';
 import { Background } from './render/background';
+import { BriefingScene } from './scenes/briefing/briefingScene';
+import { OpeningScene } from './scenes/opening/openingScene';
 import { PrologueScene } from './scenes/prologue/prologueScene';
 import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
@@ -35,6 +37,7 @@ let title: TitleScene | null = null;
 let firstRun = true;
 
 async function showTitle(): Promise<void> {
+  bg.setCameraMode('title');
   bg.start();
   title = new TitleScene(stage, bg, {
     firstInteraction: () => {
@@ -42,7 +45,7 @@ async function showTitle(): Promise<void> {
       audio.startAmbience();
       if (settings.get().graphics.displayMode === 'fullscreen') void setDisplayMode('fullscreen');
     },
-    start: (rec) => void startGame(rec),
+    start: (rec, isNew) => void startGame(rec, isNew),
     exit: () => void exitGame(),
   });
   const skipPress = !firstRun;
@@ -52,13 +55,21 @@ async function showTitle(): Promise<void> {
   await fade(fadeEl, 0, 1400);
 }
 
-async function startGame(rec: SaveRecord): Promise<void> {
+async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
   await fade(fadeEl, 1, 900);
   audio.stopAmbience(1);
   title?.dispose();
   title = null;
   bg.stop();
   await sleep(400);
+  if (isNew) {
+    // new game: opening cinematic, then the investigation briefing
+    fadeEl.style.opacity = '0';
+    await new OpeningScene(stage, bg).play();
+    await new BriefingScene(stage).play();
+    fadeEl.style.opacity = '1';
+    await sleep(300);
+  }
   const prologue = new PrologueScene(stage, rec, async () => {
     await fade(fadeEl, 1, 700);
     prologue.dispose();

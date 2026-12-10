@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 import { concreteTexture, floorTexture, scrawlTexture, tileTexture } from './textures';
+import figBow from '../assets/figure/bow.png';
+import figStand from '../assets/figure/stand.png';
+import figTilt from '../assets/figure/tilt.png';
+import figWalk from '../assets/figure/walk.png';
+
+export type FigurePose = 'stand' | 'tilt' | 'walk' | 'bow';
+const FIGURE_URLS: Record<FigurePose, string> = { stand: figStand, tilt: figTilt, walk: figWalk, bow: figBow };
+/** Height of the standing pose in metres, and in pixels of its image. */
+const FIGURE_HEIGHT = 1.8;
+const FIGURE_REF_PX = 540;
 
 const POST_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -88,10 +98,13 @@ void main() {
 }
 `;
 
+export type CameraMode = 'title' | 'cctv' | 'approach';
+
 interface Tube {
   mesh: THREE.Mesh;
   light: THREE.PointLight;
   base: number;
+  initialMode: 'steady' | 'flicker';
   mode: 'steady' | 'flicker' | 'dead';
   nextEvent: number;
   off: boolean;
@@ -109,6 +122,7 @@ export class Background {
   private post: THREE.ShaderMaterial;
   private tubes: Tube[] = [];
   private figure = new THREE.Group();
+  private poses = new Map<FigurePose, THREE.Group>();
   private figureZ = -20.2;
   private figureTargetZ = -20.2;
   private endDoor!: THREE.Mesh;
@@ -124,6 +138,10 @@ export class Background {
   private lastFrame = 0;
   private running = false;
   private mouse = new THREE.Vector2();
+  /** Eased parallax offset actually applied to the camera. */
+  private view = new THREE.Vector2();
+  private parallax = true;
+  private camMode: CameraMode = 'title';
   private renderScale = 1;
   private pixelCap = 2;
   private msaa = 4;
@@ -285,7 +303,7 @@ export class Background {
       light.position.set(0, H - 0.25, z);
       this.scene.add(light);
       const mode: Tube['mode'] = i === 2 || i === 6 ? 'flicker' : 'steady';
-      this.tubes.push({ mesh, light, base, mode, nextEvent: 2 + Math.random() * 4, off: false });
+      this.tubes.push({ mesh, light, base, initialMode: mode, mode, nextEvent: 2 + Math.random() * 4, off: false });
     });
 
     // cold backlight at the far end so the figure reads as a silhouette
@@ -296,18 +314,47 @@ export class Background {
     // ambient fill so nothing is fully black
     this.scene.add(new THREE.HemisphereLight(0x4a5a5c, 0x0a0c0c, 0.12));
 
-    // the figure — a blurred silhouette standing in the corridor
-    const figMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.95, 4, 12), figMat);
-    body.position.y = 0.82;
-    body.scale.set(1.15, 1, 0.7);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), figMat);
-    head.position.y = 1.62;
-    head.scale.set(0.95, 1.1, 1);
-    const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.34, 4, 8), figMat);
-    shoulders.rotation.z = Math.PI / 2;
-    shoulders.position.y = 1.36;
-    this.figure.add(body, head, shoulders);
+    // the figure — a photographic silhouette (cut-out) standing in the corridor.
+    // The cameras never orbit it, so a flat card reads as a real person.
+    const figGeo = new THREE.PlaneGeometry(1, 1);
+    figGeo.translate(0, 0.5, 0); // pivot at the feet
+    const loader = new THREE.TextureLoader();
+    for (const [pose, url] of Object.entries(FIGURE_URLS) as [FigurePose, string][]) {
+      const tex = loader.load(url, (tx) => {
+        const img = tx.image as HTMLImageElement;
+        // every pose shares one scale: the standing pose is FIGURE_HEIGHT tall
+        const k = FIGURE_HEIGHT / FIGURE_REF_PX;
+        mesh.scale.set(img.width * k, img.height * k, 1);
+        halo.scale.copy(mesh.scale).multiplyScalar(1.06);
+      });
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const mesh = new THREE.Mesh(
+        figGeo,
+        new THREE.MeshBasicMaterial({ color: 0x020303, map: tex, transparent: true, alphaTest: 0.02, depthWrite: false }),
+      );
+      // faint cold rim from the backlight, so up close it is a shape, not a hole
+      const halo = new THREE.Mesh(
+        figGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x9fbcb8,
+          alphaMap: tex,
+          transparent: true,
+          opacity: 0.05,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: true,
+        }),
+      );
+      halo.position.set(0, -0.04, -0.02);
+      halo.renderOrder = 1;
+      mesh.renderOrder = 2;
+      const g = new THREE.Group();
+      g.add(halo, mesh);
+      g.visible = pose === 'stand';
+      this.poses.set(pose, g);
+      this.figure.add(g);
+    }
     this.figure.position.set(0.35, 0, this.figureZ);
     this.scene.add(this.figure);
   }
@@ -341,8 +388,47 @@ export class Background {
     this.glitchUntil = performance.now() + ms;
   }
 
+  /** Mouse parallax on/off; off while panels or dialogs sit over the title. */
+  setParallax(on: boolean): void {
+    this.parallax = on;
+  }
+
   setDim(v: number): void {
     this.dimTarget = v;
+  }
+
+  /**
+   * Camera framing. 'title' is the menu shot; 'cctv' a fixed high corner
+   * security camera; 'approach' looks straight down the corridor (opening).
+   * Switching back to 'title' also resets the lingering-on-title changes.
+   */
+  setCameraMode(mode: CameraMode): void {
+    this.camMode = mode;
+    this.camera.fov = mode === 'cctv' ? 66 : mode === 'approach' ? 52 : 58;
+    this.camera.updateProjectionMatrix();
+    if (mode === 'title') {
+      this.setFigure(-20.2, true);
+      this.setFigurePose('stand');
+      this.doorOpenTarget = 0;
+      this.tubes.forEach((tb) => (tb.mode = tb.initialMode));
+    }
+  }
+
+  /** Place the silhouette immediately (the opening drives it directly). */
+  setFigure(z: number, visible: boolean): void {
+    this.figureZ = this.figureTargetZ = z;
+    this.figure.position.z = z;
+    this.figure.visible = visible;
+  }
+
+  /** Swap the silhouette's pose (hard cut, like a dropped CCTV frame). */
+  setFigurePose(pose: FigurePose): void {
+    this.poses.forEach((g, k) => (g.visible = k === pose));
+  }
+
+  /** Kill or restore every tube at once (hard cuts in the opening). */
+  setLightsOut(out: boolean): void {
+    this.tubes.forEach((tb) => (tb.mode = out ? 'dead' : tb.initialMode));
   }
 
   /** Small changes the longer the player lingers on the title screen. */
@@ -374,7 +460,6 @@ export class Background {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = 58;
     this.camera.updateProjectionMatrix();
     const rw = Math.max(1, Math.round(w * pr));
     const rh = Math.max(1, Math.round(h * pr));
@@ -395,9 +480,26 @@ export class Background {
     // camera: slow handheld drift + slight mouse parallax
     const swayX = Math.sin(t * 0.21) * 0.025 + Math.sin(t * 0.53) * 0.01;
     const swayY = Math.sin(t * 0.17 + 1) * 0.015 + Math.sin(t * 0.71) * 0.006;
-    this.camera.position.set(-0.95 + swayX + this.mouse.x * 0.04, 1.62 + swayY - this.mouse.y * 0.02, 2.2);
-    this.camera.lookAt(-5.6 + swayX * 2 + this.mouse.x * 0.3, 1.38 + swayY - this.mouse.y * 0.12, -24);
-    this.camera.rotation.z += Math.sin(t * 0.13) * 0.004;
+    // parallax eases toward the mouse (or back to rest while a panel is open)
+    const tx = this.parallax ? this.mouse.x : 0;
+    const ty = this.parallax ? this.mouse.y : 0;
+    const ease = 1 - Math.exp(-dt * 3);
+    this.view.x += (tx - this.view.x) * ease;
+    this.view.y += (ty - this.view.y) * ease;
+    const v = this.view;
+    if (this.camMode === 'cctv') {
+      // bolted to the ceiling corner: no sway, only a faint mount vibration
+      const j = Math.sin(t * 37) * 0.0015;
+      this.camera.position.set(1.3, 2.72, 3.4);
+      this.camera.lookAt(-0.35 + j, 0.5, -15);
+    } else if (this.camMode === 'approach') {
+      this.camera.position.set(swayX * 0.6, 1.6 + swayY * 0.6, 2.2);
+      this.camera.lookAt(0.05 + swayX, 1.5 + swayY, -24);
+    } else {
+      this.camera.position.set(-0.95 + swayX + v.x * 0.04, 1.62 + swayY - v.y * 0.02, 2.2);
+      this.camera.lookAt(-5.6 + swayX * 2 + v.x * 0.3, 1.38 + swayY - v.y * 0.12, -24);
+      this.camera.rotation.z += Math.sin(t * 0.13) * 0.004;
+    }
 
     // tubes
     for (const tube of this.tubes) {
@@ -405,6 +507,7 @@ export class Background {
       if (tube.mode === 'dead') {
         tube.light.intensity = 0;
         (tube.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x1a1d1d);
+        tube.off = false;
         continue;
       }
       if (tube.mode === 'flicker' && tube.nextEvent <= 0) {
@@ -426,7 +529,6 @@ export class Background {
     this.figureZ += (this.figureTargetZ - this.figureZ) * Math.min(1, dt * 0.08);
     this.figure.position.z = this.figureZ;
     this.figure.position.x = 0.35 + Math.sin(t * 0.3) * 0.015;
-    this.figure.rotation.y = Math.sin(t * 0.11) * 0.08;
 
     this.doorOpen += (this.doorOpenTarget - this.doorOpen) * Math.min(1, dt * 0.15);
     this.endDoor.rotation.y = this.doorOpen;

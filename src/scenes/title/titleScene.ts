@@ -1,9 +1,10 @@
 import { h, input } from '../../core/stage';
-import { applyI18n, onLangChange } from '../../i18n';
+import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
 import { audio } from '../../systems/audio';
 import { createNewGame, getSave, latestSave, listSaves, type SaveRecord } from '../../systems/save';
 import { confirmDialog } from '../../ui/dialog';
+import { buildLogo } from '../../ui/logo';
 import { MenuList } from '../../ui/menuList';
 import type { Panel } from '../../ui/panel';
 import { CreditsPanel } from './creditsPanel';
@@ -12,7 +13,8 @@ import { LoadPanel } from './loadPanel';
 import { SettingsPanel } from './settingsPanel';
 
 export interface TitleCallbacks {
-  start(rec: SaveRecord): void;
+  /** isNew: a fresh game (plays the opening and the briefing first). */
+  start(rec: SaveRecord, isNew: boolean): void;
   exit(): void;
   /** Called after the first "press any key" (audio unlock, fullscreen, ...). */
   firstInteraction(): void;
@@ -48,17 +50,7 @@ export class TitleScene {
       { id: 'exit', label: 'menu.exit', onSelect: () => void this.exit() },
     ]);
 
-    // Logo: letters as spans so individual glyphs can sit slightly off.
-    this.logo = h(
-      'h1',
-      { class: 'logo', 'aria-label': 'KREVLIS' },
-      [...'KREVLIS'].map((c, i) =>
-        h('span', { class: `logo-ch logo-ch-${i}`, text: c, 'data-ch': c }, [
-          // the torn R: a displaced middle scanline band (see .logo-tear)
-          i === 1 ? h('span', { class: 'logo-tear', text: c, 'aria-hidden': 'true' }) : null,
-        ]),
-      ),
-    );
+    this.logo = buildLogo();
     this.whisper = h('div', { class: 'whisper', i18n: 'idle.whisper' });
     this.clockEl = h('span', { class: 'hud-clock' });
 
@@ -176,10 +168,12 @@ export class TitleScene {
   private openPanel(panel: Panel): void {
     this.root.classList.add('has-panel');
     this.bg.setDim(0.45);
+    this.bg.setParallax(false);
     panel.onClose = ((prev) => () => {
       prev();
       this.root.classList.remove('has-panel');
       this.bg.setDim(1);
+      this.bg.setParallax(true);
     })(panel.onClose);
     panel.open();
   }
@@ -187,10 +181,22 @@ export class TitleScene {
   private openCredits(): void {
     this.root.classList.add('has-credits');
     this.bg.setDim(0.25);
+    this.bg.setParallax(false);
     new CreditsPanel(this.root, () => {
       this.root.classList.remove('has-credits');
       this.bg.setDim(1);
+      this.bg.setParallax(true);
     });
+  }
+
+  /** Confirmation over the title: the background holds still while it is open. */
+  private async confirm(title: StringKey, body: StringKey): Promise<boolean> {
+    this.bg.setParallax(false);
+    try {
+      return await confirmDialog(this.root, title, body);
+    } finally {
+      this.bg.setParallax(true);
+    }
   }
 
   private async newGame(): Promise<void> {
@@ -198,10 +204,10 @@ export class TitleScene {
     this.busy = true;
     try {
       if (await getSave('auto')) {
-        const ok = await confirmDialog(this.root, 'confirm.overwrite.title', 'confirm.overwrite.body');
+        const ok = await this.confirm('confirm.overwrite.title', 'confirm.overwrite.body');
         if (!ok) return;
       }
-      this.launch(await createNewGame('auto'));
+      this.launch(await createNewGame('auto'), true);
     } finally {
       this.busy = false;
     }
@@ -216,15 +222,15 @@ export class TitleScene {
     }
   }
 
-  private launch(rec: SaveRecord): void {
+  private launch(rec: SaveRecord, isNew = false): void {
     input.remove(this.menu);
     this.bg.glitch(1, 400);
     audio.glitch(1);
-    this.cb.start(rec);
+    this.cb.start(rec, isNew);
   }
 
   private async exit(): Promise<void> {
-    const ok = await confirmDialog(this.root, 'confirm.exit.title', 'confirm.exit.body');
+    const ok = await this.confirm('confirm.exit.title', 'confirm.exit.body');
     if (ok) {
       input.remove(this.menu);
       this.cb.exit();
