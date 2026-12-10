@@ -106,8 +106,13 @@ interface Tube {
   base: number;
   initialMode: 'steady' | 'flicker';
   mode: 'steady' | 'flicker' | 'dead';
+  /** Seconds until the next unstable episode (or the next dip inside one). */
   nextEvent: number;
-  off: boolean;
+  /** End of the current unstable episode, in scene seconds (0 = steady). */
+  episodeEnd: number;
+  /** Brightness the tube is easing toward, and where it is now (1 = normal). */
+  target: number;
+  level: number;
 }
 
 export class Background {
@@ -303,7 +308,7 @@ export class Background {
       light.position.set(0, H - 0.25, z);
       this.scene.add(light);
       const mode: Tube['mode'] = i === 2 || i === 6 ? 'flicker' : 'steady';
-      this.tubes.push({ mesh, light, base, initialMode: mode, mode, nextEvent: 2 + Math.random() * 4, off: false });
+      this.tubes.push({ mesh, light, base, initialMode: mode, mode, nextEvent: 5 + Math.random() * 8, episodeEnd: 0, target: 1, level: 1 });
     });
 
     // cold backlight at the far end so the figure reads as a silhouette
@@ -507,22 +512,36 @@ export class Background {
       if (tube.mode === 'dead') {
         tube.light.intensity = 0;
         (tube.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x1a1d1d);
-        tube.off = false;
+        tube.level = tube.target = 1;
+        tube.episodeEnd = 0;
         continue;
       }
-      if (tube.mode === 'flicker' && tube.nextEvent <= 0) {
-        tube.off = !tube.off;
-        if (tube.off) {
-          tube.nextEvent = 0.03 + Math.random() * 0.12;
-          this.onFlicker(0.6 + Math.random() * 0.4);
-        } else {
-          tube.nextEvent = Math.random() < 0.7 ? 0.04 + Math.random() * 0.2 : 2 + Math.random() * 7;
+      // Mostly dark and steady. Every 8–20 s a short unstable episode: the
+      // tube sags to 55–85 % a few times, and only now and then drops low for
+      // a single frame-length blip. Levels are eased, never hard-switched.
+      if (tube.mode === 'flicker') {
+        if (tube.episodeEnd === 0 && tube.nextEvent <= 0) {
+          tube.episodeEnd = t + 0.3 + Math.random() * 0.7;
+          tube.nextEvent = 0;
+          this.onFlicker(0.25 + Math.random() * 0.25);
+        }
+        if (tube.episodeEnd > 0) {
+          if (t >= tube.episodeEnd) {
+            tube.episodeEnd = 0;
+            tube.target = 1;
+            tube.nextEvent = 8 + Math.random() * 12;
+          } else if (tube.nextEvent <= 0) {
+            const blip = Math.random() < 0.12;
+            tube.target = blip ? 0.3 : 0.55 + Math.random() * 0.3;
+            tube.nextEvent = blip ? 0.06 : 0.06 + Math.random() * 0.1;
+            if (blip) this.onFlicker(0.6);
+          }
         }
       }
-      const hum = 1 + Math.sin(t * 50 + tube.base) * 0.015;
-      const k = tube.off ? 0.04 : hum;
-      tube.light.intensity = tube.base * k;
-      (tube.mesh.material as THREE.MeshBasicMaterial).color.setScalar(tube.off ? 0.08 : 0.86);
+      tube.level += (tube.target - tube.level) * Math.min(1, dt * 28);
+      const hum = 1 + Math.sin(t * 50 + tube.base) * 0.012;
+      tube.light.intensity = tube.base * tube.level * hum;
+      (tube.mesh.material as THREE.MeshBasicMaterial).color.setScalar(0.12 + 0.74 * tube.level);
     }
 
     // figure creeps toward its target, never while you could notice

@@ -11,11 +11,14 @@ type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Minimum gap between two focus ticks; faster requests collapse into one. */
 const MOVE_COOLDOWN_MS = 90;
+/** Resting level of the fluorescent hum in the ambience bed. */
+const HUM_LEVEL = 0.008;
 
 class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private buses = {} as Record<Bus, GainNode>;
+  private bedOut: GainNode | null = null;
   private moveVoice: { out: GainNode; endsAt: number } | null = null;
   private moveLastAt = 0;
   private movePending = 0;
@@ -122,48 +125,72 @@ class AudioEngine {
     this.ambienceRunning = true;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, ctx.currentTime);
-    out.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 4);
+    // slow, quiet entrance; the bed sits under everything else
+    out.gain.exponentialRampToValueAtTime(0.8, ctx.currentTime + 6);
     out.connect(this.buses.ambience);
     this.ambienceNodes.push(out);
+    // the musical bed (drone + air) follows the Music volume, the rest Ambience
+    const bed = ctx.createGain();
+    bed.gain.setValueAtTime(0.0001, ctx.currentTime);
+    bed.gain.exponentialRampToValueAtTime(0.8, ctx.currentTime + 6);
+    bed.connect(this.buses.music);
+    this.bedOut = bed;
+    this.ambienceNodes.push(bed);
 
-    // Low unstable drone: detuned sub oscillators through a wandering low-pass.
+    // Deep drone: two sub sines a fraction of a hertz apart (slow beating) and a
+    // faint fifth, through a soft, slowly wandering low-pass. No melody, no pulse.
     const droneFilter = ctx.createBiquadFilter();
     droneFilter.type = 'lowpass';
-    droneFilter.frequency.value = 160;
-    droneFilter.Q.value = 6;
+    droneFilter.frequency.value = 130;
+    droneFilter.Q.value = 1.2;
     const droneGain = ctx.createGain();
-    droneGain.gain.value = 0.22;
-    droneFilter.connect(droneGain).connect(out);
-    [41, 41.6, 61.9, 82.7].forEach((f, i) => {
+    droneGain.gain.value = 0.17;
+    droneFilter.connect(droneGain).connect(bed);
+    [
+      [40.5, 'sine', 0.5],
+      [40.82, 'sine', 0.45],
+      [60.9, 'sine', 0.07],
+    ].forEach(([f, type, level]) => {
       const o = ctx.createOscillator();
-      o.type = i < 2 ? 'sine' : 'triangle';
-      o.frequency.value = f;
+      o.type = type as OscillatorType;
+      o.frequency.value = f as number;
       const g = ctx.createGain();
-      g.gain.value = i < 2 ? 0.5 : 0.12;
+      g.gain.value = level as number;
       o.connect(g).connect(droneFilter);
       o.start();
       this.ambienceNodes.push(o);
     });
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.043;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 70;
-    lfo.connect(lfoGain).connect(droneFilter.frequency);
-    lfo.start();
-    this.ambienceNodes.push(lfo);
+    this.ambienceNodes.push(this.slowLfo(0.019, 45, droneFilter.frequency));
 
-    // Room tone.
+    // Room tone: the near-silence of an empty building.
     const room = this.noiseSource(true);
     const roomF = ctx.createBiquadFilter();
     roomF.type = 'lowpass';
-    roomF.frequency.value = 380;
+    roomF.frequency.value = 320;
     const roomG = ctx.createGain();
-    roomG.gain.value = 0.05;
+    roomG.gain.value = 0.035;
     room.connect(roomF).connect(roomG).connect(out);
     room.start();
     this.ambienceNodes.push(room);
 
-    // Fluorescent hum (mains harmonics) — boosted by buzz() when a tube flickers.
+    // Air: unpitched breath of the corridor, a wide band of noise whose colour
+    // and level drift over tens of seconds, mostly heard through the reverb.
+    const air = this.noiseSource(true);
+    const airF = ctx.createBiquadFilter();
+    airF.type = 'bandpass';
+    airF.frequency.value = 520;
+    airF.Q.value = 0.6;
+    const airG = ctx.createGain();
+    airG.gain.value = 0.018;
+    air.connect(airF).connect(airG);
+    airG.connect(bed);
+    airG.connect(this.reverb);
+    air.start(0, 1.3);
+    this.ambienceNodes.push(air);
+    this.ambienceNodes.push(this.slowLfo(0.011, 220, airF.frequency));
+    this.ambienceNodes.push(this.slowLfo(0.017, 0.01, airG.gain));
+
+    // Fluorescent hum (mains harmonics), very low; a tube's wobble lifts it a little.
     const hum = ctx.createOscillator();
     hum.type = 'sawtooth';
     hum.frequency.value = 120;
@@ -172,15 +199,27 @@ class AudioEngine {
     humF.frequency.value = 240;
     humF.Q.value = 3;
     this.humGain = ctx.createGain();
-    this.humGain.gain.value = 0.012;
+    this.humGain.gain.value = HUM_LEVEL;
     hum.connect(humF).connect(this.humGain).connect(out);
     hum.start();
     this.ambienceNodes.push(hum);
 
-    this.schedule(() => this.radio(), 9, 22);
-    this.schedule(() => this.clank(), 14, 34);
-    this.schedule(() => this.musicSwell(), 18, 30);
-    window.setTimeout(() => this.musicSwell(), 3500);
+    // Far-away, unidentifiable sounds, all with soft attacks.
+    this.schedule(() => this.distantMurmur(), 26, 52);
+    this.schedule(() => this.distantThud(), 34, 70);
+    this.schedule(() => this.pipeGroan(), 45, 90);
+  }
+
+  /** A sine LFO of `depth` added onto `param`, returned so it can be stopped. */
+  private slowLfo(freq: number, depth: number, param: AudioParam): OscillatorNode {
+    const ctx = this.ctx!;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.value = depth;
+    lfo.connect(g).connect(param);
+    lfo.start();
+    return lfo;
   }
 
   stopAmbience(fade = 1.5): void {
@@ -192,8 +231,13 @@ class AudioEngine {
     const nodes = this.ambienceNodes;
     this.ambienceNodes = [];
     const out = nodes[0] as GainNode;
-    out.gain.cancelScheduledValues(ctx.currentTime);
-    out.gain.setTargetAtTime(0.0001, ctx.currentTime, fade / 4);
+    for (const g of [out, this.bedOut]) {
+      if (!g) continue;
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setValueAtTime(g.gain.value, ctx.currentTime);
+      g.gain.setTargetAtTime(0.0001, ctx.currentTime, fade / 4);
+    }
+    this.bedOut = null;
     window.setTimeout(() => {
       nodes.forEach((n) => {
         if (n instanceof AudioScheduledSourceNode) n.stop();
@@ -208,60 +252,23 @@ class AudioEngine {
     if (!ctx || !this.ambienceRunning) return;
     const t = ctx.currentTime;
     this.humGain.gain.cancelScheduledValues(t);
-    this.humGain.gain.setValueAtTime(0.012 + 0.05 * strength, t);
-    this.humGain.gain.setTargetAtTime(0.012, t + 0.05, 0.08);
+    this.humGain.gain.setTargetAtTime(HUM_LEVEL + 0.02 * strength, t, 0.03);
+    this.humGain.gain.setTargetAtTime(HUM_LEVEL, t + 0.12, 0.15);
     const n = this.noiseSource();
     const f = ctx.createBiquadFilter();
     f.type = 'highpass';
     f.frequency.value = 3000;
     const g = ctx.createGain();
-    this.env(g, t, 0.003, 0.05 * strength, 0.06);
+    this.env(g, t, 0.004, 0.012 * strength, 0.05);
     n.connect(f).connect(g).connect(this.buses.ambience);
     n.start(t, rand(0, 3), 0.1);
   }
 
-  /** Distant police radio: static burst + garbled formant "voice". */
-  private radio(): void {
-    const ctx = this.ctx!;
-    const t = ctx.currentTime + 0.05;
-    const dur = rand(1.2, 2.6);
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = rand(-0.7, 0.7);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1800;
-    pan.connect(lp).connect(this.buses.ambience);
-    lp.connect(this.reverb);
-
-    // squelch blip
-    const blip = ctx.createOscillator();
-    blip.type = 'square';
-    blip.frequency.value = 1150;
-    const bg = ctx.createGain();
-    this.env(bg, t, 0.005, 0.015, 0.06);
-    blip.connect(bg).connect(pan);
-    blip.start(t);
-    blip.stop(t + 0.1);
-
-    // static
-    const n = this.noiseSource();
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1600;
-    bp.Q.value = 1.4;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, t);
-    ng.gain.exponentialRampToValueAtTime(0.06, t + 0.04);
-    ng.gain.setValueAtTime(0.045, t + dur);
-    ng.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
-    n.connect(bp).connect(ng).connect(pan);
-    n.start(t, rand(0, 1), dur + 0.3);
-
-    this.garbledVoice(t, dur, pan.pan.value, 1);
+  private garbledVoice(t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
+    this.garbledVoiceTo(this.buses.voice, t, dur, panValue, level, base);
   }
 
-  /** Formant-filtered sawtooth that reads as unintelligible speech. */
-  private garbledVoice(t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
+  private garbledVoiceTo(dest: AudioNode, t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
     const ctx = this.ctx!;
     const v = ctx.createOscillator();
     v.type = 'sawtooth';
@@ -291,61 +298,85 @@ class AudioEngine {
     vlp.frequency.value = 2400;
     v.connect(f1).connect(vg);
     v.connect(f2).connect(vg);
-    vg.connect(vlp).connect(vpan).connect(this.buses.voice);
+    vg.connect(vlp).connect(vpan).connect(dest);
     v.start(t + 0.1);
     v.stop(t + dur + 0.1);
   }
 
-  /** Distant metallic machinery. */
-  private clank(): void {
+  /** Muffled, unintelligible voice somewhere else in the building. */
+  private distantMurmur(): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + 0.1;
+    const dur = rand(2.5, 4.5);
+    // through walls: heavy low-pass, slow swell in and out, mostly reverb
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 1.2);
+    g.gain.setValueAtTime(0.5, t + dur - 1.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const send = ctx.createGain();
+    send.gain.value = 0.35;
+    lp.connect(g);
+    g.connect(this.reverb);
+    g.connect(send).connect(this.buses.ambience);
+    const tap = ctx.createGain();
+    tap.connect(lp);
+    this.garbledVoiceTo(tap, t, dur, rand(-0.8, 0.8), 0.5, rand(85, 110));
+  }
+
+  /** A soft, heavy thud far away: a door, a body of water in a pipe, something. */
+  private distantThud(): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime + 0.05;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(rand(52, 64), t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 1.4);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 110;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = rand(-0.9, 0.9);
+    o.connect(lp).connect(g).connect(pan);
+    pan.connect(this.reverb);
+    const dry = ctx.createGain();
+    dry.gain.value = 0.3;
+    pan.connect(dry).connect(this.buses.ambience);
+    o.start(t);
+    o.stop(t + 2.8);
+  }
+
+  /** Old pipes settling: a low, slowly sagging groan with no clear pitch. */
+  private pipeGroan(): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + 0.1;
+    const dur = rand(4, 7);
     const n = this.noiseSource();
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = rand(70, 140);
-    bp.Q.value = 18;
+    bp.Q.value = 9;
+    const f0 = rand(150, 210);
+    bp.frequency.setValueAtTime(f0, t);
+    bp.frequency.linearRampToValueAtTime(f0 * rand(0.72, 0.85), t + dur);
     const g = ctx.createGain();
-    this.env(g, t, 0.01, 0.6, 1.6);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + dur * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const pan = ctx.createStereoPanner();
-    pan.pan.value = rand(-0.9, 0.9);
+    pan.pan.value = rand(-0.7, 0.7);
     n.connect(bp).connect(g).connect(pan);
     pan.connect(this.reverb);
     const dry = ctx.createGain();
-    dry.gain.value = 0.25;
+    dry.gain.value = 0.2;
     pan.connect(dry).connect(this.buses.ambience);
-    n.start(t, rand(0, 2), 2);
-  }
-
-  /** Sparse dissonant pad on the music bus. */
-  private musicSwell(): void {
-    const ctx = this.ctx!;
-    if (!this.ambienceRunning) return;
-    const t = ctx.currentTime + 0.1;
-    const dur = rand(7, 11);
-    const roots = [55, 58.27, 61.74, 49];
-    const root = roots[Math.floor(Math.random() * roots.length)];
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.06, t + dur * 0.45);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 900;
-    g.connect(lp);
-    lp.connect(this.buses.music);
-    lp.connect(this.reverb);
-    [1, 1.059, 1.498, 2.0].forEach((mul, i) => {
-      const o = ctx.createOscillator();
-      o.type = i === 3 ? 'sine' : 'triangle';
-      o.frequency.value = root * mul * 2;
-      o.detune.value = rand(-8, 8);
-      const og = ctx.createGain();
-      og.gain.value = i === 3 ? 0.25 : 0.4;
-      o.connect(og).connect(g);
-      o.start(t);
-      o.stop(t + dur + 0.1);
-    });
+    n.start(t, rand(0, 2), dur + 0.1);
   }
 
   // ------------------------------------------------------------------ ui sfx
