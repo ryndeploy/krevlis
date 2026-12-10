@@ -333,7 +333,20 @@ export class SettingsPanel extends Panel {
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.rowEls.forEach((el, k) => el.classList.toggle('is-focused', k === i));
-    this.rowEls[i]?.scrollIntoView({ block: 'nearest' });
+    this.revealRow(this.rowEls[i]);
+  }
+
+  /**
+   * Scroll only the panel's own list. (scrollIntoView would also scroll every
+   * ancestor — including the page around an embedded game — and shake the screen.)
+   */
+  private revealRow(el: HTMLElement | undefined): void {
+    if (!el) return;
+    const box = this.body;
+    const top = el.offsetTop - box.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   }
 
   private step(dir: 1 | -1): void {
@@ -352,6 +365,7 @@ export class SettingsPanel extends Panel {
     this.index = 0;
     this.listening = null;
     this.renderTabs();
+    this.body.scrollTop = 0;
     this.renderRows();
   }
 

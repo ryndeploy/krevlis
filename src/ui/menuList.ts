@@ -1,4 +1,4 @@
-import { h, type Layer } from '../core/stage';
+import { h, input, type Layer } from '../core/stage';
 import type { StringKey } from '../i18n';
 import { audio } from '../systems/audio';
 
@@ -41,10 +41,14 @@ export class MenuList implements Layer {
         },
         [h('span', { class: 'menu-band' }), h('span', { class: 'menu-label', i18n: item.label, 'data-text': '' })],
       );
+      // Mouse only reaches the menu while it is the active layer: with a panel
+      // or dialog open on top, the player has to go back first.
       b.addEventListener('mouseenter', () => {
-        if (!item.disabled) this.focus(i, true);
+        if (!item.disabled && input.isTop(this)) this.focus(i, true);
       });
-      b.addEventListener('click', () => this.activate(i));
+      b.addEventListener('click', () => {
+        if (input.isTop(this)) this.activate(i);
+      });
       return b;
     });
     this.el.append(...this.buttons);
