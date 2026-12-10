@@ -55,6 +55,13 @@ async function showTitle(): Promise<void> {
   await fade(fadeEl, 0, 1400);
 }
 
+/** Instant fade-layer change (no transition), keeping its mouse blocking in step. */
+function setFade(v: 0 | 1): void {
+  fadeEl.style.transition = 'none';
+  fadeEl.style.opacity = String(v);
+  fadeEl.style.pointerEvents = v ? 'all' : 'none';
+}
+
 async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
   await fade(fadeEl, 1, 900);
   audio.stopAmbience(1);
@@ -64,10 +71,12 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
   await sleep(400);
   if (isNew) {
     // new game: opening cinematic, then the investigation briefing
-    fadeEl.style.opacity = '0';
+    // hard cut: the opening draws its own black; the fade layer must also stop
+    // catching the mouse, or clicks never reach the opening / briefing
+    setFade(0);
     await new OpeningScene(stage, bg).play();
     await new BriefingScene(stage).play();
-    fadeEl.style.opacity = '1';
+    setFade(1);
     await sleep(300);
   }
   const prologue = new PrologueScene(stage, rec, async () => {
