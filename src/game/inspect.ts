@@ -6,6 +6,9 @@ import { keyLabel, settings } from '../systems/settings';
 import type { CctvView } from '../render/cctv';
 import type { Player } from './player';
 
+/** Mouse travel (px) under which a press counts as a click, not a rotate drag. */
+const CLICK_SLOP = 6;
+
 export interface InspectRequest {
   kind: 'evidence' | 'observation';
   /** e.g. "E-03" — shown in the tag line for evidence. */
@@ -52,16 +55,29 @@ export class InspectView implements Layer {
   private lastMouse = new THREE.Vector2();
 
   // focus
-  private saved = { yaw: 0, pitch: 0 };
   private focusFrom = { yaw: 0, pitch: 0, fov: 75 };
   private focusTo = { yaw: 0, pitch: 0, fov: 40 };
   private focusT = 0;
   private closing = false;
   private busyAction = false;
+  private pressing = false;
+  private pressMoved = 0;
+  private pressAt = new THREE.Vector2();
+  private openedAt = 0;
 
   private readonly onMouse = (e: MouseEvent) => {
+    if (this.pressing) {
+      // how far the mouse travelled while held: a drag rotates, a click acts
+      // (single huge jumps are pointer-lock glitches, not hand movement)
+      if (this.player.locked) {
+        const m = Math.abs(e.movementX) + Math.abs(e.movementY);
+        if (m < 200) this.pressMoved += m;
+      }
+      else this.pressMoved = Math.max(this.pressMoved, Math.hypot(e.clientX - this.pressAt.x, e.clientY - this.pressAt.y));
+    }
     if (!this.req?.model) return;
     if (this.player.locked) {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) >= 200) return;
       this.spinVel.x += e.movementX * 0.0045;
       this.spinVel.y += e.movementY * 0.0045;
     } else if (this.dragging) {
@@ -71,11 +87,25 @@ export class InspectView implements Layer {
     }
   };
   private readonly onDown = (e: MouseEvent) => {
-    if (!this.req?.model || (e.target as HTMLElement).closest('.ins-panel')) return;
-    this.dragging = true;
-    this.lastMouse.set(e.clientX, e.clientY);
+    if (!this.req || this.closing || e.button !== 0) return;
+    // buttons in the panel handle their own clicks
+    if (!this.player.locked && (e.target as HTMLElement).closest('.ins-panel')) return;
+    // ignore the press that may have opened the view
+    if (performance.now() - this.openedAt < 200) return;
+    this.pressing = true;
+    this.pressMoved = 0;
+    this.pressAt.set(e.clientX, e.clientY);
+    if (this.req.model && !this.player.locked) {
+      this.dragging = true;
+      this.lastMouse.set(e.clientX, e.clientY);
+    }
   };
-  private readonly onUp = () => (this.dragging = false);
+  private readonly onUp = (e: MouseEvent) => {
+    this.dragging = false;
+    if (!this.pressing || e.button !== 0) return;
+    this.pressing = false;
+    if (this.pressMoved < CLICK_SLOP) this.act();
+  };
   private readonly onWheel = (e: WheelEvent) => {
     if (!this.req?.model) return;
     this.distTarget = THREE.MathUtils.clamp(this.distTarget + Math.sign(e.deltaY) * 0.08, 0.55, 1.4);
@@ -170,12 +200,8 @@ export class InspectView implements Layer {
       this.spinVel.set(0, 0);
       this.dist = 1.6;
       this.distTarget = 0.95;
-      window.addEventListener('mousemove', this.onMouse);
-      window.addEventListener('mousedown', this.onDown);
-      window.addEventListener('mouseup', this.onUp);
       window.addEventListener('wheel', this.onWheel, { passive: true });
     } else if (req.focus) {
-      this.saved = { yaw: this.player.yaw, pitch: this.player.pitch };
       const eye = this.player.camera.position;
       const d = req.focus.target.clone().sub(eye);
       const yaw = Math.atan2(-d.x, -d.z);
@@ -188,6 +214,12 @@ export class InspectView implements Layer {
       this.focusTo = { yaw, pitch, fov: req.focus.fov };
       this.focusT = 0;
     }
+    // left click acts (log / play) in every inspect view; a drag only rotates
+    this.openedAt = performance.now();
+    this.pressing = false;
+    window.addEventListener('mousemove', this.onMouse);
+    window.addEventListener('mousedown', this.onDown);
+    window.addEventListener('mouseup', this.onUp);
     return new Promise((r) => (this.resolveClose = r));
   }
 
@@ -195,7 +227,7 @@ export class InspectView implements Layer {
     const req = this.req;
     if (!req) return;
     const key = keyLabel(settings.get().controls.keys.interact);
-    const label = (k: 'inspect.collect' | 'inspect.play') => t(k).replace(/^E\b/, key);
+    const label = (k: 'inspect.collect' | 'inspect.play') => t(k).replace(/^E\b/, `${key} / ${t('inspect.click')}`);
     if (req.action === 'collect' && !req.collected) {
       this.actionBtn.hidden = false;
       this.actionBtn.textContent = label('inspect.collect');
@@ -247,9 +279,9 @@ export class InspectView implements Layer {
     this.root.classList.remove('is-open');
     window.setTimeout(() => this.root.remove(), 240);
     if (this.req.focus) {
-      // ease back to where the player was looking
+      // keep looking where the camera points now; only the zoom eases back
       this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
-      this.focusTo = { yaw: this.saved.yaw, pitch: this.saved.pitch, fov: settings.get().controls.fov };
+      this.focusTo = { yaw: this.player.yaw, pitch: this.player.pitch, fov: settings.get().controls.fov };
       this.focusT = 0;
       window.setTimeout(() => this.finish(), 380);
     } else {
