@@ -1,4 +1,4 @@
-import { h, input, type Layer } from '../core/stage';
+import { h, input, type Layer, onHover } from '../core/stage';
 import { t, type StringKey } from '../i18n';
 import { audio } from '../systems/audio';
 
@@ -56,7 +56,7 @@ export function confirmDialog(parent: HTMLElement, title: StringKey, body: Strin
       },
     };
     btns.forEach((b, i) => {
-      b.addEventListener('mouseenter', () => setFocus(i));
+      onHover(b, () => setFocus(i));
       b.addEventListener('click', () => close(i === 0));
     });
     setFocus(1, false);

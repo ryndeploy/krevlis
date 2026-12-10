@@ -1,4 +1,4 @@
-import { h } from '../../core/stage';
+import { h, onHover } from '../../core/stage';
 import { t } from '../../i18n';
 import { audio } from '../../systems/audio';
 import { buildExportFile, exportFileName, importSaves, listSaves, parseExportFile } from '../../systems/save';
@@ -48,7 +48,7 @@ export class ExportPanel extends Panel {
     exportBtn.addEventListener('click', () => void this.doExport());
     importBtn.addEventListener('click', () => this.fileInput.click());
     this.actions = [exportBtn, importBtn];
-    this.actions.forEach((b, i) => b.addEventListener('mouseenter', () => this.setIndex(i, true)));
+    this.actions.forEach((b, i) => onHover(b, () => this.setIndex(i, true)));
 
     this.body.append(
       h('dl', { class: 'facts' }, [

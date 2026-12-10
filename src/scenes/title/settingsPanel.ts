@@ -1,4 +1,4 @@
-import { h } from '../../core/stage';
+import { h, onHover } from '../../core/stage';
 import { applyI18n, LANG_LABELS, t, type Lang, type StringKey } from '../../i18n';
 import { audio } from '../../systems/audio';
 import {
@@ -254,7 +254,7 @@ export class SettingsPanel extends Panel {
     if (row.kind === 'header') return h('div', { class: 'row-header', i18n: row.label });
 
     const el = h('div', { class: `row row--${row.kind}` });
-    el.addEventListener('mouseenter', () => {
+    onHover(el, () => {
       if (!this.dragging) this.setIndex(i, true);
     });
 

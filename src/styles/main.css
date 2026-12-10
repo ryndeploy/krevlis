@@ -863,11 +863,14 @@ html:lang(ko) .row-desc {
   display: grid;
   grid-template-columns: 74px 1fr auto auto;
   align-items: center;
-  gap: 22px;
-  padding: 20px 18px;
+  gap: 18px;
+  padding: 14px 18px;
   border-left: 3px solid transparent;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
+}
+.slot-main {
+  min-width: 0;
 }
 .slot.is-focused {
   background: rgba(255, 255, 255, 0.04);
@@ -895,8 +898,11 @@ html:lang(ko) .row-desc {
 }
 .slot-chapter {
   margin-top: 6px;
-  font-size: 26px;
+  overflow: hidden;
+  font-size: 24px;
   color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 html:lang(ko) .slot-chapter {
   font-family: var(--serif-kr);

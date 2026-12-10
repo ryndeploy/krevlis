@@ -7,7 +7,7 @@
  */
 
 export const SAVE_VERSION = 2;
-export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3'] as const;
+export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5'] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 
 export type ChapterId = 'prologue' | 'ch01' | 'ch02' | 'ch03' | 'ch04' | 'ch05' | 'ch06';

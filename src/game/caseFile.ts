@@ -1,4 +1,4 @@
-import { h } from '../core/stage';
+import { h, onHover } from '../core/stage';
 import { applyI18n, t, type StringKey } from '../i18n';
 import { audio } from '../systems/audio';
 import { Panel } from '../ui/panel';
@@ -95,7 +95,7 @@ export class CaseFile extends Panel {
         h('span', { class: 'case-name', text: tr(ev.name) }),
         h('span', { class: 'case-sum', text: tr(ev.summary) }),
       ]);
-      el.addEventListener('mouseenter', () => this.focus(i, true));
+      onHover(el, () => this.focus(i, true));
       el.addEventListener('click', () => this.focus(i, true));
       return el;
     });

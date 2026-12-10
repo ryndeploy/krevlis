@@ -1,4 +1,4 @@
-import { h } from '../../core/stage';
+import { h, onHover } from '../../core/stage';
 import { getLang, t, type StringKey } from '../../i18n';
 import { audio } from '../../systems/audio';
 import { deleteSave, formatPlayTime, listSaves, SLOT_IDS, type SaveRecord, type SlotId } from '../../systems/save';
@@ -50,7 +50,7 @@ export class LoadPanel extends Panel {
           : null,
         rec ? h('button', { class: 'slot-del', type: 'button', 'aria-label': 'delete', text: 'DEL' }) : null,
       ]);
-      card.addEventListener('mouseenter', () => this.setIndex(i, true));
+      onHover(card, () => this.setIndex(i, true));
       card.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).classList.contains('slot-del')) void this.remove(i);
         else this.pick(i);
@@ -66,6 +66,17 @@ export class LoadPanel extends Panel {
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.cards.forEach((c, k) => c.classList.toggle('is-focused', k === i));
+    this.reveal(this.cards[i]);
+  }
+
+  /** Scroll only this panel's list (no scrollIntoView: it would move the page). */
+  private reveal(el: HTMLElement | undefined): void {
+    if (!el) return;
+    const box = this.body;
+    const top = el.offsetTop - box.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   }
 
   private pick(i: number): void {

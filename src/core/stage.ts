@@ -118,3 +118,28 @@ export function fade(el: HTMLElement, to: 0 | 1, ms = 600): Promise<void> {
 }
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------------ hover
+// A wheel scroll slides list items under a still cursor, and the browser
+// reports that as the mouse entering them. Only a real hand movement
+// (screen position changed) should move focus or play the move tick.
+let lastX = NaN;
+let lastY = NaN;
+let lastRealMove = -Infinity;
+window.addEventListener(
+  'mousemove',
+  (e) => {
+    if (e.screenX === lastX && e.screenY === lastY) return;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    lastRealMove = performance.now();
+  },
+  { capture: true, passive: true },
+);
+
+/** mouseenter that ignores items scrolled under a still cursor. */
+export function onHover(el: HTMLElement, fn: () => void): void {
+  el.addEventListener('mouseenter', () => {
+    if (performance.now() - lastRealMove < 150) fn();
+  });
+}

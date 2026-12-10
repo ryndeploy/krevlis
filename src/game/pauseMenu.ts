@@ -1,4 +1,4 @@
-import { h, input, type Layer } from '../core/stage';
+import { h, input, type Layer, onHover } from '../core/stage';
 import { applyI18n, getLang, t } from '../i18n';
 import { audio } from '../systems/audio';
 import { formatPlayTime, listSaves, type SaveRecord, type SlotId } from '../systems/save';
@@ -92,9 +92,9 @@ export class PauseMenu implements Layer {
   }
 }
 
-/** Manual save into slot 1–3 (the autosave slot is the game's own). */
+/** Manual save into slot 1–5 (the autosave slot is the game's own). */
 class SavePanel extends Panel {
-  private slots: SlotId[] = ['slot1', 'slot2', 'slot3'];
+  private slots: SlotId[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
   private records = new Map<SlotId, SaveRecord>();
   private cards: HTMLElement[] = [];
   private index = 0;
@@ -124,7 +124,7 @@ class SavePanel extends Panel {
           ? h('div', { class: 'slot-meta' }, [h('div', { text: fmt.format(rec.updatedAt) }), h('div', { text: `${t('load.playtime')} ${formatPlayTime(rec.playTimeSec)}` })])
           : null,
       ]);
-      card.addEventListener('mouseenter', () => this.setIndex(i, true));
+      onHover(card, () => this.setIndex(i, true));
       card.addEventListener('click', () => void this.pick(i));
       return card;
     });
