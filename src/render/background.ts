@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 import { concreteTexture, floorTexture, scrawlTexture, tileTexture } from './textures';
+import figBow from '../assets/figure/bow.png';
+import figStand from '../assets/figure/stand.png';
+import figTilt from '../assets/figure/tilt.png';
+import figWalk from '../assets/figure/walk.png';
+
+export type FigurePose = 'stand' | 'tilt' | 'walk' | 'bow';
+const FIGURE_URLS: Record<FigurePose, string> = { stand: figStand, tilt: figTilt, walk: figWalk, bow: figBow };
+/** Height of the standing pose in metres, and in pixels of its image. */
+const FIGURE_HEIGHT = 1.8;
+const FIGURE_REF_PX = 540;
 
 const POST_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -112,6 +122,7 @@ export class Background {
   private post: THREE.ShaderMaterial;
   private tubes: Tube[] = [];
   private figure = new THREE.Group();
+  private poses = new Map<FigurePose, THREE.Group>();
   private figureZ = -20.2;
   private figureTargetZ = -20.2;
   private endDoor!: THREE.Mesh;
@@ -303,18 +314,47 @@ export class Background {
     // ambient fill so nothing is fully black
     this.scene.add(new THREE.HemisphereLight(0x4a5a5c, 0x0a0c0c, 0.12));
 
-    // the figure — a blurred silhouette standing in the corridor
-    const figMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.95, 4, 12), figMat);
-    body.position.y = 0.82;
-    body.scale.set(1.15, 1, 0.7);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), figMat);
-    head.position.y = 1.62;
-    head.scale.set(0.95, 1.1, 1);
-    const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.34, 4, 8), figMat);
-    shoulders.rotation.z = Math.PI / 2;
-    shoulders.position.y = 1.36;
-    this.figure.add(body, head, shoulders);
+    // the figure — a photographic silhouette (cut-out) standing in the corridor.
+    // The cameras never orbit it, so a flat card reads as a real person.
+    const figGeo = new THREE.PlaneGeometry(1, 1);
+    figGeo.translate(0, 0.5, 0); // pivot at the feet
+    const loader = new THREE.TextureLoader();
+    for (const [pose, url] of Object.entries(FIGURE_URLS) as [FigurePose, string][]) {
+      const tex = loader.load(url, (tx) => {
+        const img = tx.image as HTMLImageElement;
+        // every pose shares one scale: the standing pose is FIGURE_HEIGHT tall
+        const k = FIGURE_HEIGHT / FIGURE_REF_PX;
+        mesh.scale.set(img.width * k, img.height * k, 1);
+        halo.scale.copy(mesh.scale).multiplyScalar(1.06);
+      });
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const mesh = new THREE.Mesh(
+        figGeo,
+        new THREE.MeshBasicMaterial({ color: 0x020303, map: tex, transparent: true, alphaTest: 0.02, depthWrite: false }),
+      );
+      // faint cold rim from the backlight, so up close it is a shape, not a hole
+      const halo = new THREE.Mesh(
+        figGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x9fbcb8,
+          alphaMap: tex,
+          transparent: true,
+          opacity: 0.05,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: true,
+        }),
+      );
+      halo.position.set(0, -0.04, -0.02);
+      halo.renderOrder = 1;
+      mesh.renderOrder = 2;
+      const g = new THREE.Group();
+      g.add(halo, mesh);
+      g.visible = pose === 'stand';
+      this.poses.set(pose, g);
+      this.figure.add(g);
+    }
     this.figure.position.set(0.35, 0, this.figureZ);
     this.scene.add(this.figure);
   }
@@ -368,6 +408,7 @@ export class Background {
     this.camera.updateProjectionMatrix();
     if (mode === 'title') {
       this.setFigure(-20.2, true);
+      this.setFigurePose('stand');
       this.doorOpenTarget = 0;
       this.tubes.forEach((tb) => (tb.mode = tb.initialMode));
     }
@@ -378,6 +419,11 @@ export class Background {
     this.figureZ = this.figureTargetZ = z;
     this.figure.position.z = z;
     this.figure.visible = visible;
+  }
+
+  /** Swap the silhouette's pose (hard cut, like a dropped CCTV frame). */
+  setFigurePose(pose: FigurePose): void {
+    this.poses.forEach((g, k) => (g.visible = k === pose));
   }
 
   /** Kill or restore every tube at once (hard cuts in the opening). */
@@ -483,7 +529,6 @@ export class Background {
     this.figureZ += (this.figureTargetZ - this.figureZ) * Math.min(1, dt * 0.08);
     this.figure.position.z = this.figureZ;
     this.figure.position.x = 0.35 + Math.sin(t * 0.3) * 0.015;
-    this.figure.rotation.y = Math.sin(t * 0.11) * 0.08;
 
     this.doorOpen += (this.doorOpenTarget - this.doorOpen) * Math.min(1, dt * 0.15);
     this.endDoor.rotation.y = this.doorOpen;

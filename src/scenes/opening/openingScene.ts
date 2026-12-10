@@ -1,6 +1,6 @@
 import { h, input, sleep, type Layer } from '../../core/stage';
 import { applyI18n, t, type StringKey } from '../../i18n';
-import type { Background } from '../../render/background';
+import type { Background, FigurePose } from '../../render/background';
 import { audio } from '../../systems/audio';
 import { buildLogo } from '../../ui/logo';
 
@@ -12,7 +12,7 @@ import { buildLogo } from '../../ui/logo';
  *  8–20s   CCTV corridor, a figure vanishes   (3D, cctv camera)
  *  20–35s  case file: the five victims        (DOM over dimmed 3D)
  *  35–45s  tape recorder playback             (black)
- *  45–55s  the figure walks toward the camera (3D, approach camera)
+ *  45–55s  the figure jumps closer at each dropped frame (3D, approach)
  *  55–64s  the sentence on the wall           (black)
  *  64–71s  the mirror                         (black)
  *  71–77s  logo                               (black)
@@ -179,24 +179,32 @@ export class OpeningScene implements Layer {
     this.bg.setLightsOut(false);
     this.bg.setDim(1);
     this.bg.setFigure(-22, true);
+    this.bg.setFigurePose('stand');
     this.cut(0);
     this.stoppers.push(audio.riser(9.6));
-    const from = -22;
-    const to = -3.4;
-    let nextStep = 0;
-    while (!this.skipped) {
-      const s = this.elapsed() - 45;
-      if (s >= 9.4) break;
-      const k = Math.min(1, s / 9.4);
-      const eased = k * k * (1.2 - 0.2 * k);
-      this.bg.setFigure(from + (to - from) * eased, true);
-      if (s >= nextStep) {
-        audio.footstep(0.5 + k * 0.7);
-        nextStep = s + Math.max(0.32, 1.15 - k * 0.9);
-        if (k > 0.45) this.bg.glitch(0.25 + k * 0.6, 90 + k * 160);
-      }
-      await sleep(16);
+    // it never walks: every dropped frame it is simply closer, in another pose
+    const steps: [number, number, FigurePose][] = [
+      [1.6, -18.4, 'stand'],
+      [3.0, -15.0, 'tilt'],
+      [4.2, -12.0, 'walk'],
+      [5.3, -9.4, 'stand'],
+      [6.2, -7.0, 'bow'],
+      [7.0, -5.0, 'walk'],
+      [7.7, -3.4, 'tilt'],
+      [8.3, -2.0, 'bow'],
+      [8.8, -0.9, 'stand'],
+    ];
+    for (let i = 0; i < steps.length; i++) {
+      const [at, z, pose] = steps[i];
+      await this.until(45 + at);
+      if (this.skipped) return;
+      const k = (i + 1) / steps.length;
+      this.bg.glitch(0.35 + k * 0.6, 110 + k * 170);
+      this.bg.setFigure(z, true);
+      this.bg.setFigurePose(pose);
+      audio.footstep(0.55 + k * 0.7);
     }
+    await this.until(54.4);
     if (this.skipped) return;
     this.bg.setLightsOut(true);
     audio.boom();
