@@ -1651,35 +1651,51 @@ html:lang(ko) .briefing {
 .op-mirror-figure {
   position: absolute;
   left: 50%;
-  bottom: -20px;
-  width: 230px;
-  height: 470px;
+  top: 70px;
+  width: 340px;
+  height: 1056px; /* stand.png at this width; the frame crops it at the chest */
   transform: translateX(-50%);
-  background:
-    radial-gradient(ellipse 60px 74px at 50% 90px, #020303 96%, transparent 100%),
-    radial-gradient(ellipse 115px 300px at 50% 430px, #020303 96%, transparent 100%);
-  filter: blur(2px);
-  opacity: 0.92;
+  background: url('../assets/figure/stand.png') center top / contain no-repeat;
+  filter: blur(1.2px);
+  opacity: 0.94;
 }
+/* a dull reflection drifting over the glass, in front of the figure */
+.op-mirror-frame::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(112deg, transparent 38%, rgba(200, 220, 216, 0.07) 46%, transparent 56%);
+  animation: mirror-sheen 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes mirror-sheen {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(12%);
+  }
+}
+/* the dropped frame: for an instant the head hangs sideways, then nothing */
 .op-mirror.is-glitch .op-mirror-figure {
-  animation: mirror-twitch 0.5s steps(3) 1 forwards;
+  background-image: url('../assets/figure/tilt.png');
+  animation: mirror-cut 0.5s steps(1) 1 forwards;
 }
 .op-mirror.is-glitch .op-mirror-frame {
   animation: logo-jitter 0.26s steps(2) 2;
 }
-@keyframes mirror-twitch {
+@keyframes mirror-cut {
   0% {
     transform: translateX(-50%);
   }
-  40% {
-    transform: translateX(-46%) skewX(6deg);
-    filter: blur(0);
+  25% {
+    transform: translateX(-47%);
   }
-  70% {
-    transform: translateX(-54%) scaleY(1.04);
+  50% {
+    transform: translateX(-52%) scaleY(1.02);
   }
+  70%,
   100% {
-    transform: translateX(-50%) rotate(180deg);
     opacity: 0;
   }
 }
