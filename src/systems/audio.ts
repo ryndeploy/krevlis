@@ -9,11 +9,16 @@ import { settings, type Settings } from './settings';
 type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** Minimum gap between two focus ticks; faster requests collapse into one. */
+const MOVE_COOLDOWN_MS = 90;
 
 class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private buses = {} as Record<Bus, GainNode>;
+  private moveVoice: { out: GainNode; endsAt: number } | null = null;
+  private moveLastAt = 0;
+  private movePending = 0;
   private reverb!: ConvolverNode;
   private noiseBuf!: AudioBuffer;
   private humGain!: GainNode;
@@ -345,28 +350,71 @@ class AudioEngine {
 
   // ------------------------------------------------------------------ ui sfx
 
+  /**
+   * Focus tick for menus and lists. Only one tick sounds at a time: a new one
+   * cuts the previous off (8 ms fade, no click), and ticks requested inside the
+   * cooldown collapse into a single trailing tick for the latest item, so a fast
+   * mouse sweep never smears into a burst.
+   */
   move(): void {
+    if (!this.ctx) return;
+    const wait = this.moveLastAt + MOVE_COOLDOWN_MS - performance.now();
+    if (wait > 0) {
+      if (!this.movePending) {
+        this.movePending = window.setTimeout(() => {
+          this.movePending = 0;
+          this.playMove();
+        }, wait);
+      }
+      return;
+    }
+    this.playMove();
+  }
+
+  private playMove(): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    if (this.movePending) {
+      clearTimeout(this.movePending);
+      this.movePending = 0;
+    }
+    this.moveLastAt = performance.now();
     const t = ctx.currentTime;
+    // steal the voice: fade out whatever tick is still ringing
+    const prev = this.moveVoice;
+    if (prev && t < prev.endsAt) {
+      prev.out.gain.cancelScheduledValues(t);
+      prev.out.gain.setValueAtTime(prev.out.gain.value, t);
+      prev.out.gain.linearRampToValueAtTime(0, t + 0.008);
+    }
+    const out = ctx.createGain();
+    out.connect(this.buses.sfx);
+    // low, dry thump
     const o = ctx.createOscillator();
     o.type = 'sine';
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(70, t + 0.06);
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(72, t + 0.045);
     const g = ctx.createGain();
-    this.env(g, t, 0.002, 0.18, 0.07);
-    o.connect(g).connect(this.buses.sfx);
+    this.env(g, t, 0.002, 0.18, 0.05);
+    o.connect(g).connect(out);
     o.start(t);
-    o.stop(t + 0.1);
+    o.stop(t + 0.07);
+    // short, crisp edge on top
     const n = this.noiseSource();
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 2600;
-    bp.Q.value = 2;
+    bp.frequency.value = 2800;
+    bp.Q.value = 2.5;
     const ng = ctx.createGain();
-    this.env(ng, t, 0.001, 0.08, 0.025);
-    n.connect(bp).connect(ng).connect(this.buses.sfx);
-    n.start(t, rand(0, 3), 0.05);
+    this.env(ng, t, 0.001, 0.07, 0.016);
+    n.connect(bp).connect(ng).connect(out);
+    n.start(t, rand(0, 3), 0.03);
+    const voice = { out, endsAt: t + 0.07 };
+    this.moveVoice = voice;
+    o.onended = () => {
+      out.disconnect();
+      if (this.moveVoice === voice) this.moveVoice = null;
+    };
   }
 
   select(): void {

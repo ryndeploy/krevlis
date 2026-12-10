@@ -654,7 +654,7 @@ html:lang(ko) .panel-title {
 .tab {
   padding: 14px 22px;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--dim);
@@ -693,26 +693,32 @@ html:lang(ko) .panel-title {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 24px;
+  font-size: 25px;
   color: var(--ink-2);
 }
 html:lang(ko) .row-label {
   font-family: var(--serif-kr);
   font-weight: 300;
-  font-size: 21px;
+  font-size: 22px;
 }
 .row.is-focused .row-label {
   color: var(--ink);
 }
 .row-desc {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1.5;
   letter-spacing: 0.04em;
-  color: var(--faint);
+  color: var(--dim);
   transition: color 0.15s ease;
 }
+html:lang(ko) .row-desc {
+  font-family: var(--serif-kr);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
 .row.is-focused .row-desc {
-  color: var(--dim);
+  color: var(--ink-2);
 }
 .row-control {
   display: flex;
@@ -724,7 +730,7 @@ html:lang(ko) .row-label {
   flex: 1;
   text-align: center;
   font-family: var(--mono);
-  font-size: 16px;
+  font-size: 17px;
   letter-spacing: 0.08em;
   color: var(--ink);
 }
