@@ -119,7 +119,11 @@ export class Chapter01 implements Layer {
     this.cctv.start((dt, tt) => this.frame(dt, tt));
     this.ambience = audio.startGameAmbience();
     this.ambience.setTension(this.st.flags.noahDone ? 0.15 : 0.3);
+  }
 
+  /** Starts the story beats; call once the screen starts fading in. */
+  begin(): void {
+    if (this.disposed) return;
     // a finished chapter loads straight to its closing card
     if (this.st.flags.left) {
       void this.endChapter();

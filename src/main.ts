@@ -64,6 +64,10 @@ function setFade(v: 0 | 1): void {
   fadeEl.style.pointerEvents = v ? 'all' : 'none';
 }
 
+/** Black hold after the chapter has loaded, and the fade-in that follows. */
+const START_HOLD_MS = 1500;
+const START_FADE_MS = 1500;
+
 async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
   await fade(fadeEl, 1, 900);
   audio.stopAmbience(1);
@@ -78,8 +82,8 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
     setFade(0);
     await new OpeningScene(stage, bg).play();
     await new BriefingScene(stage).play();
+    // the briefing has faded into solid black; keep it black from here
     setFade(1);
-    await sleep(300);
   }
   // CHAPTER 01 is the playable game; the text prologue was folded into it
   const chapter = new Chapter01(stage, cctv, rec, () => {
@@ -91,7 +95,10 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
     })();
   });
   await chapter.start();
-  await fade(fadeEl, 0, 900);
+  // hold the black a moment after loading, then fade in slowly
+  await sleep(START_HOLD_MS);
+  chapter.begin();
+  await fade(fadeEl, 0, START_FADE_MS);
 }
 
 async function exitGame(): Promise<void> {

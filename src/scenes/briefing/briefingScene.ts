@@ -110,7 +110,8 @@ export class BriefingScene implements Layer {
     this.done = true;
     audio.select();
     input.remove(this);
-    this.root.classList.remove('is-on');
+    // fade the sheet into solid black: nothing behind the briefing may show
+    this.root.classList.add('is-leaving');
     setTimeout(() => {
       this.root.remove();
       this.resolve();
