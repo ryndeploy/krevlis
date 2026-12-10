@@ -141,6 +141,11 @@ export const STRINGS = {
     'game.flashlight': '손전등',
 
     'inspect.evidence': '증거',
+    'evp.tag': '증거 기록',
+    'evp.place': '발견 장소',
+    'evp.confirm': '기록 확인',
+    'evp.close': '닫기',
+    'evp.hint': 'ENTER 기록 확인 · ESC 닫기',
     'inspect.observation': '관찰',
     'inspect.collect': 'E 증거로 기록',
     'inspect.collected': '증거 기록됨',
@@ -369,6 +374,11 @@ export const STRINGS = {
     'game.flashlight': 'Flashlight',
 
     'inspect.evidence': 'EVIDENCE',
+    'evp.tag': 'EVIDENCE LOGGED',
+    'evp.place': 'Found at',
+    'evp.confirm': 'Confirm record',
+    'evp.close': 'Close',
+    'evp.hint': 'ENTER Confirm · ESC Close',
     'inspect.observation': 'OBSERVATION',
     'inspect.collect': 'E Log as evidence',
     'inspect.collected': 'Evidence logged',

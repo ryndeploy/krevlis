@@ -31,6 +31,8 @@ export interface GameState {
   examined: string[];
   /** Case-log entry ids in the order they were written (v2). */
   log: string[];
+  /** Small JPEG data URLs of evidence photos taken when logged (v2). */
+  photos: Record<string, string>;
   /** Where the player stood at the last save (v2); null = chapter spawn. */
   player: PlayerPose | null;
 }
@@ -70,6 +72,7 @@ export function newGameState(): GameState {
     flags: {},
     examined: [],
     log: [],
+    photos: {},
     player: null,
   };
 }
@@ -85,6 +88,7 @@ export function normalizeState(raw: GameState): GameState {
   if (!Array.isArray(st.log)) st.log = [];
   if (!st.player || typeof st.player.x !== 'number') st.player = null;
   if (!st.flags || typeof st.flags !== 'object') st.flags = {};
+  if (!st.photos || typeof st.photos !== 'object') st.photos = {};
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

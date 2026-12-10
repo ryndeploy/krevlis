@@ -7,6 +7,7 @@ import { formatPlayTime, normalizeState, putSave, savesArePersistent, type GameS
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Dialogue, type Line } from '../../game/dialogue';
+import { EvidencePopup } from '../../game/evidencePopup';
 import { Hud } from '../../game/hud';
 import { InspectView } from '../../game/inspect';
 import { PauseMenu } from '../../game/pauseMenu';
@@ -34,6 +35,10 @@ export class Chapter01 implements Layer {
   private hud!: Hud;
   private dialogue!: Dialogue;
   private inspect!: InspectView;
+  private popup!: EvidencePopup;
+  /** Evidence logged during the current inspect, shown as record cards once it closes. */
+  private popupQueue: string[] = [];
+  private lastT = 0;
   private ambience: GameAmbience | null = null;
   private st: GameState;
   private mode: Mode = 'play';
@@ -98,6 +103,7 @@ export class Chapter01 implements Layer {
     this.hud = new Hud(this.stage);
     this.dialogue = new Dialogue(this.hud);
     this.inspect = new InspectView(this.stage, this.cctv, this.player);
+    this.popup = new EvidencePopup(this.stage);
     this.buildInteractables();
 
     document.getElementById('app')!.classList.add('is-playing');
@@ -147,6 +153,7 @@ export class Chapter01 implements Layer {
     this.pause?.close(false, false);
     this.panel?.close(false);
     this.inspect.dispose();
+    this.popup.dispose();
     this.hud.dispose();
     this.endRoot?.remove();
     this.player.dispose();
@@ -200,6 +207,7 @@ export class Chapter01 implements Layer {
   // ================================================================ frame
 
   private frame(dt: number, t: number): void {
+    this.lastT = t;
     if (this.mode !== 'pause' && this.mode !== 'end') this.playTime += dt;
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
     this.player.update(dt);
@@ -358,6 +366,7 @@ export class Chapter01 implements Layer {
     return {
       evidence: () => this.st.evidence.map((id) => EVIDENCE_BY_ID.get(id)!).filter(Boolean),
       evidenceTotal: EVIDENCE.length,
+      photo: (id) => this.st.photos[id],
       log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
       objective: () => this.currentObjective(),
       completed: () => this.completedObjectives(),
@@ -436,11 +445,56 @@ export class Chapter01 implements Layer {
   private collect(id: string): void {
     if (this.st.evidence.includes(id)) return;
     this.st.evidence.push(id);
+    this.capturePhoto(id);
     audio.pickup();
     this.inspect.markCollected();
-    this.hud.notice(`${t('game.evidenceAdded')} — ${tr(EVIDENCE_BY_ID.get(id)!.name)}`, 'evidence');
     if (LOG[id]) this.addLog(id);
     this.checkDavid();
+    this.popupQueue.push(id);
+    void this.autosave();
+    // the record card replaces the inspect view; the recorder stays open for its tape
+    if (id !== 'recorder') this.inspect.close();
+  }
+
+  /** Grabs what is on screen right now as the evidence photo (small JPEG). */
+  private capturePhoto(id: string): void {
+    if (this.st.photos[id]) return;
+    try {
+      if (this.inspect.showsModel) this.inspect.renderModel(this.lastT, 0);
+      else this.cctv.render(this.world.scene, this.player.camera, this.lastT, 0);
+      const src = this.cctv.renderer.domElement;
+      const W = 384;
+      const H = 216;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      let sw = src.width;
+      let sh = sw * (H / W);
+      if (sh > src.height) {
+        sh = src.height;
+        sw = sh * (W / H);
+      }
+      c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+      this.st.photos[id] = c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      /* a missing photo only leaves the card without its picture */
+    }
+  }
+
+  /** Shows the record card for everything logged during the last inspect. */
+  private async showPopups(): Promise<boolean> {
+    if (!this.popupQueue.length) return false;
+    this.mode = 'panel';
+    this.hud.setCrosshair(false);
+    this.release();
+    this.player.releaseKeys();
+    while (this.popupQueue.length && !this.disposed) {
+      const ev = EVIDENCE_BY_ID.get(this.popupQueue.shift()!);
+      if (!ev) continue;
+      audio.shutter();
+      await this.popup.show(ev, this.st.photos[ev.id]);
+    }
+    return true;
   }
 
   private async observe(id: string): Promise<void> {
@@ -481,9 +535,12 @@ export class Chapter01 implements Layer {
     req.onOpen?.();
     await done;
     if (this.disposed) return;
+    const shown = await this.showPopups();
+    if (this.disposed) return;
     this.mode = 'play';
     this.hud.setCrosshair(true);
     this.player.releaseKeys();
+    if (shown) void this.relock();
   }
 
   private addLog(id: string, notify = true): void {
@@ -616,6 +673,7 @@ export class Chapter01 implements Layer {
     this.ambience?.setTension(0.6);
     await this.say(LINES.afterTape);
     if (this.disposed) return;
+    this.inspect.close();
     this.setObjective();
     void this.autosave();
     if (this.st.flags.david) this.queue(() => this.noahCue());

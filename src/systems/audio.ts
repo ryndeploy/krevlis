@@ -970,6 +970,25 @@ class AudioEngine {
   }
 
   /** Evidence bagged and written down: a dry double click and a low note. */
+  /** Dry camera-shutter click for an evidence record card. */
+  shutter(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('shutter', 300)) return;
+    const t = ctx.currentTime;
+    for (const [dt, f, v] of [[0, 3200, 0.05], [0.055, 2200, 0.035]] as const) {
+      const n = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f;
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      this.env(g, t + dt, 0.001, v, 0.025);
+      n.connect(bp).connect(g).connect(this.buses.sfx);
+      n.start(t + dt, rand(0, 3), 0.04);
+      this.cleanup(n, bp, g);
+    }
+  }
+
   pickup(): void {
     const ctx = this.ctx;
     if (!ctx || !this.cool('pickup', 400)) return;

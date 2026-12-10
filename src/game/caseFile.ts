@@ -11,6 +11,7 @@ export type CaseTab = 'evidence' | 'log' | 'objectives';
 export interface CaseSource {
   evidence(): EvidenceDef[];
   evidenceTotal: number;
+  photo(id: string): string | undefined;
   log(): LogDef[];
   objective(): Tx | null;
   completed(): Tx[];
@@ -107,9 +108,12 @@ export class CaseFile extends Panel {
   private showDetail(ev: EvidenceDef): void {
     const detail = this.content.querySelector('.case-detail');
     if (!detail) return;
+    const photo = this.src.photo(ev.id);
     detail.replaceChildren(
       h('div', { class: 'case-d-no', text: `${ev.no}  ·  ${t('inspect.evidence')}` }),
       h('h3', { class: 'case-d-name', text: tr(ev.name) }),
+      ...(photo ? [h('img', { class: 'case-d-photo', src: photo, alt: '' })] : []),
+      ...(ev.place ? [h('div', { class: 'case-d-place' }, [h('span', { text: t('evp.place') }), h('b', { text: tr(ev.place) })])] : []),
       ...tr(ev.detail)
         .split('\n')
         .map((p) => h('p', { text: p })),

@@ -24,6 +24,7 @@ export const N = {
 export const EVIDENCE: EvidenceDef[] = [
   {
     id: 'scrawl',
+    place: { ko: '거실 벽 — 침실 문 옆', en: 'Living room wall, by the bedroom door' },
     no: 'E-01',
     name: { ko: '벽의 문장', en: 'Words on the wall' },
     summary: { ko: '"그날 일은 그냥 묻어 둬"', en: '"Leave that day buried"' },
@@ -34,6 +35,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'body',
+    place: { ko: '거실 바닥', en: 'Living room floor' },
     no: 'E-02',
     name: { ko: '피해자 — 네이선 콜', en: 'Victim — Nathan Cole' },
     summary: { ko: '41세, 야간 경비원. 왼쪽 눈썹에 오래된 흉터.', en: '41, night guard. Old scar through the left eyebrow.' },
@@ -44,6 +46,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'idcard',
+    place: { ko: '시신 옆 바닥', en: 'Floor beside the body' },
     no: 'E-03',
     name: { ko: '신분증', en: 'ID card' },
     summary: { ko: '그레이브힐 제분소 경비 출입증.', en: 'Gravehill Mill security pass.' },
@@ -54,6 +57,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'calendar',
+    place: { ko: '현관 옆 벽', en: 'Wall by the front door' },
     no: 'E-04',
     name: { ko: '달력', en: 'Calendar' },
     summary: { ko: '2월 14일에 동그라미. "4:12".', en: 'February 14 circled. "4:12".' },
@@ -64,6 +68,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'phone',
+    place: { ko: '거실 탁자', en: 'Coffee table' },
     no: 'E-05',
     name: { ko: '피해자의 휴대폰', en: "Victim's phone" },
     summary: { ko: '04:10 발신 — 그레이브힐 경찰서 강력계. 통화 0초.', en: '04:10 outgoing — Gravehill PD Homicide. 0 seconds.' },
@@ -74,6 +79,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'photo',
+    place: { ko: '침실 책장', en: 'Bedroom bookshelf' },
     no: 'E-06',
     name: { ko: '사진 액자', en: 'Framed photo' },
     summary: { ko: '세 사람. 한 명의 얼굴이 긁혀 지워져 있다.', en: "Three people. One face scratched out." },
@@ -84,6 +90,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'cups',
+    place: { ko: '식탁', en: 'Dining table' },
     no: 'E-07',
     name: { ko: '컵 두 개', en: 'Two cups' },
     summary: { ko: '한 잔은 비었고, 한 잔은 손대지 않았다.', en: 'One empty, one untouched.' },
@@ -94,6 +101,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'chain',
+    place: { ko: '현관 안쪽', en: 'Inside the front door' },
     no: 'E-08',
     name: { ko: '현관 도어 체인', en: 'Door chain' },
     summary: { ko: '안에서 걸려 있었다. 출동 대원이 절단.', en: 'Latched from inside. Cut by responders.' },
@@ -104,6 +112,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'recorder',
+    place: { ko: '침실 협탁', en: 'Bedside table' },
     no: 'E-09',
     name: { ko: '휴대용 녹음기', en: 'Cassette recorder' },
     summary: { ko: '"…그날 난 아무도 못 봤어요. 아무도."', en: '"…I didn\'t see anyone that day. No one."' },

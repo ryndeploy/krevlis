@@ -37,6 +37,8 @@ export interface EvidenceDef {
   name: Tx;
   /** Short line for the list. */
   summary: Tx;
+  /** Where it was found. */
+  place?: Tx;
   /** Full write-up for the detail view and the inspect panel. */
   detail: Tx;
 }
