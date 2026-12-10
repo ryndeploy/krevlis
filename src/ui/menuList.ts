@@ -44,7 +44,10 @@ export class MenuList implements Layer {
       // Mouse only reaches the menu while it is the active layer: with a panel
       // or dialog open on top, the player has to go back first.
       onHover(b, () => {
-        if (!item.disabled && input.isTop(this)) this.focus(i, true);
+        if (!item.disabled && input.isTop(this) && i !== this.index) {
+          audio.hover();
+          this.focus(i, false);
+        }
       });
       b.addEventListener('click', () => {
         if (input.isTop(this)) this.activate(i);

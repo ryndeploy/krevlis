@@ -56,7 +56,11 @@ export function confirmDialog(parent: HTMLElement, title: StringKey, body: Strin
       },
     };
     btns.forEach((b, i) => {
-      onHover(b, () => setFocus(i));
+      onHover(b, () => {
+        if (i === focus) return;
+        audio.hover();
+        setFocus(i, false);
+      });
       b.addEventListener('click', () => close(i === 0));
     });
     setFocus(1, false);

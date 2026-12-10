@@ -95,8 +95,12 @@ export class CaseFile extends Panel {
         h('span', { class: 'case-name', text: tr(ev.name) }),
         h('span', { class: 'case-sum', text: tr(ev.summary) }),
       ]);
-      onHover(el, () => this.focus(i, true));
-      el.addEventListener('click', () => this.focus(i, true));
+      onHover(el, () => {
+        if (i === this.index) return;
+        audio.hover();
+        this.focus(i, false, false);
+      });
+      el.addEventListener('click', () => this.focus(i, true, false));
       return el;
     });
     col.append(...this.items);
@@ -147,13 +151,23 @@ export class CaseFile extends Panel {
     );
   }
 
-  private focus(i: number, sound: boolean): void {
+  private focus(i: number, sound: boolean, reveal = true): void {
     if (!this.items.length) return;
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.items.forEach((el, k) => el.classList.toggle('is-focused', k === i));
     if (this.tab === 'evidence') this.showDetail(this.src.evidence()[i]);
-    this.items[i].scrollIntoView({ block: 'nearest' });
+    if (reveal) this.reveal(this.items[i]);
+  }
+
+  /** Scroll only the list itself (scrollIntoView would also move the page). */
+  private reveal(el: HTMLElement): void {
+    const box = el.parentElement;
+    if (!box) return;
+    const top = el.offsetTop - box.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   }
 
   onKey(e: KeyboardEvent): boolean {

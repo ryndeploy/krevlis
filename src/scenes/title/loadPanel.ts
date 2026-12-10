@@ -50,7 +50,11 @@ export class LoadPanel extends Panel {
           : null,
         rec ? h('button', { class: 'slot-del', type: 'button', 'aria-label': 'delete', text: 'DEL' }) : null,
       ]);
-      onHover(card, () => this.setIndex(i, true));
+      onHover(card, () => {
+        if (i === this.index) return;
+        audio.hover();
+        this.setIndex(i, false, false);
+      });
       card.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).classList.contains('slot-del')) void this.remove(i);
         else this.pick(i);
@@ -62,11 +66,11 @@ export class LoadPanel extends Panel {
     this.setIndex(Math.min(this.index, this.cards.length - 1), false);
   }
 
-  private setIndex(i: number, sound: boolean): void {
+  private setIndex(i: number, sound: boolean, reveal = true): void {
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.cards.forEach((c, k) => c.classList.toggle('is-focused', k === i));
-    this.reveal(this.cards[i]);
+    if (reveal) this.reveal(this.cards[i]);
   }
 
   /** Scroll only this panel's list (no scrollIntoView: it would move the page). */

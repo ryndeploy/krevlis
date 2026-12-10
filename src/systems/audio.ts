@@ -22,6 +22,8 @@ export interface GameAmbience {
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Minimum gap between two focus ticks; faster requests collapse into one. */
 const MOVE_COOLDOWN_MS = 90;
+/** Minimum gap between mouse-hover ticks; ticks inside it are dropped. */
+const HOVER_COOLDOWN_MS = 200;
 /** Resting level of the fluorescent hum in the ambience bed. */
 const HUM_LEVEL = 0.008;
 
@@ -410,6 +412,17 @@ class AudioEngine {
       }
       return;
     }
+    this.playMove();
+  }
+
+  /**
+   * Mouse-hover tick. Call it only when the hovered item actually changes.
+   * Unlike move(), ticks inside the cooldown are dropped (no trailing tick),
+   * so sweeping the mouse quickly over a list never drums.
+   */
+  hover(): void {
+    if (!this.ctx || this.movePending) return;
+    if (performance.now() - this.moveLastAt < HOVER_COOLDOWN_MS) return;
     this.playMove();
   }
 

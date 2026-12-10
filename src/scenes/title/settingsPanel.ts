@@ -255,7 +255,9 @@ export class SettingsPanel extends Panel {
 
     const el = h('div', { class: `row row--${row.kind}` });
     onHover(el, () => {
-      if (!this.dragging) this.setIndex(i, true);
+      if (this.dragging || i === this.index || this.rows[i]?.kind === 'header') return;
+      audio.hover();
+      this.setIndex(i, false, false);
     });
 
     if (row.kind === 'button') {
@@ -350,12 +352,12 @@ export class SettingsPanel extends Panel {
 
   // -------------------------------------------------------------- behaviour
 
-  private setIndex(i: number, sound: boolean): void {
+  private setIndex(i: number, sound: boolean, reveal = true): void {
     if (this.rows[i]?.kind === 'header') return;
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.rowEls.forEach((el, k) => el.classList.toggle('is-focused', k === i));
-    this.revealRow(this.rowEls[i]);
+    if (reveal) this.revealRow(this.rowEls[i]);
   }
 
   /**

@@ -48,7 +48,7 @@ export class ExportPanel extends Panel {
     exportBtn.addEventListener('click', () => void this.doExport());
     importBtn.addEventListener('click', () => this.fileInput.click());
     this.actions = [exportBtn, importBtn];
-    this.actions.forEach((b, i) => onHover(b, () => this.setIndex(i, true)));
+    this.actions.forEach((b, i) => onHover(b, () => this.hoverTo(i)));
 
     this.body.append(
       h('dl', { class: 'facts' }, [
@@ -71,6 +71,12 @@ export class ExportPanel extends Panel {
     this.countEl.textContent = String(n);
     this.actions[0].toggleAttribute('aria-disabled', n === 0);
     return n;
+  }
+
+  private hoverTo(i: number): void {
+    if (i === this.index) return;
+    audio.hover();
+    this.setIndex(i, false);
   }
 
   private setIndex(i: number, sound: boolean): void {

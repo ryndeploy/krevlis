@@ -124,7 +124,11 @@ class SavePanel extends Panel {
           ? h('div', { class: 'slot-meta' }, [h('div', { text: fmt.format(rec.updatedAt) }), h('div', { text: `${t('load.playtime')} ${formatPlayTime(rec.playTimeSec)}` })])
           : null,
       ]);
-      onHover(card, () => this.setIndex(i, true));
+      onHover(card, () => {
+        if (i === this.index) return;
+        audio.hover();
+        this.setIndex(i, false);
+      });
       card.addEventListener('click', () => void this.pick(i));
       return card;
     });
