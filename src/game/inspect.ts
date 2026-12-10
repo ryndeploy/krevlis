@@ -1,0 +1,339 @@
+import * as THREE from 'three';
+import { h, input, type Layer } from '../core/stage';
+import { applyI18n, t } from '../i18n';
+import { audio } from '../systems/audio';
+import { keyLabel, settings } from '../systems/settings';
+import type { CctvView } from '../render/cctv';
+import type { Player } from './player';
+
+export interface InspectRequest {
+  kind: 'evidence' | 'observation';
+  /** e.g. "E-03" — shown in the tag line for evidence. */
+  no?: string;
+  title: string;
+  body: string;
+  /** Rotate-able object shown on its own (cloned, normalised). */
+  model?: THREE.Object3D;
+  /** Or: turn the player's view to this world point and narrow the lens. */
+  focus?: { target: THREE.Vector3; fov: number };
+  /** Starting tilt toward the camera (radians), e.g. ~1.1 for flat things lying down. */
+  tilt?: number;
+  /** What the Interact key does here. */
+  action?: 'collect' | 'play' | null;
+  collected?: boolean;
+  onAction?: () => void;
+}
+
+/**
+ * Close-up examination. Either a turntable view of a small object (its own
+ * scene, rendered through the same CCTV pass) or a slow push-in on something
+ * in the room that cannot be picked up (a wall, the body, the door chain).
+ */
+export class InspectView implements Layer {
+  private root: HTMLElement;
+  private tagEl: HTMLElement;
+  private titleEl: HTMLElement;
+  private bodyEl: HTMLElement;
+  private statusEl: HTMLElement;
+  private actionBtn: HTMLButtonElement;
+  private hintRotate: HTMLElement;
+  private req: InspectRequest | null = null;
+  private resolveClose: (() => void) | null = null;
+
+  // turntable
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.01, 20);
+  private holder = new THREE.Group();
+  private spin = new THREE.Vector2(0.25, -0.35);
+  private spinVel = new THREE.Vector2();
+  private dist = 1;
+  private distTarget = 1;
+  private dragging = false;
+  private lastMouse = new THREE.Vector2();
+
+  // focus
+  private saved = { yaw: 0, pitch: 0 };
+  private focusFrom = { yaw: 0, pitch: 0, fov: 75 };
+  private focusTo = { yaw: 0, pitch: 0, fov: 40 };
+  private focusT = 0;
+  private closing = false;
+  private busyAction = false;
+
+  private readonly onMouse = (e: MouseEvent) => {
+    if (!this.req?.model) return;
+    if (this.player.locked) {
+      this.spinVel.x += e.movementX * 0.0045;
+      this.spinVel.y += e.movementY * 0.0045;
+    } else if (this.dragging) {
+      this.spinVel.x += (e.clientX - this.lastMouse.x) * 0.006;
+      this.spinVel.y += (e.clientY - this.lastMouse.y) * 0.006;
+      this.lastMouse.set(e.clientX, e.clientY);
+    }
+  };
+  private readonly onDown = (e: MouseEvent) => {
+    if (!this.req?.model || (e.target as HTMLElement).closest('.ins-panel')) return;
+    this.dragging = true;
+    this.lastMouse.set(e.clientX, e.clientY);
+  };
+  private readonly onUp = () => (this.dragging = false);
+  private readonly onWheel = (e: WheelEvent) => {
+    if (!this.req?.model) return;
+    this.distTarget = THREE.MathUtils.clamp(this.distTarget + Math.sign(e.deltaY) * 0.08, 0.55, 1.4);
+  };
+
+  constructor(
+    private parent: HTMLElement,
+    private cctv: CctvView,
+    private player: Player,
+  ) {
+    this.tagEl = h('div', { class: 'ins-tag' });
+    this.titleEl = h('h2', { class: 'ins-title' });
+    this.bodyEl = h('div', { class: 'ins-body' });
+    this.statusEl = h('div', { class: 'ins-status' });
+    this.actionBtn = h('button', { class: 'ins-action', type: 'button' });
+    this.actionBtn.addEventListener('click', () => this.act());
+    const closeBtn = h('button', { class: 'ins-close', type: 'button', i18n: 'inspect.close' });
+    closeBtn.addEventListener('click', () => this.close());
+    this.hintRotate = h('span', { class: 'ins-hint', i18n: 'inspect.rotate' });
+    this.root = h('div', { class: 'ins' }, [
+      h('div', { class: 'ins-panel' }, [
+        this.tagEl,
+        this.titleEl,
+        h('div', { class: 'ins-rule' }),
+        this.bodyEl,
+        this.statusEl,
+        h('div', { class: 'ins-actions' }, [this.actionBtn, closeBtn]),
+        this.hintRotate,
+      ]),
+    ]);
+
+    // the turntable: a dim key light from the upper left, a cold rim behind
+    this.scene.background = new THREE.Color(0x060808);
+    this.scene.add(new THREE.HemisphereLight(0x9aaaa8, 0x0a0c0c, 1.1));
+    const key = new THREE.SpotLight(0xe8e2d4, 60, 6, 0.6, 0.6, 1.4);
+    key.position.set(-1.1, 1.4, 1.3);
+    key.target.position.set(0, 0, 0);
+    this.scene.add(key, key.target);
+    const rim = new THREE.PointLight(0x7fa3a0, 3, 4, 1.6);
+    rim.position.set(0.9, 0.4, -1.2);
+    this.scene.add(rim, this.holder);
+    // a faint surface to sit the object in space
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), new THREE.MeshStandardMaterial({ color: 0x070909, roughness: 1 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.45;
+    this.scene.add(floor);
+    cctv.attachCamera(this.cam);
+  }
+
+  get isOpen(): boolean {
+    return this.req !== null;
+  }
+
+  /** True while the turntable (not the room) should be drawn. */
+  get showsModel(): boolean {
+    return !!this.req?.model;
+  }
+
+  open(req: InspectRequest): Promise<void> {
+    this.req = req;
+    this.closing = false;
+    this.tagEl.textContent = req.kind === 'evidence' ? `${req.no ?? ''}  ·  ${t('inspect.evidence')}` : t('inspect.observation');
+    this.titleEl.textContent = req.title;
+    this.bodyEl.replaceChildren(...req.body.split('\n').map((p) => h('p', { text: p })));
+    this.statusEl.textContent = '';
+    this.hintRotate.hidden = !req.model;
+    this.refreshAction();
+    this.root.classList.toggle('is-model', !!req.model);
+    applyI18n(this.root);
+    this.parent.append(this.root);
+    requestAnimationFrame(() => this.root.classList.add('is-open'));
+    input.push(this);
+    audio.inspectOpen();
+
+    if (req.model) {
+      this.holder.clear();
+      const m = req.model;
+      // models are reused between visits: always centre from the original pose
+      if (!m.userData.basePos) m.userData.basePos = m.position.clone();
+      m.position.copy(m.userData.basePos as THREE.Vector3);
+      m.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(m);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const s = 0.42 / Math.max(size.x, size.y, size.z, 0.001);
+      m.position.sub(center);
+      const wrap = new THREE.Group();
+      wrap.add(m);
+      wrap.scale.setScalar(s);
+      this.holder.add(wrap);
+      this.spin.set(0.35, req.tilt ?? 0.3);
+      this.spinVel.set(0, 0);
+      this.dist = 1.6;
+      this.distTarget = 0.95;
+      window.addEventListener('mousemove', this.onMouse);
+      window.addEventListener('mousedown', this.onDown);
+      window.addEventListener('mouseup', this.onUp);
+      window.addEventListener('wheel', this.onWheel, { passive: true });
+    } else if (req.focus) {
+      this.saved = { yaw: this.player.yaw, pitch: this.player.pitch };
+      const eye = this.player.camera.position;
+      const d = req.focus.target.clone().sub(eye);
+      const yaw = Math.atan2(-d.x, -d.z);
+      const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+      // turn the shorter way round
+      let from = this.player.yaw;
+      while (yaw - from > Math.PI) from += Math.PI * 2;
+      while (yaw - from < -Math.PI) from -= Math.PI * 2;
+      this.focusFrom = { yaw: from, pitch: this.player.pitch, fov: this.player.camera.fov };
+      this.focusTo = { yaw, pitch, fov: req.focus.fov };
+      this.focusT = 0;
+    }
+    return new Promise((r) => (this.resolveClose = r));
+  }
+
+  private refreshAction(): void {
+    const req = this.req;
+    if (!req) return;
+    const key = keyLabel(settings.get().controls.keys.interact);
+    const label = (k: 'inspect.collect' | 'inspect.play') => t(k).replace(/^E\b/, key);
+    if (req.action === 'collect' && !req.collected) {
+      this.actionBtn.hidden = false;
+      this.actionBtn.textContent = label('inspect.collect');
+    } else if (req.action === 'play') {
+      this.actionBtn.hidden = false;
+      this.actionBtn.textContent = label('inspect.play');
+    } else {
+      this.actionBtn.hidden = true;
+    }
+    if (req.collected) this.statusEl.textContent = t('inspect.collected');
+  }
+
+  /** Update the panel after the action ran (collected / now playing). */
+  markCollected(): void {
+    if (!this.req) return;
+    this.req.collected = true;
+    this.refreshAction();
+    this.statusEl.classList.remove('is-flash');
+    void this.statusEl.offsetWidth;
+    this.statusEl.classList.add('is-flash');
+  }
+
+  setStatus(text: string, busy = false): void {
+    this.statusEl.textContent = text;
+    this.busyAction = busy;
+    this.actionBtn.disabled = busy;
+  }
+
+  appendBody(text: string): void {
+    this.bodyEl.append(h('p', { class: 'is-added', text }));
+  }
+
+  private act(): void {
+    if (!this.req || this.busyAction) return;
+    if (this.req.action === 'collect' && this.req.collected) return;
+    if (!this.req.action) return;
+    this.req.onAction?.();
+  }
+
+  close(): void {
+    if (!this.req || this.closing || this.busyAction) return;
+    this.closing = true;
+    audio.inspectClose();
+    input.remove(this);
+    window.removeEventListener('mousemove', this.onMouse);
+    window.removeEventListener('mousedown', this.onDown);
+    window.removeEventListener('mouseup', this.onUp);
+    window.removeEventListener('wheel', this.onWheel);
+    this.root.classList.remove('is-open');
+    window.setTimeout(() => this.root.remove(), 240);
+    if (this.req.focus) {
+      // ease back to where the player was looking
+      this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
+      this.focusTo = { yaw: this.saved.yaw, pitch: this.saved.pitch, fov: settings.get().controls.fov };
+      this.focusT = 0;
+      window.setTimeout(() => this.finish(), 380);
+    } else {
+      this.finish();
+    }
+  }
+
+  private finish(): void {
+    if (this.req?.model) {
+      // detach (not dispose): the caller owns the model
+      this.holder.clear();
+    }
+    this.req = null;
+    this.player.refreshFov();
+    const r = this.resolveClose;
+    this.resolveClose = null;
+    r?.();
+  }
+
+  /** Per-frame: animates the turntable or the push-in. */
+  update(dt: number): void {
+    const req = this.req;
+    if (!req) return;
+    if (req.model) {
+      this.spin.x += this.spinVel.x;
+      this.spin.y = THREE.MathUtils.clamp(this.spin.y + this.spinVel.y, -1.2, 1.2);
+      this.spinVel.multiplyScalar(Math.pow(0.0015, dt));
+      if (Math.abs(this.spinVel.x) < 1e-4 && !this.dragging) this.spin.x += dt * 0.12; // idle drift
+      this.holder.rotation.set(this.spin.y, this.spin.x, 0, 'XYZ');
+      this.dist += (this.distTarget - this.dist) * Math.min(1, dt * 6);
+      this.cam.position.set(0.2, 0.06, this.dist);
+      this.cam.lookAt(0.2, 0, 0);
+    }
+    if (req.focus || this.closing) this.stepFocus(dt);
+  }
+
+  private stepFocus(dt: number): void {
+    if (this.focusT >= 1) return;
+    this.focusT = Math.min(1, this.focusT + dt / 0.55);
+    const k = 1 - Math.pow(1 - this.focusT, 3);
+    const a = this.focusFrom;
+    const b = this.focusTo;
+    this.player.yaw = a.yaw + (b.yaw - a.yaw) * k;
+    this.player.pitch = a.pitch + (b.pitch - a.pitch) * k;
+    this.player.camera.fov = a.fov + (b.fov - a.fov) * k;
+    this.player.camera.updateProjectionMatrix();
+    this.player.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
+  }
+
+  renderModel(t: number, dt: number): void {
+    this.cctv.render(this.scene, this.cam, t, dt);
+  }
+
+  onKey(e: KeyboardEvent): boolean {
+    const interact = settings.get().controls.keys.interact;
+    if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyQ' || e.code === 'Tab') {
+      this.close();
+      return true;
+    }
+    if (e.code === interact || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+      if (e.repeat) return true;
+      this.act();
+      return true;
+    }
+    return true; // modal
+  }
+
+  dispose(): void {
+    if (this.req) {
+      input.remove(this);
+      this.req = null;
+    }
+    window.removeEventListener('mousemove', this.onMouse);
+    window.removeEventListener('mousedown', this.onDown);
+    window.removeEventListener('mouseup', this.onUp);
+    window.removeEventListener('wheel', this.onWheel);
+    this.cctv.detachCamera(this.cam);
+    this.root.remove();
+    this.holder.clear();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material as THREE.Material | undefined;
+      if (mat) mat.dispose();
+    });
+  }
+}

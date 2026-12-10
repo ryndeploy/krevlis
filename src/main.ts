@@ -8,7 +8,7 @@ import { Background } from './render/background';
 import { CctvView } from './render/cctv';
 import { BriefingScene } from './scenes/briefing/briefingScene';
 import { OpeningScene } from './scenes/opening/openingScene';
-import { PrologueScene } from './scenes/prologue/prologueScene';
+import { Chapter01 } from './chapters/ch01/chapter01';
 import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
 import { audio } from './systems/audio';
@@ -81,13 +81,17 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
     setFade(1);
     await sleep(300);
   }
-  const prologue = new PrologueScene(stage, rec, async () => {
-    await fade(fadeEl, 1, 700);
-    prologue.dispose();
-    await showTitle();
+  // CHAPTER 01 is the playable game; the text prologue was folded into it
+  const chapter = new Chapter01(stage, cctv, rec, () => {
+    void (async () => {
+      await fade(fadeEl, 1, 900);
+      chapter.dispose();
+      await sleep(200);
+      await showTitle();
+    })();
   });
-  await fade(fadeEl, 0, 400);
-  void prologue.play();
+  await chapter.start();
+  await fade(fadeEl, 0, 900);
 }
 
 async function exitGame(): Promise<void> {

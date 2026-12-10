@@ -1,0 +1,572 @@
+import * as THREE from 'three';
+import type { LevelBuilder } from '../../game/level';
+import { getLang } from '../../i18n';
+
+/**
+ * Procedural props and textures for apartment 307. Every factory registers
+ * what it allocates with the LevelBuilder, so the chapter frees it all at once.
+ */
+
+function rng(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function canvasTex(L: LevelBuilder, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  draw(cv.getContext('2d')!);
+  const tex = L.track(new THREE.CanvasTexture(cv));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  if (repeat) {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(...repeat);
+  }
+  return tex;
+}
+
+const KO = () => getLang() === 'ko';
+const SERIF = '"Noto Serif KR", "Cormorant Garamond", serif';
+const MONO = '"IBM Plex Mono", monospace';
+
+// ---------------------------------------------------------------- surfaces
+
+export function woodFloor(L: LevelBuilder, rx: number, rz: number): THREE.CanvasTexture {
+  return canvasTex(
+    L,
+    512,
+    512,
+    (c) => {
+      const r = rng(31);
+      c.fillStyle = '#3a2f26';
+      c.fillRect(0, 0, 512, 512);
+      const plank = 64;
+      for (let y = 0; y < 512; y += plank) {
+        let x = -Math.floor(r() * 300);
+        while (x < 512) {
+          const len = 180 + r() * 260;
+          const v = 48 + r() * 22;
+          c.fillStyle = `rgb(${v + 10},${v},${v - 8})`;
+          c.fillRect(x, y + 1, len - 2, plank - 2);
+          // grain
+          for (let k = 0; k < 14; k++) {
+            c.strokeStyle = `rgba(20,14,10,${0.08 + r() * 0.12})`;
+            c.beginPath();
+            const yy = y + 4 + r() * (plank - 8);
+            c.moveTo(x, yy);
+            c.bezierCurveTo(x + len * 0.3, yy + (r() - 0.5) * 6, x + len * 0.7, yy + (r() - 0.5) * 6, x + len, yy);
+            c.stroke();
+          }
+          c.fillStyle = 'rgba(10,8,6,0.8)';
+          c.fillRect(x + len - 2, y, 2, plank);
+          x += len;
+        }
+        c.fillStyle = 'rgba(8,6,4,0.9)';
+        c.fillRect(0, y, 512, 1.5);
+      }
+      // scuffs and grime
+      for (let i = 0; i < 40; i++) {
+        const gx = r() * 512;
+        const gy = r() * 512;
+        const rad = 10 + r() * 70;
+        const g = c.createRadialGradient(gx, gy, 0, gx, gy, rad);
+        g.addColorStop(0, `rgba(14,12,10,${0.1 + r() * 0.25})`);
+        g.addColorStop(1, 'rgba(14,12,10,0)');
+        c.fillStyle = g;
+        c.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+      }
+    },
+    [rx, rz],
+  );
+}
+
+export function wallpaper(L: LevelBuilder, rx: number, ry: number): THREE.CanvasTexture {
+  return canvasTex(
+    L,
+    512,
+    512,
+    (c) => {
+      const r = rng(57);
+      c.fillStyle = '#6f6d62';
+      c.fillRect(0, 0, 512, 512);
+      // faded vertical stripes with a small damask dot
+      for (let x = 0; x < 512; x += 32) {
+        c.fillStyle = 'rgba(90,92,80,0.5)';
+        c.fillRect(x, 0, 12, 512);
+        for (let y = 16; y < 512; y += 48) {
+          c.fillStyle = 'rgba(60,62,54,0.35)';
+          c.beginPath();
+          c.ellipse(x + 22, y + (x % 64 ? 24 : 0), 3, 6, 0, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      // water stains from the top, grime lower down
+      for (let i = 0; i < 10; i++) {
+        const x = r() * 512;
+        const len = 80 + r() * 300;
+        const g = c.createLinearGradient(x, 0, x, len);
+        g.addColorStop(0, 'rgba(70,58,36,0.35)');
+        g.addColorStop(1, 'rgba(70,58,36,0)');
+        c.fillStyle = g;
+        c.fillRect(x - 20 - r() * 30, 0, 40 + r() * 60, len);
+      }
+      for (let i = 0; i < 30; i++) {
+        const x = r() * 512;
+        const y = 300 + r() * 212;
+        const rad = 20 + r() * 60;
+        const g = c.createRadialGradient(x, y, 0, x, y, rad);
+        g.addColorStop(0, `rgba(24,24,20,${0.1 + r() * 0.2})`);
+        g.addColorStop(1, 'rgba(24,24,20,0)');
+        c.fillStyle = g;
+        c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+    },
+    [rx, ry],
+  );
+}
+
+export function plainPaint(L: LevelBuilder, base: string, seed: number, rx = 1, ry = 1): THREE.CanvasTexture {
+  return canvasTex(
+    L,
+    256,
+    256,
+    (c) => {
+      const r = rng(seed);
+      c.fillStyle = base;
+      c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2000; i++) {
+        const v = Math.floor(r() * 50);
+        c.fillStyle = `rgba(${v},${v},${v},${r() * 0.12})`;
+        c.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1 + r() * 2);
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = r() * 256;
+        const y = r() * 256;
+        const rad = 10 + r() * 50;
+        const g = c.createRadialGradient(x, y, 0, x, y, rad);
+        g.addColorStop(0, `rgba(20,20,18,${0.08 + r() * 0.15})`);
+        g.addColorStop(1, 'rgba(20,20,18,0)');
+        c.fillStyle = g;
+        c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+    },
+    [rx, ry],
+  );
+}
+
+/** The sentence on the living room wall, in the player's language. */
+export function scrawlTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 1024, 256, (c) => {
+    c.clearRect(0, 0, 1024, 256);
+    const text = KO() ? '그날 일은 그냥 묻어 둬' : 'LEAVE THAT DAY BURIED';
+    c.font = KO() ? `600 104px ${SERIF}` : `600 88px ${SERIF}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const r = rng(9);
+    // marker: a few slightly offset passes, then drips from some strokes
+    c.lineJoin = 'round';
+    for (let p = 0; p < 3; p++) {
+      c.fillStyle = `rgba(10,9,9,${0.75 + p * 0.1})`;
+      c.strokeStyle = `rgba(10,9,9,${0.6})`;
+      c.lineWidth = 4;
+      c.save();
+      c.translate(512 + (r() - 0.5) * 3, 128 + (r() - 0.5) * 3);
+      c.rotate(-0.025);
+      c.strokeText(text, 0, 0);
+      c.fillText(text, 0, 0);
+      c.restore();
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = 140 + r() * 740;
+      const len = 20 + r() * 60;
+      c.fillStyle = 'rgba(14,12,12,0.7)';
+      c.fillRect(x, 150, 2 + r() * 2, len);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- props
+
+export function sheetGeometry(L: LevelBuilder): THREE.BufferGeometry {
+  // a sheet over someone lying on their back, head toward +X: a smooth body
+  // profile (head, chest, hips, legs, feet up) with the cloth falling away to
+  // the floor at the sides, plus a few loose folds
+  const geo = L.track(new THREE.PlaneGeometry(2.1, 1.05, 84, 42));
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const r = rng(4);
+  const G = (x: number, c: number, s: number) => Math.exp(-(((x - c) / s) ** 2));
+  const softMax = (vals: number[], k = 36) => Math.log(vals.reduce((a, v) => a + Math.exp(k * v), 0)) / k;
+  const height = (x: number) => Math.max(0, softMax([0.16 * G(x, 0.8, 0.11), 0.235 * G(x, 0.3, 0.26), 0.2 * G(x, -0.14, 0.2), 0.12 * G(x, -0.58, 0.28), 0.13 * G(x, -0.88, 0.06), 0]));
+  const width = (x: number) => 0.07 + 0.045 * G(x, 0.8, 0.1) + 0.15 * G(x, 0.3, 0.3) + 0.09 * G(x, -0.35, 0.4);
+  const folds = Array.from({ length: 6 }, () => ({ a: r() * Math.PI, f: 6 + r() * 10, p: r() * 6, amp: 0.004 + r() * 0.007 }));
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const hp = height(x);
+    const w = width(x);
+    const az = Math.abs(z);
+    let y: number;
+    if (az < w) y = hp * Math.sqrt(1 - (az / w) ** 2) * 0.7 + hp * 0.3;
+    else y = hp * 0.3 * Math.exp(-(az - w) / 0.07);
+    // the ends of the sheet fall off past the head and the feet too
+    const endFall = Math.min(1, (1.05 - Math.abs(x)) / 0.12);
+    y *= Math.max(0, endFall);
+    for (const f of folds) y += Math.sin((x * Math.cos(f.a) + z * Math.sin(f.a)) * f.f + f.p) * f.amp * Math.min(1, y * 12 + 0.25);
+    pos.setY(i, Math.max(0.004, y));
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function sheetTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 512, 256, (c) => {
+    const r = rng(77);
+    c.fillStyle = '#9d9c95';
+    c.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 4000; i++) {
+      const v = 150 + Math.floor(r() * 60);
+      c.fillStyle = `rgba(${v},${v},${v - 6},0.25)`;
+      c.fillRect(r() * 512, r() * 256, 1, 1);
+    }
+    // seeped stain near the head end
+    const g = c.createRadialGradient(470, 128, 4, 470, 128, 70);
+    g.addColorStop(0, 'rgba(70,16,14,0.85)');
+    g.addColorStop(0.6, 'rgba(90,30,24,0.4)');
+    g.addColorStop(1, 'rgba(90,30,24,0)');
+    c.fillStyle = g;
+    c.fillRect(380, 40, 132, 176);
+  });
+}
+
+export function poolTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 256, 256, (c) => {
+    const r = rng(12);
+    c.clearRect(0, 0, 256, 256);
+    for (let i = 0; i < 7; i++) {
+      const x = 128 + (r() - 0.5) * 70;
+      const y = 128 + (r() - 0.5) * 50;
+      const rad = 40 + r() * 50;
+      const g = c.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(38,6,6,0.9)');
+      g.addColorStop(0.7, 'rgba(40,8,8,0.7)');
+      g.addColorStop(1, 'rgba(40,8,8,0)');
+      c.fillStyle = g;
+      c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+  });
+}
+
+export function makeIdCard(L: LevelBuilder): THREE.Group {
+  const g = new THREE.Group();
+  const leather = L.mat({ color: 0x1f1813, roughness: 0.8 });
+  const wallet = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.11, 0.012, 0.09)), leather);
+  g.add(wallet);
+  const tex = canvasTex(L, 512, 320, (c) => {
+    c.fillStyle = '#d9d6cc';
+    c.fillRect(0, 0, 512, 320);
+    c.fillStyle = '#2d4b4a';
+    c.fillRect(0, 0, 512, 64);
+    c.fillStyle = '#e8e6de';
+    c.font = `600 30px ${MONO}`;
+    c.fillText('GRAVEHILL MILL — SECURITY', 22, 43);
+    // photo box: a face-shaped blur, deliberately unreadable
+    c.fillStyle = '#7d7f7a';
+    c.fillRect(24, 88, 150, 190);
+    const fg = c.createRadialGradient(99, 165, 10, 99, 175, 80);
+    fg.addColorStop(0, '#4a4a46');
+    fg.addColorStop(1, '#7d7f7a');
+    c.fillStyle = fg;
+    c.fillRect(24, 88, 150, 190);
+    c.fillStyle = '#1b1b1b';
+    c.font = `600 40px ${SERIF}`;
+    c.fillText(KO() ? '네이선 콜' : 'NATHAN COLE', 200, 130);
+    c.font = `400 22px ${MONO}`;
+    c.fillText('DOB 1985-09-02', 200, 178);
+    c.fillText(KO() ? '야간 경비' : 'NIGHT SECURITY', 200, 212);
+    c.fillText('ISSUED 2021-11-03', 200, 246);
+    c.fillText('No. 0417-NC', 200, 280);
+  });
+  const card = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.086, 0.0015, 0.054)), L.mat({ map: tex, roughness: 0.5 }));
+  card.position.set(0.006, 0.0075, 0.002);
+  card.rotation.y = 0.12;
+  g.add(card);
+  return g;
+}
+
+export function makePhone(L: LevelBuilder): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.075, 0.009, 0.155)), L.mat({ color: 0x111314, roughness: 0.35, metalness: 0.4 }));
+  g.add(body);
+  const tex = canvasTex(L, 360, 740, (c) => {
+    c.fillStyle = '#0b0f10';
+    c.fillRect(0, 0, 360, 740);
+    c.fillStyle = '#9fb7b4';
+    c.font = `500 26px ${MONO}`;
+    c.fillText('04:52', 24, 52);
+    c.font = `600 30px ${SERIF}`;
+    c.fillStyle = '#e3e7e5';
+    c.fillText(KO() ? '최근 기록' : 'Recents', 24, 120);
+    const rows = [
+      ['04:10', KO() ? '그레이브힐 경찰서 강력계' : 'Gravehill PD Homicide', KO() ? '발신 · 0초' : 'Outgoing · 0 sec', true],
+      ['어제 23:41', KO() ? '발신자 정보 없음' : 'No caller ID', KO() ? '부재중' : 'Missed', false],
+      ['어제 23:40', KO() ? '발신자 정보 없음' : 'No caller ID', KO() ? '부재중' : 'Missed', false],
+      ['2/12 08:02', KO() ? '제분소 경비실' : 'Mill security desk', KO() ? '수신 · 2분' : 'Incoming · 2 min', false],
+    ] as const;
+    let y = 180;
+    for (const [time, who, kind, hot] of rows) {
+      c.fillStyle = hot ? 'rgba(124,31,31,0.35)' : 'rgba(255,255,255,0.03)';
+      c.fillRect(14, y - 34, 332, 96);
+      c.fillStyle = hot ? '#e9c9c4' : '#c9d2d0';
+      c.font = `500 25px ${SERIF}`;
+      c.fillText(who, 28, y);
+      c.fillStyle = '#7f8c8a';
+      c.font = `400 20px ${MONO}`;
+      c.fillText(`${KO() ? time : time.replace('어제', 'Yest.')}   ${kind}`, 28, y + 36);
+      y += 112;
+    }
+  });
+  const screen = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.068, 0.142)), L.mat({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.2 }));
+  screen.rotation.x = -Math.PI / 2;
+  screen.position.y = 0.0047;
+  g.add(screen);
+  return g;
+}
+
+export function makePhoto(L: LevelBuilder): THREE.Group {
+  const g = new THREE.Group();
+  const frameMat = L.mat({ color: 0x2a211a, roughness: 0.7 });
+  const fw = 0.24;
+  const fh = 0.18;
+  const tex = canvasTex(L, 640, 480, (c) => {
+    const r = rng(101);
+    // snowy courtyard in front of a brick block, three figures
+    const sky = c.createLinearGradient(0, 0, 0, 480);
+    sky.addColorStop(0, '#9aa3a2');
+    sky.addColorStop(1, '#cfd1cc');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, 640, 480);
+    c.fillStyle = '#5a4a40';
+    c.fillRect(0, 60, 640, 260);
+    for (let y = 70; y < 320; y += 60) for (let x = 30; x < 640; x += 110) {
+      c.fillStyle = '#2b2a28';
+      c.fillRect(x, y, 50, 36);
+    }
+    c.fillStyle = '#e3e3dd';
+    c.fillRect(0, 320, 640, 160);
+    const person = (x: number, coat: string) => {
+      c.fillStyle = coat;
+      c.beginPath();
+      c.moveTo(x - 46, 470);
+      c.lineTo(x - 38, 300);
+      c.quadraticCurveTo(x, 270, x + 38, 300);
+      c.lineTo(x + 46, 470);
+      c.fill();
+      c.fillStyle = '#b79c88';
+      c.beginPath();
+      c.ellipse(x, 245, 26, 32, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#2a2420';
+      c.beginPath();
+      c.ellipse(x, 225, 27, 16, 0, Math.PI, 0);
+      c.fill();
+    };
+    person(190, '#3c4442');
+    person(320, '#2d2d33');
+    person(450, '#51463b');
+    // the middle face, scratched through again and again
+    c.strokeStyle = 'rgba(240,238,230,0.9)';
+    for (let i = 0; i < 46; i++) {
+      c.lineWidth = 1 + r() * 2.5;
+      c.beginPath();
+      const a = 290 + r() * 60;
+      const b = 205 + r() * 80;
+      c.moveTo(a, b);
+      c.lineTo(a + (r() - 0.5) * 70, b + (r() - 0.5) * 70);
+      c.stroke();
+    }
+    // age
+    c.fillStyle = 'rgba(120,100,60,0.18)';
+    c.fillRect(0, 0, 640, 480);
+  });
+  const back = new THREE.Mesh(L.track(new THREE.BoxGeometry(fw + 0.03, fh + 0.03, 0.012)), frameMat);
+  g.add(back);
+  const pic = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: tex, roughness: 0.6 }));
+  pic.position.z = 0.0065;
+  g.add(pic);
+  const glass = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ color: 0xffffff, transparent: true, opacity: 0.06, roughness: 0.05, metalness: 0.2 }));
+  glass.position.z = 0.0075;
+  g.add(glass);
+  // stand
+  const stand = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.03, fh * 0.8, 0.006)), frameMat);
+  stand.position.set(0, -0.02, -0.04);
+  stand.rotation.x = -0.35;
+  g.add(stand);
+  return g;
+}
+
+export function makeCups(L: LevelBuilder): THREE.Group {
+  const g = new THREE.Group();
+  const ceramic = L.mat({ color: 0xcfccc2, roughness: 0.35 });
+  const ceramic2 = L.mat({ color: 0x5d6b69, roughness: 0.35 });
+  const cupGeo = L.track(new THREE.CylinderGeometry(0.042, 0.036, 0.095, 24, 1, true));
+  const baseGeo = L.track(new THREE.CircleGeometry(0.036, 24));
+  const handleGeo = L.track(new THREE.TorusGeometry(0.024, 0.006, 8, 16, Math.PI));
+  const coffee = L.mat({ color: 0x1a0f0a, roughness: 0.15 });
+  const ring = L.mat({ color: 0x2a1a12, roughness: 0.6 });
+  const cup = (mat: THREE.Material, full: boolean, x: number, rot: number) => {
+    const c = new THREE.Group();
+    const wall = new THREE.Mesh(cupGeo, mat);
+    (wall.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    c.add(wall);
+    const b = new THREE.Mesh(baseGeo, full ? coffee : ring);
+    b.rotation.x = -Math.PI / 2;
+    b.position.y = full ? 0.03 : -0.044;
+    if (full) b.scale.setScalar(1.12);
+    c.add(b);
+    const hd = new THREE.Mesh(handleGeo, mat);
+    hd.position.set(0.045, 0, 0);
+    hd.rotation.z = -Math.PI / 2;
+    c.add(hd);
+    c.position.set(x, 0.0475, 0);
+    c.rotation.y = rot;
+    g.add(c);
+  };
+  cup(ceramic, false, -0.07, 0.4);
+  cup(ceramic2, true, 0.08, 2.2);
+  return g;
+}
+
+export function makeRecorder(L: LevelBuilder): THREE.Group {
+  const g = new THREE.Group();
+  const shell = L.mat({ color: 0x222424, roughness: 0.55, metalness: 0.2 });
+  const body = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.15, 0.035, 0.095)), shell);
+  g.add(body);
+  // cassette window with a tape inside
+  const winTex = canvasTex(L, 256, 160, (c) => {
+    c.fillStyle = '#0e1010';
+    c.fillRect(0, 0, 256, 160);
+    c.fillStyle = '#c9c3b2';
+    c.fillRect(20, 20, 216, 120);
+    c.fillStyle = '#3a3128';
+    c.beginPath();
+    c.arc(80, 80, 30, 0, Math.PI * 2);
+    c.arc(176, 80, 22, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#c9c3b2';
+    c.beginPath();
+    c.arc(80, 80, 10, 0, Math.PI * 2);
+    c.arc(176, 80, 10, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#222';
+    c.font = `500 16px ${MONO}`;
+    c.fillText('C-60   02/14', 70, 38);
+  });
+  const win = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.09, 0.056)), L.mat({ map: winTex, roughness: 0.25 }));
+  win.rotation.x = -Math.PI / 2;
+  win.position.set(-0.015, 0.0177, 0);
+  g.add(win);
+  const keyMat = L.mat({ color: 0x8b8f8c, roughness: 0.4, metalness: 0.6 });
+  const keyGeo = L.track(new THREE.BoxGeometry(0.014, 0.008, 0.022));
+  for (let i = 0; i < 4; i++) {
+    const k = new THREE.Mesh(keyGeo, i === 1 ? L.mat({ color: 0x7c1f1f, roughness: 0.5 }) : keyMat);
+    k.position.set(0.045 + (i % 2) * 0.018, 0.02, -0.03 + Math.floor(i / 2) * 0.025);
+    g.add(k);
+  }
+  const grill = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.018, 0.018, 0.002, 20)), L.mat({ color: 0x0b0b0b, roughness: 0.9 }));
+  grill.position.set(0.054, 0.0185, 0.03);
+  g.add(grill);
+  return g;
+}
+
+export function calendarTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 512, 680, (c) => {
+    c.fillStyle = '#d8d4c8';
+    c.fillRect(0, 0, 512, 680);
+    // photo top half: a grey harbour
+    const g = c.createLinearGradient(0, 0, 0, 300);
+    g.addColorStop(0, '#8b9796');
+    g.addColorStop(1, '#4b5554');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 512, 300);
+    c.fillStyle = '#2b2f2e';
+    c.fillRect(0, 230, 512, 70);
+    c.fillStyle = '#1d1d1d';
+    c.font = `600 42px ${SERIF}`;
+    c.fillText(KO() ? '2월' : 'FEBRUARY', 28, 352);
+    c.font = `500 18px ${MONO}`;
+    c.fillText('2026', 420, 352);
+    const days = KO() ? ['일', '월', '화', '수', '목', '금', '토'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    c.font = `500 18px ${MONO}`;
+    days.forEach((d, i) => c.fillText(d, 36 + i * 66, 392));
+    c.font = `400 24px ${MONO}`;
+    for (let d = 1; d <= 28; d++) {
+      const i = d - 1; // Feb 1 2026 is a Sunday
+      const x = 30 + (i % 7) * 66;
+      const y = 432 + Math.floor(i / 7) * 56;
+      c.fillStyle = '#2a2a2a';
+      c.fillText(String(d), x, y);
+      if (d === 14) {
+        c.strokeStyle = '#7c1f1f';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.ellipse(x + 14, y - 8, 30, 22, -0.1, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = '#7c1f1f';
+        c.font = `600 18px ${MONO}`;
+        c.fillText('4:12', x - 6, y + 22);
+        c.font = `400 24px ${MONO}`;
+      }
+    }
+  });
+}
+
+/** Numbered yellow evidence tent (forensics already marked the scene). */
+export function makeMarker(L: LevelBuilder, n: number): THREE.Mesh {
+  const tex = canvasTex(L, 128, 128, (c) => {
+    c.fillStyle = '#c6a22a';
+    c.fillRect(0, 0, 128, 128);
+    c.fillStyle = '#111';
+    c.font = `700 72px ${MONO}`;
+    c.textAlign = 'center';
+    c.fillText(String(n), 64, 92);
+  });
+  const geo = L.track(new THREE.CylinderGeometry(0.0, 0.07, 0.09, 3, 1));
+  const m = new THREE.Mesh(geo, L.mat({ map: tex, roughness: 0.6 }));
+  m.castShadow = true;
+  return m;
+}
+
+export function tapeTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(
+    L,
+    512,
+    64,
+    (c) => {
+      c.fillStyle = '#b89a22';
+      c.fillRect(0, 0, 512, 64);
+      c.fillStyle = '#121212';
+      c.font = `700 30px ${MONO}`;
+      c.fillText('POLICE LINE  DO NOT CROSS', 18, 43);
+    },
+    [1, 1],
+  );
+}
+
+export function plateTex(L: LevelBuilder, text: string): THREE.CanvasTexture {
+  return canvasTex(L, 128, 64, (c) => {
+    c.fillStyle = '#8c8676';
+    c.fillRect(0, 0, 128, 64);
+    c.fillStyle = '#1a1a1a';
+    c.font = `600 38px ${MONO}`;
+    c.textAlign = 'center';
+    c.fillText(text, 64, 46);
+  });
+}

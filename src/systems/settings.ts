@@ -74,7 +74,8 @@ export function defaultSettings(): Settings {
         moveLeft: 'KeyA',
         moveRight: 'KeyD',
         run: 'ShiftLeft',
-        crouch: 'ControlLeft',
+        // not Ctrl: Ctrl+W would close the browser tab mid-crouch-walk
+        crouch: 'KeyC',
         interact: 'KeyE',
         flashlight: 'KeyF',
         caseBoard: 'Tab',

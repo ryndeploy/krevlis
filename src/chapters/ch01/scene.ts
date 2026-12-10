@@ -1,0 +1,509 @@
+import * as THREE from 'three';
+import FIGURE_STAND from '../../assets/figure/stand.png';
+import { LevelBuilder } from '../../game/level';
+import type { Quality } from '../../systems/settings';
+import { concreteTexture, tileTexture } from '../../render/textures';
+import * as P from './props';
+
+/**
+ * West Tenements, 3rd floor: a short corridor and apartment 307.
+ *
+ * Floor plan (metres, Y up, the player starts at the south end facing north = -Z):
+ *   corridor      x -1.1 … 1.1,  z -1 … 12.4
+ *   apt 307       x -8.2 … -1.1, z -3 … 7    (door in the corridor's west wall)
+ *     living room z 1 … 7  (bathroom carved out of its north-west corner)
+ *     bathroom    x -8.2 … -6, z 1 … 3.6     (doorway faces the living room)
+ *     bedroom     z -3 … 1                    (doorway at x -3.4 … -2.5)
+ */
+
+export const SPAWN = { x: 0, z: 10.6, yaw: 0 };
+export const APT_DOOR_Z: [number, number] = [2.5, 3.5];
+export const NOAH_SPOT = new THREE.Vector3(-6.3, 0, 2.9);
+
+export interface FlickerLight {
+  light: THREE.Light;
+  base: number;
+  tube?: THREE.MeshStandardMaterial;
+  tubeBase?: number;
+  /** 0..1, multiplies everything (scene dims) */
+  level: number;
+  /** jittery tubes flicker on their own */
+  unstable: boolean;
+  next: number;
+  until: number;
+  dip: number;
+}
+
+export interface Ch01Scene {
+  L: LevelBuilder;
+  scene: THREE.Scene;
+  lights: FlickerLight[];
+  flashlight: THREE.SpotLight;
+  /** Ray targets / anchors by id. */
+  anchors: Record<string, THREE.Object3D>;
+  /** World points to look at when focusing on things that stay in place. */
+  focus: Record<string, THREE.Vector3>;
+  /** Inspect models (separate instances from the ones in the room). */
+  models: Record<string, THREE.Object3D>;
+  noah: THREE.Mesh;
+  dispose(): void;
+}
+
+export function buildCh01(quality: Quality): Ch01Scene {
+  const L = new LevelBuilder();
+  L.castShadows = quality !== 'low';
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030404);
+  scene.fog = new THREE.FogExp2(0x040505, 0.075);
+  scene.add(L.root);
+
+  const anchors: Record<string, THREE.Object3D> = {};
+  const focus: Record<string, THREE.Vector3> = {};
+
+  // ---------------------------------------------------------------- materials
+  const corridorWall = L.mat({ map: P.plainPaint(L, '#7d8275', 3, 3, 1), roughness: 0.92 });
+  const wainscot = L.mat({ map: tileTexture(6, 1, 19), roughness: 0.7 });
+  const concrete = L.mat({ map: concreteTexture(2, 6), roughness: 0.95 });
+  const ceiling = L.mat({ map: P.plainPaint(L, '#5c5f58', 8, 4, 4), roughness: 1 });
+  const paper = L.mat({ map: P.wallpaper(L, 3, 1), roughness: 0.95 });
+  const wood = L.mat({ map: P.woodFloor(L, 3, 4), roughness: 0.8 });
+  const bathTile = L.mat({ map: tileTexture(2, 1.2, 41), roughness: 0.45 });
+  const bathFloor = L.mat({ map: tileTexture(3, 3, 5), roughness: 0.5 });
+  const doorMat = L.mat({ color: 0x3b3328, roughness: 0.7 });
+  const frameMat = L.mat({ color: 0x2a251f, roughness: 0.75 });
+  const darkWood = L.mat({ color: 0x2c2219, roughness: 0.75 });
+  const midWood = L.mat({ color: 0x4a3a2b, roughness: 0.7 });
+  const fabric = L.mat({ color: 0x3b4540, roughness: 1 });
+  const fabric2 = L.mat({ color: 0x55504a, roughness: 1 });
+  const white = L.mat({ color: 0xc9c8c0, roughness: 0.3 });
+  const metal = L.mat({ color: 0x8a8e8c, roughness: 0.35, metalness: 0.8 });
+  const black = L.mat({ color: 0x0d0e0e, roughness: 0.5 });
+
+  // ---------------------------------------------------------------- corridor
+  const CH = 2.7;
+  L.plane(-1.1, -1, 1.1, 12.4, 0, concrete);
+  L.plane(-1.1, -1, 1.1, 12.4, CH, ceiling, true);
+  L.surface(-1.1, 1.1, -1, 12.4, 'concrete');
+  L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], CH, 2.1, corridorWall);
+  L.wall(1.1, -1, 1.1, 12.4, CH, corridorWall);
+  L.wall(-1.1, -1, 1.1, -1, CH, corridorWall);
+  L.wall(-1.1, 12.4, 1.1, 12.4, CH, corridorWall);
+  // tiled wainscot on both long walls
+  for (const [x, z0, z1] of [
+    [-1.02, -1, APT_DOOR_Z[0]],
+    [-1.02, APT_DOOR_Z[1], 7.95],
+    [-1.02, 9.05, 12.4],
+    [1.02, -1, 2.45],
+    [1.02, 3.55, 6.45],
+    [1.02, 7.55, 12.4],
+  ] as const) {
+    L.box([x - 0.02, 0, z0], [x + 0.02, 1.1, z1], wainscot, { shadow: false });
+  }
+
+  // neighbour doors (closed) and the stairwell door
+  const door = (x: number, zc: number, face: 1 | -1, label: string, id: string) => {
+    const g = new THREE.Group();
+    L.box([x - 0.04 * face - 0.02, 0, zc - 0.56], [x - 0.04 * face + 0.02, 2.16, zc + 0.56], frameMat, { parent: g, shadow: false });
+    L.box([x - 0.06 * face - 0.025, 0.02, zc - 0.48], [x - 0.06 * face + 0.025, 2.08, zc + 0.48], doorMat, { parent: g, shadow: false });
+    L.box([x - 0.1 * face - 0.02, 0.98, zc + 0.34 * -face], [x - 0.1 * face + 0.02, 1.02, zc + 0.34 * -face + 0.12 * -face], metal, { parent: g, shadow: false });
+    const plate = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.18, 0.09)), L.mat({ map: P.plateTex(L, label), roughness: 0.6 }));
+    plate.position.set(x - 0.09 * face, 1.72, zc);
+    plate.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.add(plate);
+    L.root.add(g);
+    anchors[id] = L.proxy([x - 0.15 * face, 1.05, zc], [0.3, 2.1, 1.0]);
+  };
+  door(-1.1, 8.5, -1, '305', 'door305');
+  door(1.1, 3.0, 1, '306', 'door306');
+  door(1.1, 7.0, 1, '308', 'door308');
+  // stairwell door at the south end, with an exit sign above
+  {
+    const zc = 12.4;
+    L.box([-0.55, 0, zc - 0.1], [0.55, 2.16, zc - 0.06], frameMat, { shadow: false });
+    L.box([-0.47, 0.02, zc - 0.13], [0.47, 2.08, zc - 0.08], L.mat({ color: 0x3e4441, roughness: 0.6, metalness: 0.3 }), { shadow: false });
+    L.box([0.3, 0.98, zc - 0.17], [0.42, 1.02, zc - 0.13], metal, { shadow: false });
+    const exit = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.4, 0.14, 0.05)), L.mat({ color: 0x0b1f12, emissive: 0x2f9a5a, emissiveIntensity: 1.1 }));
+    exit.position.set(0, 2.38, zc - 0.12);
+    L.root.add(exit);
+    const exitGlow = new THREE.PointLight(0x2f9a5a, 0.25, 2.5, 2);
+    exitGlow.position.set(0, 2.2, zc - 0.4);
+    scene.add(exitGlow);
+    anchors.stairs = L.proxy([0, 1.05, zc - 0.25], [1.0, 2.1, 0.3]);
+  }
+  // north window: dark glass, a little city light
+  {
+    L.box([-0.5, 1.0, -0.95], [0.5, 2.0, -0.92], L.mat({ color: 0x0a0f12, emissive: 0x101820, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.3 }), { shadow: false });
+    L.box([-0.04, 1.0, -0.93], [0.04, 2.0, -0.89], frameMat, { shadow: false });
+  }
+
+  // police tape: one strip torn and hanging across the 307 doorway, one
+  // across the north end of the corridor
+  const tape = L.mat({ map: P.tapeTex(L), roughness: 0.6, side: THREE.DoubleSide });
+  const strip = (len: number) => {
+    const m = new THREE.Mesh(L.track(new THREE.PlaneGeometry(len, 0.06)), tape);
+    m.userData.noRay = true;
+    return m;
+  };
+  {
+    const a = strip(1.2);
+    a.position.set(-1.05, 1.3, 3.0);
+    a.rotation.set(0, Math.PI / 2, -0.32);
+    L.root.add(a);
+    const b = strip(0.55);
+    b.position.set(-1.04, 1.0, 2.62);
+    b.rotation.set(0, Math.PI / 2, 1.2);
+    L.root.add(b);
+    const c = strip(2.2);
+    c.position.set(0, 1.05, 0.4);
+    c.rotation.z = 0.04;
+    L.root.add(c);
+    L.colliders.push({ minX: -1.1, maxX: 1.1, minZ: 0.36, maxZ: 0.44 });
+  }
+
+  // ---------------------------------------------------------------- apartment shell
+  const AH = 2.6;
+  L.plane(-8.2, -3, -1.1, 7, 0, wood);
+  L.plane(-8.2, -3, -1.1, 7, AH, L.mat({ map: P.plainPaint(L, '#6b6a62', 11, 4, 4), roughness: 1 }), true);
+  L.surface(-8.2, -1.1, -3, 7, 'wood');
+  // bathroom floor sits just above the wood
+  L.box([-8.2, 0, 1.0], [-6.0, 0.012, 3.6], bathFloor, { shadow: false });
+  L.surfaces.unshift({ minX: -8.2, maxX: -6.0, minZ: 1.0, maxZ: 3.6, surface: 'tile' });
+
+  L.wall(-8.2, 7, -1.1, 7, AH, paper);
+  L.wall(-8.2, -3, -8.2, 7, AH, paper);
+  L.wall(-1.1, -3, -1.1, -1, AH, paper);
+  // north wall with the bedroom window opening (x -6.6 … -5.2, y 0.9 … 2.1)
+  L.wall(-8.2, -3, -6.6, -3, AH, paper);
+  L.wall(-5.2, -3, -1.1, -3, AH, paper);
+  L.box([-6.6, 0, -3.07], [-5.2, 0.9, -2.93], paper, { collide: true, shadow: false });
+  L.box([-6.6, 2.1, -3.07], [-5.2, AH, -2.93], paper, { shadow: false });
+  // window: frame, glass and the dark outside
+  L.box([-6.6, 0.88, -3.1], [-5.2, 0.94, -2.86], white, { shadow: false });
+  L.box([-5.93, 0.9, -3.02], [-5.87, 2.1, -2.98], white, { shadow: false });
+  L.box([-6.6, 0.9, -3.12], [-5.2, 2.1, -3.1], L.mat({ color: 0x06090b, emissive: 0x0d1418, emissiveIntensity: 0.7, roughness: 0.1, metalness: 0.4 }), { shadow: false });
+  anchors.window = L.proxy([-5.9, 1.5, -2.85], [1.4, 1.2, 0.2]);
+  focus.window = new THREE.Vector3(-5.9, 1.5, -3.0);
+  // inner face of the corridor wall inside the flat: wallpaper skin
+  L.box([-1.2, 0, -1], [-1.18, AH, APT_DOOR_Z[0]], paper, { shadow: false });
+  L.box([-1.2, 0, APT_DOOR_Z[1]], [-1.18, AH, 7], paper, { shadow: false });
+  // bedroom divider (doorway x -3.4 … -2.5)
+  L.wallWithGaps('x', 1.0, -8.2, -1.1, [[-3.4, -2.5]], AH, 2.05, paper);
+  // bathroom
+  L.wallWithGaps('z', -6.0, 1.0, 3.6, [[2.5, 3.3]], AH, 2.05, paper);
+  L.wall(-8.2, 3.6, -6.0, 3.6, AH, paper);
+  // tiles on the inside faces only
+  L.box([-6.09, 0, 1.07], [-6.07, AH, 2.5], bathTile, { shadow: false });
+  L.box([-6.09, 0, 3.3], [-6.07, AH, 3.53], bathTile, { shadow: false });
+  L.box([-6.09, 2.05, 2.5], [-6.07, AH, 3.3], bathTile, { shadow: false });
+  L.box([-8.13, 0, 3.51], [-6.07, AH, 3.53], bathTile, { shadow: false });
+  L.box([-8.13, 0, 1.07], [-8.11, AH, 3.53], bathTile, { shadow: false });
+  L.box([-8.13, 0, 1.07], [-6.07, AH, 1.09], bathTile, { shadow: false });
+  // skirting
+  for (const [a, b, c, d] of [
+    [-8.13, 6.9, -1.21, 6.93],
+    [-1.24, 3.5, -1.21, 6.93],
+    [-1.24, 1.07, -1.21, 2.5],
+  ] as const) {
+    L.box([a, 0, b], [c, 0.1, d], darkWood, { shadow: false });
+  }
+
+  // front door, swung open into the flat against the wall
+  {
+    const leaf = new THREE.Group();
+    L.box([0, 0.01, -0.025], [0.94, 2.06, 0.025], doorMat, { parent: leaf });
+    L.box([0.8, 0.98, 0.025], [0.9, 1.02, 0.06], metal, { parent: leaf });
+    leaf.position.set(-1.16, 0, APT_DOOR_Z[1] - 0.04);
+    leaf.rotation.y = Math.PI - 0.12;
+    L.root.add(leaf);
+    L.colliders.push({ minX: -2.05, maxX: -1.15, minZ: 3.35, maxZ: 3.55 });
+    // the cut chain: plate on the frame, three links hanging
+    const chainMat = metal;
+    L.box([-1.22, 1.42, 2.52], [-1.2, 1.5, 2.6], chainMat, { shadow: false });
+    const link = L.track(new THREE.TorusGeometry(0.012, 0.0025, 6, 10));
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(link, chainMat);
+      m.position.set(-1.235, 1.43 - i * 0.021, 2.56);
+      m.rotation.set(0, i % 2 ? Math.PI / 2 : 0, 0);
+      L.root.add(m);
+    }
+    anchors.chain = L.proxy([-1.3, 1.4, 2.62], [0.2, 0.4, 0.3]);
+    focus.chain = new THREE.Vector3(-1.22, 1.42, 2.56);
+  }
+
+  // ---------------------------------------------------------------- living room
+  // sofa against the south wall
+  L.box([-4.4, 0, 6.2], [-2.2, 0.42, 6.93], fabric, { collide: true });
+  L.box([-4.4, 0.42, 6.72], [-2.2, 0.86, 6.93], fabric);
+  L.box([-4.4, 0, 6.2], [-4.22, 0.6, 6.93], fabric);
+  L.box([-2.38, 0, 6.2], [-2.2, 0.6, 6.93], fabric);
+  L.box([-3.95, 0.42, 6.35], [-3.4, 0.56, 6.7], fabric2);
+  // coffee table + phone
+  L.box([-3.8, 0.38, 5.05], [-2.8, 0.42, 5.6], midWood, { collide: true });
+  for (const [x, z] of [
+    [-3.76, 5.09],
+    [-2.84, 5.09],
+    [-3.76, 5.56],
+    [-2.84, 5.56],
+  ]) {
+    L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.38, z + 0.025], darkWood, { shadow: false });
+  }
+  const phone = P.makePhone(L);
+  phone.position.set(-3.15, 0.425, 5.3);
+  phone.rotation.y = 0.5;
+  L.root.add(phone);
+  anchors.phone = L.proxy([-3.15, 0.47, 5.3], [0.3, 0.12, 0.3]);
+  // dining table, two chairs, two cups
+  L.box([-6.5, 0.72, 4.95], [-5.5, 0.76, 5.75], midWood, { collide: true });
+  for (const [x, z] of [
+    [-6.45, 5.0],
+    [-5.55, 5.0],
+    [-6.45, 5.7],
+    [-5.55, 5.7],
+  ]) {
+    L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.72, z + 0.025], darkWood);
+  }
+  const chair = (x: number, z: number, back: 1 | -1, rot = 0) => {
+    const g = new THREE.Group();
+    L.box([-0.21, 0.44, -0.21], [0.21, 0.48, 0.21], darkWood, { parent: g });
+    L.box([-0.21, 0.48, 0.18 * back - 0.02], [0.21, 0.95, 0.18 * back + 0.02], darkWood, { parent: g });
+    for (const [lx, lz] of [
+      [-0.18, -0.18],
+      [0.18, -0.18],
+      [-0.18, 0.18],
+      [0.18, 0.18],
+    ]) {
+      L.box([lx - 0.018, 0, lz - 0.018], [lx + 0.018, 0.44, lz + 0.018], darkWood, { parent: g });
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    L.root.add(g);
+    L.colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22 });
+  };
+  chair(-6.0, 4.62, -1, 0.15);
+  chair(-5.85, 6.15, 1, -0.6);
+  const cups = P.makeCups(L);
+  cups.position.set(-6.0, 0.76, 5.35);
+  L.root.add(cups);
+  anchors.cups = L.proxy([-6.0, 0.83, 5.35], [0.35, 0.16, 0.3]);
+  // kitchen counter and fridge along the west wall
+  L.box([-8.13, 0, 4.1], [-7.55, 0.88, 6.25], L.mat({ color: 0x3f4440, roughness: 0.7 }), { collide: true });
+  L.box([-8.13, 0.88, 4.1], [-7.5, 0.92, 6.25], L.mat({ color: 0x6d6a62, roughness: 0.4 }));
+  L.box([-8.13, 0, 6.3], [-7.45, 1.75, 6.93], white, { collide: true });
+  L.box([-7.46, 1.0, 6.36], [-7.42, 1.5, 6.4], metal, { shadow: false });
+  anchors.fridge = L.proxy([-7.6, 1.0, 6.6], [0.4, 1.6, 0.6]);
+  // TV on a low cabinet against the bathroom wall
+  L.box([-5.93, 0, 1.3], [-5.5, 0.48, 2.35], darkWood, { collide: true });
+  L.box([-5.9, 0.48, 1.55], [-5.48, 0.9, 2.1], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
+  L.box([-5.481, 0.52, 1.6], [-5.47, 0.86, 2.05], L.mat({ color: 0x0b0e0e, roughness: 0.1, metalness: 0.2 }), { shadow: false });
+  anchors.tv = L.proxy([-5.6, 0.7, 1.82], [0.4, 0.5, 0.7]);
+  // calendar on the wall beside the front door
+  {
+    const cal = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.32, 0.43)), L.mat({ map: P.calendarTex(L), roughness: 0.8 }));
+    cal.position.set(-1.215, 1.5, 1.75);
+    cal.rotation.y = -Math.PI / 2;
+    L.root.add(cal);
+    anchors.calendar = L.proxy([-1.3, 1.5, 1.75], [0.15, 0.5, 0.4]);
+    focus.calendar = new THREE.Vector3(-1.215, 1.5, 1.75);
+  }
+  // the sentence on the wall, left of the bedroom doorway
+  {
+    const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, 0.55)), L.mat({ map: P.scrawlTex(L), transparent: true, roughness: 0.9, depthWrite: false }));
+    w.position.set(-4.75, 1.62, 1.08);
+    L.root.add(w);
+    anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
+    focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
+  }
+  // the body, under a sheet, head toward the door; blood under the head
+  {
+    const sheet = new THREE.Mesh(sheetGeometryCached(L), L.mat({ map: P.sheetTex(L), roughness: 1, side: THREE.DoubleSide }));
+    sheet.position.set(-3.1, 0, 3.15);
+    sheet.rotation.y = 0.08;
+    sheet.castShadow = L.castShadows;
+    sheet.receiveShadow = true;
+    L.root.add(sheet);
+    const pool = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.9, 0.8)), L.mat({ map: P.poolTex(L), transparent: true, roughness: 0.2, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(-2.15, 0.003, 3.12);
+    L.root.add(pool);
+    L.colliders.push({ minX: -4.0, maxX: -2.15, minZ: 2.78, maxZ: 3.5 });
+    anchors.body = L.proxy([-3.1, 0.2, 3.15], [2.0, 0.45, 0.9]);
+    focus.body = new THREE.Vector3(-2.35, 0.15, 3.15);
+    // the wallet, and the forensic markers
+    const id = P.makeIdCard(L);
+    id.position.set(-2.0, 0.006, 2.5);
+    id.rotation.y = 0.7;
+    L.root.add(id);
+    anchors.idcard = L.proxy([-2.0, 0.08, 2.5], [0.3, 0.16, 0.3]);
+    const marks: [number, number, number][] = [
+      [1, -1.85, 2.62],
+      [2, -2.4, 3.7],
+      [3, -3.3, 5.0],
+    ];
+    for (const [n, x, z] of marks) {
+      const m = P.makeMarker(L, n);
+      m.position.set(x, 0.045, z);
+      m.rotation.y = n;
+      m.userData.noRay = true;
+      L.root.add(m);
+    }
+  }
+  // shoes and a coat hook by the door
+  L.box([-1.55, 0, 1.25], [-1.3, 0.1, 1.38], black);
+  L.box([-1.6, 0, 1.42], [-1.35, 0.1, 1.55], black);
+  L.box([-1.2, 1.65, 4.0], [-1.16, 1.68, 4.4], metal, { shadow: false });
+  L.box([-1.32, 0.9, 4.05], [-1.17, 1.65, 4.35], L.mat({ color: 0x1e2324, roughness: 1 })).userData.noRay = true;
+
+  // ---------------------------------------------------------------- bathroom
+  L.box([-8.1, 0, 1.1], [-7.35, 0.55, 2.75], white, { collide: true });
+  L.box([-8.0, 0.5, 1.2], [-7.45, 0.56, 2.65], L.mat({ color: 0x8e938f, roughness: 0.15 }));
+  anchors.tub = L.proxy([-7.7, 0.4, 1.9], [0.8, 0.5, 1.6]);
+  L.box([-6.75, 0, 1.12], [-6.3, 0.42, 1.55], white, { collide: true });
+  L.box([-6.75, 0.42, 1.08], [-6.3, 0.78, 1.22], white);
+  L.box([-7.35, 0.0, 3.1], [-6.75, 0.85, 3.52], white, { collide: true });
+  // mirror over the sink
+  {
+    const mirror = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.55, 0.72)), L.mat({ color: 0x1a1e1f, roughness: 0.04, metalness: 1 }));
+    mirror.position.set(-7.05, 1.52, 3.505);
+    mirror.rotation.y = Math.PI;
+    L.root.add(mirror);
+    anchors.mirror = L.proxy([-7.05, 1.5, 3.45], [0.6, 0.8, 0.12]);
+    focus.mirror = new THREE.Vector3(-7.05, 1.52, 3.52);
+  }
+
+  // ---------------------------------------------------------------- bedroom
+  L.box([-8.13, 0, -2.45], [-6.1, 0.5, -0.85], darkWood, { collide: true });
+  L.box([-8.05, 0.5, -2.4], [-6.15, 0.62, -0.9], L.mat({ color: 0xa9a79e, roughness: 1 }));
+  L.box([-7.9, 0.62, -2.3], [-7.5, 0.7, -1.0], L.mat({ color: 0xc4c2b9, roughness: 1 }));
+  L.box([-8.13, 0, -2.45], [-8.03, 1.05, -0.85], darkWood);
+  anchors.bed = L.proxy([-7.1, 0.5, -1.65], [2.0, 0.4, 1.6]);
+  // nightstand with the recorder and a small lamp
+  L.box([-8.1, 0, -2.95], [-7.6, 0.52, -2.5], midWood, { collide: true });
+  const rec = P.makeRecorder(L);
+  rec.position.set(-7.83, 0.537, -2.72);
+  rec.rotation.y = 0.3;
+  L.root.add(rec);
+  anchors.recorder = L.proxy([-7.83, 0.6, -2.72], [0.3, 0.16, 0.3]);
+  L.box([-8.02, 0.52, -2.9], [-7.94, 0.75, -2.82], metal, { shadow: false });
+  const shade = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.07, 0.11, 0.14, 16, 1, true)), L.mat({ color: 0xd8c9a8, emissive: 0x6b5a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+  shade.position.set(-7.98, 0.8, -2.86);
+  L.root.add(shade);
+  // bookshelf with the photo
+  L.box([-3.2, 0, -2.95], [-2.2, 1.6, -2.65], darkWood, { collide: true });
+  for (const y of [0.4, 0.8, 1.2]) L.box([-3.17, y, -2.94], [-2.23, y + 0.025, -2.66], midWood, { shadow: false });
+  for (let i = 0; i < 9; i++) {
+    const w = 0.03 + (i % 3) * 0.01;
+    const x = -3.12 + i * 0.075;
+    L.box([x, 0.025 + 0.4, -2.92], [x + w, 0.025 + 0.4 + 0.22 + (i % 2) * 0.04, -2.72], L.mat({ color: [0x3a2c26, 0x2b3533, 0x4a4436][i % 3], roughness: 0.9 }), { shadow: false });
+  }
+  const photo = P.makePhoto(L);
+  photo.position.set(-2.7, 0.92, -2.78);
+  photo.rotation.x = -0.12;
+  L.root.add(photo);
+  anchors.photo = L.proxy([-2.7, 0.92, -2.72], [0.32, 0.26, 0.2]);
+  // wardrobe
+  L.box([-1.75, 0, -2.93], [-1.2, 2.0, -1.6], darkWood, { collide: true });
+  L.box([-1.76, 0.1, -2.27], [-1.75, 1.9, -2.25], black, { shadow: false });
+
+  // ---------------------------------------------------------------- lights
+  scene.add(new THREE.HemisphereLight(0x5d6967, 0x0d0d0c, 0.32));
+  const lights: FlickerLight[] = [];
+  const shadowSize = quality === 'high' ? 1024 : 512;
+  const tubeLight = (z: number, unstable: boolean) => {
+    const m = L.mat({ color: 0xdde6e4, emissive: 0xcfe0dc, emissiveIntensity: 1.6 });
+    const tube = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.12, 0.05, 1.2)), m);
+    tube.position.set(0, CH - 0.04, z);
+    L.root.add(tube);
+    const pl = new THREE.PointLight(0xc8dcd8, 4.5, 7, 1.5);
+    pl.position.set(0, CH - 0.2, z);
+    scene.add(pl);
+    lights.push({ light: pl, base: 4.5, tube: m, tubeBase: 1.6, level: 1, unstable, next: 3 + Math.random() * 6, until: 0, dip: 1 });
+  };
+  tubeLight(1.5, false);
+  tubeLight(5.5, true);
+  tubeLight(9.5, false);
+  // living room: one weak bulb in a ceiling shade, casting the main shadows
+  {
+    const spot = new THREE.SpotLight(0xe7d6b6, 34, 10, 1.25, 0.75, 1.5);
+    spot.position.set(-3.8, AH - 0.12, 4.0);
+    spot.target.position.set(-3.8, 0, 3.8);
+    spot.castShadow = quality === 'high';
+    spot.shadow.mapSize.set(shadowSize, shadowSize);
+    spot.shadow.bias = -0.0008;
+    scene.add(spot, spot.target);
+    lights.push({ light: spot, base: 34, level: 1, unstable: false, next: 8, until: 0, dip: 1 });
+    const bulbMat = L.mat({ color: 0xf2e6cc, emissive: 0xf0d8a8, emissiveIntensity: 1.2 });
+    const bulb = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.05, 12, 8)), bulbMat);
+    bulb.position.set(-3.8, AH - 0.2, 4.0);
+    L.root.add(bulb);
+    lights[lights.length - 1].tube = bulbMat;
+    lights[lights.length - 1].tubeBase = 1.2;
+    L.box([-3.95, AH - 0.14, 3.85], [-3.65, AH - 0.1, 4.15], black, { shadow: false });
+    const fill = new THREE.PointLight(0xd9c7a6, 2.2, 7, 1.4);
+    fill.position.set(-3.8, 1.6, 4.0);
+    scene.add(fill);
+    lights.push({ light: fill, base: 2.2, level: 1, unstable: false, next: 1e9, until: 0, dip: 1 });
+  }
+  // bedroom lamp
+  {
+    const pl = new THREE.PointLight(0xe0b880, 4, 5, 1.6);
+    pl.position.set(-7.95, 0.95, -2.7);
+    scene.add(pl);
+    lights.push({ light: pl, base: 4, level: 1, unstable: false, next: 10, until: 0, dip: 1 });
+  }
+  // bathroom: a bare, cold bulb that cannot quite stay on
+  {
+    const pl = new THREE.PointLight(0xbcd2d6, 4.5, 4.5, 1.5);
+    pl.position.set(-7.1, AH - 0.25, 2.3);
+    scene.add(pl);
+    const bm = L.mat({ color: 0xffffff, emissive: 0xdde8ea, emissiveIntensity: 1.4 });
+    const b = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.04, 10, 8)), bm);
+    b.position.set(-7.1, AH - 0.16, 2.3);
+    L.root.add(b);
+    lights.push({ light: pl, base: 4.5, tube: bm, tubeBase: 1.4, level: 1, unstable: true, next: 4, until: 0, dip: 1 });
+  }
+
+  // flashlight (follows the camera; the chapter parents it)
+  const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);
+  flashlight.castShadow = quality !== 'low';
+  flashlight.shadow.mapSize.set(shadowSize, shadowSize);
+  flashlight.shadow.bias = -0.0006;
+  flashlight.shadow.camera.near = 0.1;
+
+  // ---------------------------------------------------------------- noah
+  const noahTex = L.track(new THREE.TextureLoader().load(FIGURE_STAND));
+  noahTex.colorSpace = THREE.SRGBColorSpace;
+  const noahMat = L.mat({ map: noahTex, color: 0x000000, transparent: true, alphaTest: 0.05, roughness: 1, depthWrite: true });
+  const noah = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.62, 1.8)), noahMat);
+  noah.position.set(NOAH_SPOT.x, 0.9, NOAH_SPOT.z);
+  noah.rotation.y = Math.PI / 2;
+  noah.visible = false;
+  scene.add(noah);
+
+  // ---------------------------------------------------------------- inspect models
+  const models: Record<string, THREE.Object3D> = {
+    idcard: P.makeIdCard(L),
+    phone: P.makePhone(L),
+    photo: P.makePhoto(L),
+    cups: P.makeCups(L),
+    recorder: P.makeRecorder(L),
+  };
+
+  return {
+    L,
+    scene,
+    lights,
+    flashlight,
+    anchors,
+    focus,
+    models,
+    noah,
+    dispose() {
+      L.dispose();
+      scene.clear();
+    },
+  };
+}
+
+function sheetGeometryCached(L: LevelBuilder): THREE.BufferGeometry {
+  return P.sheetGeometry(L);
+}

@@ -7,6 +7,17 @@
 import { settings, type Settings } from './settings';
 
 type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
+export type Surface = 'concrete' | 'wood' | 'tile';
+export type VoiceKind = 'radio' | 'phone' | 'tape' | 'near';
+
+/** Handle to the in-game ambience bed. */
+export interface GameAmbience {
+  /** 0..1 — how far forward the uneasy layer sits. */
+  setTension(v: number): void;
+  /** Bring the whole bed to `level` (1 = normal) over `sec` seconds. */
+  duck(level: number, sec: number): void;
+  stop(fade?: number): void;
+}
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Minimum gap between two focus ticks; faster requests collapse into one. */
@@ -670,6 +681,561 @@ class AudioEngine {
       } catch {
         /* already stopped */
       }
+    };
+  }
+
+  // ------------------------------------------------------------------ in-game
+  // Every in-game sound builds its own short-lived node chain that stops itself
+  // and disconnects on end; repeatable sounds share a per-key cooldown so mashing
+  // a key never stacks voices.
+
+  private cooldowns = new Map<string, number>();
+
+  private cool(key: string, ms: number): boolean {
+    const now = performance.now();
+    if ((this.cooldowns.get(key) ?? 0) > now) return false;
+    this.cooldowns.set(key, now + ms);
+    return true;
+  }
+
+  /** Disconnects `nodes` once `src` has finished playing. */
+  private cleanup(src: AudioScheduledSourceNode, ...nodes: AudioNode[]): void {
+    src.onended = () => {
+      src.disconnect();
+      nodes.forEach((n) => n.disconnect());
+    };
+  }
+
+  /** A small reverb send so close sounds sit in the room without washing out. */
+  private send(from: AudioNode, level: number): GainNode {
+    const g = this.ctx!.createGain();
+    g.gain.value = level;
+    from.connect(g).connect(this.reverb);
+    return g;
+  }
+
+  /** Long-running bed for playable scenes: drone, room tone, unease, far events. */
+  startGameAmbience(): GameAmbience {
+    const ctx = this.ctx;
+    if (!ctx) return { setTension() {}, duck() {}, stop() {} };
+    const t0 = ctx.currentTime;
+    const nodes: AudioNode[] = [];
+    const timers: number[] = [];
+    let alive = true;
+
+    const out = ctx.createGain(); // ambience bus side
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(1, t0 + 4);
+    out.connect(this.buses.ambience);
+    const bed = ctx.createGain(); // music bus side
+    bed.gain.setValueAtTime(0.0001, t0);
+    bed.gain.exponentialRampToValueAtTime(1, t0 + 5);
+    bed.connect(this.buses.music);
+    nodes.push(out, bed);
+
+    // drone: low beating pair through a wandering low-pass
+    const dF = ctx.createBiquadFilter();
+    dF.type = 'lowpass';
+    dF.frequency.value = 120;
+    const dG = ctx.createGain();
+    dG.gain.value = 0.12;
+    dF.connect(dG).connect(bed);
+    for (const [f, lv] of [
+      [43.6, 0.5],
+      [43.92, 0.45],
+      [65.3, 0.05],
+    ]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = lv;
+      o.connect(g).connect(dF);
+      o.start();
+      nodes.push(o, g);
+    }
+    nodes.push(dF, dG, this.slowLfo(0.023, 35, dF.frequency));
+
+    // room tone
+    const room = this.noiseSource(true);
+    const rF = ctx.createBiquadFilter();
+    rF.type = 'lowpass';
+    rF.frequency.value = 280;
+    const rG = ctx.createGain();
+    rG.gain.value = 0.03;
+    room.connect(rF).connect(rG).connect(out);
+    room.start();
+    nodes.push(room, rF, rG);
+
+    // unease: two detuned partials in a narrow, slowly sliding band; the
+    // tension parameter brings it forward
+    const uF = ctx.createBiquadFilter();
+    uF.type = 'bandpass';
+    uF.frequency.value = 380;
+    uF.Q.value = 6;
+    const uG = ctx.createGain();
+    uG.gain.value = 0.0001;
+    uF.connect(uG).connect(bed);
+    this.send(uG, 0.4);
+    for (const f of [97.9, 103.6]) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      o.connect(uF);
+      o.start();
+      nodes.push(o);
+    }
+    nodes.push(uF, uG, this.slowLfo(0.031, 120, uF.frequency));
+
+    // a tube somewhere: mains hum, barely there
+    const hum = ctx.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.value = 120;
+    const hF = ctx.createBiquadFilter();
+    hF.type = 'bandpass';
+    hF.frequency.value = 240;
+    hF.Q.value = 3;
+    const hG = ctx.createGain();
+    hG.gain.value = 0.006;
+    hum.connect(hF).connect(hG).connect(out);
+    hum.start();
+    nodes.push(hum, hF, hG);
+
+    const every = (fn: () => void, a: number, b: number) => {
+      const id = window.setTimeout(() => {
+        if (!alive) return;
+        fn();
+        every(fn, a, b);
+      }, rand(a, b) * 1000);
+      timers.push(id);
+    };
+    every(() => this.distantThud(), 30, 65);
+    every(() => this.pipeGroan(), 40, 80);
+    every(() => this.distantMurmur(), 55, 110);
+    every(() => this.creak(), 18, 40);
+
+    return {
+      setTension: (v: number) => {
+        if (!alive) return;
+        const c = Math.max(0, Math.min(1, v));
+        uG.gain.setTargetAtTime(0.002 + c * 0.03, ctx.currentTime, 1.5);
+      },
+      duck: (level: number, sec: number) => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        for (const g of [out, bed]) {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+          g.gain.setTargetAtTime(Math.max(0.0001, level), now, sec / 3);
+        }
+      },
+      stop: (fade = 1.2) => {
+        if (!alive) return;
+        alive = false;
+        timers.forEach((id) => clearTimeout(id));
+        const now = ctx.currentTime;
+        for (const g of [out, bed]) {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+          g.gain.setTargetAtTime(0.0001, now, fade / 4);
+        }
+        window.setTimeout(() => {
+          nodes.forEach((n) => {
+            if (n instanceof AudioScheduledSourceNode) n.stop();
+            n.disconnect();
+          });
+        }, fade * 1000 + 300);
+      },
+    };
+  }
+
+  /** Floorboards or the building settling somewhere out of sight. */
+  private creak(): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + 0.05;
+    const dur = rand(0.5, 1.1);
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 14;
+    const f0 = rand(380, 620);
+    bp.frequency.setValueAtTime(f0, t);
+    for (let k = 0.05; k < dur; k += 0.05) bp.frequency.linearRampToValueAtTime(f0 * rand(0.85, 1.15), t + k);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = rand(-0.9, 0.9);
+    n.connect(bp).connect(g).connect(pan);
+    pan.connect(this.reverb);
+    const dry = ctx.createGain();
+    dry.gain.value = 0.25;
+    pan.connect(dry).connect(this.buses.ambience);
+    n.start(t, rand(0, 3), dur + 0.05);
+    this.cleanup(n, bp, g, pan, dry);
+  }
+
+  /** One footstep; the surface changes its colour. */
+  step(surface: Surface, strength = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('step', 150)) return;
+    const t = ctx.currentTime;
+    const tone = { concrete: [88, 900, 1.4], wood: [70, 420, 2.2], tile: [120, 1900, 1.1] }[surface];
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(tone[0] * rand(0.92, 1.08), t);
+    o.frequency.exponentialRampToValueAtTime(tone[0] * 0.5, t + 0.09);
+    const og = ctx.createGain();
+    this.env(og, t, 0.003, 0.16 * strength, 0.1);
+    o.connect(og).connect(this.buses.sfx);
+    const s1 = this.send(og, 0.12);
+    o.start(t);
+    o.stop(t + 0.16);
+    this.cleanup(o, og, s1);
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = tone[1] * rand(0.85, 1.15);
+    bp.Q.value = tone[2];
+    const ng = ctx.createGain();
+    this.env(ng, t, 0.002, 0.05 * strength, surface === 'tile' ? 0.035 : 0.06);
+    n.connect(bp).connect(ng).connect(this.buses.sfx);
+    const s2 = this.send(ng, 0.15);
+    n.start(t, rand(0, 3), 0.12);
+    this.cleanup(n, bp, ng, s2);
+    if (surface === 'wood' && Math.random() < 0.08) window.setTimeout(() => this.boardCreak(), 120);
+  }
+
+  private boardCreak(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('board', 900)) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(rand(180, 240), t);
+    o.frequency.linearRampToValueAtTime(rand(140, 170), t + 0.35);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700;
+    bp.Q.value = 8;
+    const g = ctx.createGain();
+    this.env(g, t, 0.06, 0.018, 0.3);
+    o.connect(bp).connect(g).connect(this.buses.sfx);
+    o.start(t);
+    o.stop(t + 0.45);
+    this.cleanup(o, bp, g);
+  }
+
+  /** Lifting something to look at it: a soft rustle and a low touch. */
+  inspectOpen(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('inspect', 220)) return;
+    const t = ctx.currentTime;
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(900, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, t + 0.22);
+    const g = ctx.createGain();
+    this.env(g, t, 0.04, 0.05, 0.22);
+    n.connect(bp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), 0.3);
+    this.cleanup(n, bp, g);
+    const o = ctx.createOscillator();
+    o.frequency.value = 82;
+    const og = ctx.createGain();
+    this.env(og, t, 0.02, 0.05, 0.5);
+    o.connect(og).connect(this.buses.sfx);
+    const s = this.send(og, 0.3);
+    o.start(t);
+    o.stop(t + 0.6);
+    this.cleanup(o, og, s);
+  }
+
+  inspectClose(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('inspect', 220)) return;
+    const t = ctx.currentTime;
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(2200, t);
+    bp.frequency.exponentialRampToValueAtTime(800, t + 0.16);
+    const g = ctx.createGain();
+    this.env(g, t, 0.02, 0.035, 0.16);
+    n.connect(bp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), 0.22);
+    this.cleanup(n, bp, g);
+  }
+
+  /** Evidence bagged and written down: a dry double click and a low note. */
+  pickup(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('pickup', 400)) return;
+    const t = ctx.currentTime;
+    for (const dt of [0, 0.07]) {
+      const n = this.noiseSource();
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 2400;
+      const g = ctx.createGain();
+      this.env(g, t + dt, 0.001, 0.06, 0.03);
+      n.connect(hp).connect(g).connect(this.buses.sfx);
+      n.start(t + dt, rand(0, 3), 0.05);
+      this.cleanup(n, hp, g);
+    }
+    const o = ctx.createOscillator();
+    o.frequency.value = 110;
+    const og = ctx.createGain();
+    this.env(og, t + 0.08, 0.04, 0.05, 0.9);
+    o.connect(og).connect(this.buses.sfx);
+    const s = this.send(og, 0.5);
+    o.start(t);
+    o.stop(t + 1.1);
+    this.cleanup(o, og, s);
+  }
+
+  /** Unsettling swell for story beats; soft attack, never a jump scare. */
+  stinger(strength = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('stinger', 1500)) return;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(300, t);
+    lp.frequency.exponentialRampToValueAtTime(1600, t + 1.2);
+    lp.frequency.exponentialRampToValueAtTime(200, t + 3.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05 * strength, t + 1.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
+    lp.connect(g).connect(this.buses.music);
+    const s = this.send(g, 0.8);
+    const oscs = [110, 116.5, 155.6, 233.1].map((f) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + 3.8);
+      return o;
+    });
+    oscs[0].onended = () => {
+      oscs.forEach((o) => o.disconnect());
+      [lp, g, s].forEach((n) => n.disconnect());
+    };
+  }
+
+  /** Something unseen in the next room: a single drip into standing water. */
+  drip(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('drip', 400)) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(rand(1300, 1600), t);
+    o.frequency.exponentialRampToValueAtTime(rand(500, 650), t + 0.06);
+    const g = ctx.createGain();
+    this.env(g, t, 0.002, 0.03, 0.08);
+    o.connect(g).connect(this.buses.sfx);
+    const s = this.send(g, 1);
+    o.start(t);
+    o.stop(t + 0.12);
+    this.cleanup(o, g, s);
+  }
+
+  /** A locked handle rattled twice. */
+  locked(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('locked', 700)) return;
+    const t = ctx.currentTime;
+    for (const dt of [0, 0.13, 0.22]) {
+      const n = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = rand(1200, 1700);
+      bp.Q.value = 4;
+      const g = ctx.createGain();
+      this.env(g, t + dt, 0.002, 0.07, 0.05);
+      n.connect(bp).connect(g).connect(this.buses.sfx);
+      const s = this.send(g, 0.1);
+      n.start(t + dt, rand(0, 3), 0.08);
+      this.cleanup(n, bp, g, s);
+    }
+  }
+
+  /** Flashlight switch. */
+  click(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('click', 120)) return;
+    const t = ctx.currentTime;
+    const n = this.noiseSource();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3000;
+    const g = ctx.createGain();
+    this.env(g, t, 0.001, 0.05, 0.02);
+    n.connect(hp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), 0.04);
+    this.cleanup(n, hp, g);
+  }
+
+  /** Light tube crackle for in-game flickers (no title ambience needed). */
+  zap(strength = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('zap', 160)) return;
+    const t = ctx.currentTime;
+    const n = this.noiseSource();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2600;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    for (let k = 0; k < 0.12; k += 0.02) g.gain.setValueAtTime(Math.random() < 0.5 ? 0.02 * strength : 0.0001, t + k);
+    g.gain.setValueAtTime(0.0001, t + 0.14);
+    n.connect(hp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), 0.16);
+    this.cleanup(n, hp, g);
+  }
+
+  /**
+   * An unintelligible voice under a subtitle. `kind` shapes where it comes
+   * from: a radio, a phone, a tape, or someone standing in the room.
+   * Returns a stop function (cuts the line short when skipped).
+   */
+  voiceLine(kind: VoiceKind, dur: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const t = ctx.currentTime + 0.03;
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.buses.voice);
+    const shape = ctx.createBiquadFilter();
+    const extra: AudioNode[] = [];
+    let base = 120;
+    let level = 1.2;
+    if (kind === 'radio' || kind === 'phone') {
+      shape.type = 'bandpass';
+      shape.frequency.value = kind === 'radio' ? 1500 : 1150;
+      shape.Q.value = kind === 'radio' ? 1.6 : 2.4;
+      base = kind === 'radio' ? 150 : 108;
+      level = 1.6;
+      // line noise under the voice
+      const n = this.noiseSource(true);
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass';
+      nf.frequency.value = kind === 'radio' ? 2600 : 1800;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.linearRampToValueAtTime(kind === 'radio' ? 0.012 : 0.005, t + 0.05);
+      ng.gain.setValueAtTime(kind === 'radio' ? 0.012 : 0.005, t + dur);
+      ng.gain.linearRampToValueAtTime(0.0001, t + dur + 0.1);
+      n.connect(nf).connect(ng).connect(out);
+      n.start(t, rand(0, 3));
+      n.stop(t + dur + 0.2);
+      extra.push(n, nf, ng);
+      if (kind === 'radio') {
+        this.squelch(t);
+        this.squelch(t + dur + 0.05);
+      }
+    } else if (kind === 'tape') {
+      shape.type = 'lowpass';
+      shape.frequency.value = 1900;
+      base = 92;
+      level = 1.5;
+    } else {
+      // noah: close, low, dry, a little too clean
+      shape.type = 'lowpass';
+      shape.frequency.value = 1400;
+      base = 96;
+      level = 1.3;
+      this.send(shape, 0.25);
+    }
+    shape.connect(out);
+    this.garbledVoiceTo(shape, t, dur, 0, level, base);
+    const end = window.setTimeout(() => {
+      out.disconnect();
+      shape.disconnect();
+      extra.forEach((n) => n.disconnect());
+    }, (dur + 0.6) * 1000);
+    return () => {
+      const now = ctx.currentTime;
+      out.gain.setTargetAtTime(0.0001, now, 0.03);
+      window.clearTimeout(end);
+      window.setTimeout(() => {
+        out.disconnect();
+        shape.disconnect();
+        extra.forEach((n) => {
+          if (n instanceof AudioScheduledSourceNode) {
+            try {
+              n.stop();
+            } catch {
+              /* already stopped */
+            }
+          }
+          n.disconnect();
+        });
+      }, 200);
+    };
+  }
+
+  /** Radio key-up / release burst. */
+  private squelch(t: number): void {
+    const ctx = this.ctx!;
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2200;
+    bp.Q.value = 0.8;
+    const g = ctx.createGain();
+    this.env(g, t, 0.003, 0.05, 0.08);
+    n.connect(bp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), 0.12);
+    this.cleanup(n, bp, g);
+  }
+
+  /** Cassette playback bed: clunk, hiss, and a stop clunk. Returns stop. */
+  tape(dur: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const t = ctx.currentTime + 0.02;
+    const clunk = (at: number) => {
+      const k = ctx.createOscillator();
+      k.type = 'square';
+      k.frequency.setValueAtTime(220, at);
+      k.frequency.exponentialRampToValueAtTime(60, at + 0.05);
+      const kg = ctx.createGain();
+      this.env(kg, at, 0.001, 0.1, 0.06);
+      k.connect(kg).connect(this.buses.sfx);
+      k.start(at);
+      k.stop(at + 0.1);
+      this.cleanup(k, kg);
+    };
+    clunk(t);
+    const n = this.noiseSource(true);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 4200;
+    bp.Q.value = 0.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.03, t + 0.15);
+    g.gain.setValueAtTime(0.03, t + dur);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.2);
+    n.connect(bp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 1));
+    n.stop(t + dur + 0.3);
+    this.cleanup(n, bp, g);
+    let stopped = false;
+    const endClunk = window.setTimeout(() => clunk(ctx.currentTime), (dur + 0.2) * 1000);
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearTimeout(endClunk);
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setTargetAtTime(0.0001, now, 0.03);
+      clunk(now);
     };
   }
 }

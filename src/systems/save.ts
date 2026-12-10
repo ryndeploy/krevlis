@@ -6,7 +6,7 @@
  * judgement) will read and write.
  */
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3'] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 
@@ -27,6 +27,19 @@ export interface GameState {
   /** 0..100 — how often Aaron deferred judgement to Noah. */
   noahReliance: number;
   flags: Record<string, boolean>;
+  /** Interactables already looked at (v2). */
+  examined: string[];
+  /** Case-log entry ids in the order they were written (v2). */
+  log: string[];
+  /** Where the player stood at the last save (v2); null = chapter spawn. */
+  player: PlayerPose | null;
+}
+
+export interface PlayerPose {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch: number;
 }
 
 export interface SaveRecord {
@@ -47,15 +60,37 @@ export interface ExportFile {
 
 export function newGameState(): GameState {
   return {
-    chapter: 'prologue',
-    scene: 'the-call',
+    chapter: 'ch01',
+    scene: 'arrival',
     psyche: 'stable',
     evidence: [],
     destroyedEvidence: [],
     choices: {},
     noahReliance: 0,
     flags: {},
+    examined: [],
+    log: [],
+    player: null,
   };
+}
+
+/**
+ * Brings any stored state up to the current schema. v1 saves (text prologue)
+ * have no playable position, so they restart CHAPTER 01 from its beginning.
+ */
+export function normalizeState(raw: GameState): GameState {
+  const base = newGameState();
+  const st: GameState = { ...base, ...raw };
+  if (!Array.isArray(st.examined)) st.examined = [];
+  if (!Array.isArray(st.log)) st.log = [];
+  if (!st.player || typeof st.player.x !== 'number') st.player = null;
+  if (!st.flags || typeof st.flags !== 'object') st.flags = {};
+  if (st.chapter === 'prologue') {
+    st.chapter = 'ch01';
+    st.scene = 'arrival';
+    st.player = null;
+  }
+  return st;
 }
 
 const DB_NAME = 'krevlis';
@@ -195,7 +230,7 @@ export function parseExportFile(text: string): ExportFile | null {
 }
 
 export async function importSaves(file: ExportFile): Promise<number> {
-  for (const rec of file.saves) await putSave({ ...rec, version: SAVE_VERSION });
+  for (const rec of file.saves) await putSave({ ...rec, version: SAVE_VERSION, state: normalizeState(rec.state) });
   return file.saves.length;
 }
 

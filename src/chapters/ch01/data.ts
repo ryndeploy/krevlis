@@ -1,0 +1,220 @@
+import type { Line } from '../../game/dialogue';
+import type { Tx } from '../../game/text';
+import type { EvidenceDef, LogDef, ObjectiveDef } from '../../game/types';
+
+/**
+ * CHAPTER 01 — THE FIRST FACE. All player-facing text for the chapter, in
+ * Korean and English. Story rules: Aaron does not know (or suspect) that he is
+ * involved; the hints are physical (the scar, the voice) and he explains them
+ * away. The tape line is the one from the opening.
+ */
+
+export const VICTIM = { ko: '네이선 콜', en: 'Nathan Cole' };
+
+export const N = {
+  aaron: { ko: '', en: '' },
+  ellis: { ko: '엘리스 (무전)', en: 'Ellis (radio)' },
+  david: { ko: '데이비드 (전화)', en: 'David (phone)' },
+  tape: { ko: '녹음기', en: 'Tape' },
+  noah: { ko: '노아', en: 'Noah' },
+} satisfies Record<string, Tx>;
+
+// ------------------------------------------------------------------ evidence
+
+export const EVIDENCE: EvidenceDef[] = [
+  {
+    id: 'scrawl',
+    no: 'E-01',
+    name: { ko: '벽의 문장', en: 'Words on the wall' },
+    summary: { ko: '"그날 일은 그냥 묻어 둬"', en: '"Leave that day buried"' },
+    detail: {
+      ko: '거실 벽, 침실 문 옆. 검은 유성 마커로 쓴 한 문장.\n"그날 일은 그냥 묻어 둬"\n글자 끝이 아직 번져 있다. 오래되지 않았다. 필체는 고르고 침착하다. 서두른 흔적이 없다.',
+      en: 'Living room wall, beside the bedroom door. One sentence in black permanent marker.\n"Leave that day buried"\nThe ends of the strokes are still smeared — it is recent. The hand is even and calm. Nobody rushed this.',
+    },
+  },
+  {
+    id: 'body',
+    no: 'E-02',
+    name: { ko: '피해자 — 네이선 콜', en: 'Victim — Nathan Cole' },
+    summary: { ko: '41세, 야간 경비원. 왼쪽 눈썹에 오래된 흉터.', en: '41, night guard. Old scar through the left eyebrow.' },
+    detail: {
+      ko: '거실 바닥, 현관 쪽을 향해 쓰러져 있다. 시트로 덮여 있음.\n후두부 둔기 손상. 저항흔 거의 없음 — 아는 사람이었거나, 뒤를 내줬다.\n왼쪽 눈썹을 가로지르는 오래된 흉터. 길이 약 2cm.',
+      en: 'On the living room floor, fallen toward the door. Covered with a sheet.\nBlunt trauma to the back of the head. Almost no defensive wounds — he knew them, or turned his back.\nAn old scar across the left eyebrow, about 2 cm long.',
+    },
+  },
+  {
+    id: 'idcard',
+    no: 'E-03',
+    name: { ko: '신분증', en: 'ID card' },
+    summary: { ko: '그레이브힐 제분소 경비 출입증.', en: 'Gravehill Mill security pass.' },
+    detail: {
+      ko: '피해자 옆에 떨어져 있던 지갑 속 출입증.\n네이선 콜, 1985년생. 그레이브힐 제분소 야간 경비.\n발급일 2021년. 5년 전이다.',
+      en: 'Security pass from the wallet beside the victim.\nNathan Cole, born 1985. Night security, Gravehill Mill.\nIssued 2021. Five years ago.',
+    },
+  },
+  {
+    id: 'calendar',
+    no: 'E-04',
+    name: { ko: '달력', en: 'Calendar' },
+    summary: { ko: '2월 14일에 동그라미. "4:12".', en: 'February 14 circled. "4:12".' },
+    detail: {
+      ko: '현관 옆 벽에 걸린 달력. 2월.\n14일에만 동그라미가 쳐져 있고, 그 아래 "4:12"라고 적혀 있다.\n나에게 전화가 걸려 온 시각과 같다.',
+      en: 'Calendar on the wall by the door. February.\nOnly the 14th is circled, with "4:12" written under it.\nThe same minute my phone rang.',
+    },
+  },
+  {
+    id: 'phone',
+    no: 'E-05',
+    name: { ko: '피해자의 휴대폰', en: "Victim's phone" },
+    summary: { ko: '04:10 발신 — 그레이브힐 경찰서 강력계. 통화 0초.', en: '04:10 outgoing — Gravehill PD Homicide. 0 seconds.' },
+    detail: {
+      ko: '소파 앞 탁자 위. 잠겨 있지 않았다.\n마지막 발신: 오전 4시 10분, 그레이브힐 경찰서 강력계 직통 번호. 통화 시간 0초.\n걸었다가, 아무 말도 하기 전에 끊겼다.',
+      en: 'On the coffee table. Not locked.\nLast outgoing call: 4:10 a.m., the direct line to Gravehill PD Homicide. Duration 0 seconds.\nHe dialled, and it ended before he said anything.',
+    },
+  },
+  {
+    id: 'photo',
+    no: 'E-06',
+    name: { ko: '사진 액자', en: 'Framed photo' },
+    summary: { ko: '세 사람. 한 명의 얼굴이 긁혀 지워져 있다.', en: "Three people. One face scratched out." },
+    detail: {
+      ko: '침실 선반 위 액자. 공동주택 앞에서 찍은 세 사람.\n왼쪽이 피해자. 가운데 사람의 얼굴만 날카로운 것으로 여러 번 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
+      en: 'Frame on the bedroom shelf. Three people in front of the tenements.\nThe victim is on the left. Only the middle face has been scratched out, again and again, with something sharp.\nOn the back: "West Tenements, winter 2021".',
+    },
+  },
+  {
+    id: 'cups',
+    no: 'E-07',
+    name: { ko: '컵 두 개', en: 'Two cups' },
+    summary: { ko: '한 잔은 비었고, 한 잔은 손대지 않았다.', en: 'One empty, one untouched.' },
+    detail: {
+      ko: '식탁 위 머그잔 두 개. 하나는 바닥에 커피 자국만 남았다. 다른 하나는 가득 찬 채 식어 있다.\n손님이 있었다. 피해자가 직접 내준 잔이다.',
+      en: 'Two mugs on the dining table. One is down to a coffee ring. The other is full and cold.\nHe had a guest. He poured for them himself.',
+    },
+  },
+  {
+    id: 'chain',
+    no: 'E-08',
+    name: { ko: '현관 도어 체인', en: 'Door chain' },
+    summary: { ko: '안에서 걸려 있었다. 출동 대원이 절단.', en: 'Latched from inside. Cut by responders.' },
+    detail: {
+      ko: '현관 안쪽 도어 체인. 절단기로 잘린 단면이 새것이다.\n엘리스 말로는 도착했을 때 안에서 걸려 있었다. 침실 창문도 안에서 잠겨 있었다.\n그럼 손님은 어디로 나갔나.',
+      en: 'The chain on the inside of the front door. The cut is fresh — bolt cutters.\nEllis says it was latched from the inside when they arrived. The bedroom window was locked from inside too.\nSo how did the guest leave?',
+    },
+  },
+  {
+    id: 'recorder',
+    no: 'E-09',
+    name: { ko: '휴대용 녹음기', en: 'Cassette recorder' },
+    summary: { ko: '"…그날 난 아무도 못 봤어요. 아무도."', en: '"…I didn\'t see anyone that day. No one."' },
+    detail: {
+      ko: '침대 옆 협탁. 테이프가 끝까지 감겨 있지 않았다. 누군가 이 부분까지 들었다.\n녹음된 목소리: "…그날 난 아무도 못 봤어요. 아무도."\n내 목소리와 닮았다. 녹음은 편집될 수 있다. 감정 의뢰 필요.',
+      en: 'Bedside table. The tape was not rewound — someone listened up to this point.\nRecorded voice: "…I didn\'t see anyone that day. No one."\nIt sounds like my voice. Recordings can be edited. Send it for analysis.',
+    },
+  },
+];
+
+export const EVIDENCE_BY_ID = new Map(EVIDENCE.map((e) => [e.id, e]));
+
+// ------------------------------------------------------------------ objectives
+
+export const OBJECTIVES: Record<string, ObjectiveDef> = {
+  enter: { id: 'enter', text: { ko: '307호 현장에 들어간다', en: 'Enter apartment 307' } },
+  survey: { id: 'survey', text: { ko: '현장을 조사한다 — 피해자와 단서를 확인', en: 'Survey the scene — the victim and the clues' } },
+  recorder: { id: 'recorder', text: { ko: '침실의 녹음기를 확인한다', en: 'Check the recorder in the bedroom' } },
+  sound: { id: 'sound', text: { ko: '욕실 쪽 소리를 확인한다', en: 'Check the sound from the bathroom' } },
+  leave: { id: 'leave', text: { ko: '현장을 떠난다 — 복도 끝 계단', en: 'Leave — the stairwell at the end of the hall' } },
+};
+
+// ------------------------------------------------------------------ case log
+
+export const LOG: Record<string, LogDef> = {
+  arrive: { id: 'arrive', time: '04:38', text: { ko: '웨스트 공동주택 3층 도착. 307호, 출입 통제 중.', en: 'Arrived, West Tenements, 3rd floor. Apt. 307 taped off.' } },
+  enter: { id: 'enter', time: '04:41', text: { ko: '현장 진입. 시신은 거실 바닥.', en: 'Entered the scene. Body on the living room floor.' } },
+  scrawl: { id: 'scrawl', time: '04:43', text: { ko: '벽의 문장 확인 — 작성된 지 얼마 안 됨.', en: 'Wall writing noted — recent.' } },
+  body: { id: 'body', time: '04:45', text: { ko: '피해자 확인. 왼쪽 눈썹 흉터. (잠깐 얼굴을 잘못 봤다. 조명 탓.)', en: 'Victim examined. Scar, left eyebrow. (Misread the face for a moment. The light.)' } },
+  idcard: { id: 'idcard', time: '04:46', text: { ko: '신원 확인 — 네이선 콜, 41세.', en: 'ID confirmed — Nathan Cole, 41.' } },
+  calendar: { id: 'calendar', time: '04:47', text: { ko: '달력의 4:12 — 내가 전화를 받은 시각.', en: 'Calendar reads 4:12 — when I got the call.' } },
+  phone: { id: 'phone', time: '04:48', text: { ko: '피해자, 04:10 강력계로 발신. 0초.', en: 'Victim called Homicide at 04:10. Zero seconds.' } },
+  photo: { id: 'photo', time: '04:50', text: { ko: '사진 속 가운데 인물, 얼굴이 지워져 있음. 2021년 겨울.', en: 'Middle figure in the photo scratched out. Winter 2021.' } },
+  cups: { id: 'cups', time: '04:51', text: { ko: '컵 두 개 — 방문자가 있었다.', en: 'Two cups — there was a visitor.' } },
+  chain: { id: 'chain', time: '04:52', text: { ko: '체인과 창문 모두 안에서 잠김. 밀실.', en: 'Chain and window both locked from inside. A closed room.' } },
+  david: { id: 'david', time: '04:55', text: { ko: '데이비드: 흉터 위치가 나와 같다. 혈연 관계 없음.', en: 'David: the scar sits where mine does. No blood relation.' } },
+  recorder: { id: 'recorder', time: '04:58', text: { ko: '녹음기 재생. 목소리가 나와 닮았다 — 편집 가능성.', en: 'Played the tape. The voice resembles mine — possibly edited.' } },
+  noah: { id: 'noah', time: '05:03', text: { ko: '노아가 현장에 왔다. 오늘은 여기까지.', en: 'Noah came by. That is enough for tonight.' } },
+  leave: { id: 'leave', time: '05:06', text: { ko: '현장 이탈. 녹음기는 감정 의뢰.', en: 'Left the scene. Tape sent for analysis.' } },
+};
+
+// ------------------------------------------------------------------ dialogue
+
+export const LINES = {
+  arrivalRadio: [
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 도착했어? 307호야. 테이프 안쪽.', en: "Miller, you here? It's 307. Inside the tape." } },
+    { who: 'radio', name: N.ellis, text: { ko: '체인이 안에서 걸려 있어서 잘랐어. 손댄 건 그것뿐이야.', en: 'The chain was on from the inside, so we cut it. That is all we touched.' } },
+    { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." } },
+  ] satisfies Line[],
+  enter: [{ who: 'self', text: { ko: '…공기가 차다. 창문은 닫혀 있는데.', en: '…The air is cold. The windows are shut.' } }] satisfies Line[],
+  bodyFlash: [
+    { who: 'self', text: { ko: '……', en: '……' }, dur: 1.4 },
+    { who: 'self', text: { ko: '한순간, 내 얼굴이었다.', en: 'For a second it was my face.' } },
+    { who: 'self', text: { ko: '아니다. 피곤해서 그래. 조명 탓이다.', en: "No. I'm tired. It's the light." } },
+  ] satisfies Line[],
+  davidCall: [
+    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." } },
+    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' } },
+    { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
+    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." } },
+    { who: 'phone', name: N.david, text: { ko: '침실에 녹음기가 있다던데. 그것도 확인해.', en: 'They said there is a recorder in the bedroom. Check that too.' } },
+  ] satisfies Line[],
+  davidCallAfterTape: [
+    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." } },
+    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' } },
+    { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
+    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." } },
+  ] satisfies Line[],
+  tape: [
+    { who: 'tape', name: N.tape, text: { ko: '(잡음)', en: '(hiss)' }, dur: 1.6 },
+    { who: 'tape', name: N.tape, text: { ko: '…그날 난 아무도 못 봤어요. 아무도.', en: "…I didn't see anyone that day. No one." }, dur: 4.2 },
+  ] satisfies Line[],
+  afterTape: [
+    { who: 'self', text: { ko: '……내 목소리 같다.', en: '…That sounds like me.' } },
+    { who: 'self', text: { ko: '아니. 이런 말을 한 적 없다. 누가 짜깁기한 거다.', en: 'No. I never said that. Someone cut this together.' } },
+  ] satisfies Line[],
+  soundCue: [{ who: 'self', text: { ko: '…욕실 쪽에서 소리가 났다.', en: '…Something in the bathroom.' } }] satisfies Line[],
+  noah: [
+    { who: 'noah', name: N.noah, text: { ko: '에런.', en: 'Aaron.' }, dur: 2 },
+    { who: 'noah', name: N.noah, text: { ko: '오늘은 여기까지 해.', en: "That's enough for tonight." } },
+    { who: 'self', text: { ko: '노아? 언제 왔어.', en: 'Noah? When did you get here?' } },
+    { who: 'noah', name: N.noah, text: { ko: '그 테이프, 네 목소리 아니야. 그렇게 들릴 뿐이야.', en: "That tape isn't your voice. It only sounds like it." } },
+    { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off and go home." } },
+  ] satisfies Line[],
+  noahGone: [
+    { who: 'self', text: { ko: '……', en: '……' }, dur: 1.2 },
+    { who: 'self', text: { ko: '노아 말이 맞다. 편집된 거다. 내일 다시 본다.', en: "Noah's right. It's edited. I'll look again tomorrow." } },
+  ] satisfies Line[],
+};
+
+/** One-line thoughts on first look at each evidence item. */
+export const FIRST_LOOK: Record<string, Line[]> = {
+  scrawl: [{ who: 'self', text: { ko: '…누구한테 하는 말이지.', en: '…Who is that meant for?' } }],
+  idcard: [{ who: 'self', text: { ko: '2021년. 5년 전이다.', en: '2021. Five years ago.' } }],
+  calendar: [{ who: 'self', text: { ko: '4시 12분. 전화가 걸려 온 시각이다.', en: '4:12. When the call came.' } }],
+  phone: [{ who: 'self', text: { ko: '우리한테 걸었다. 그리고 아무 말도 못 했다.', en: 'He called us. And never got a word out.' } }],
+  photo: [{ who: 'self', text: { ko: '가운데 얼굴만. 누군지 알고 지운 거다.', en: 'Only the middle face. Whoever did this knew who it was.' } }],
+  cups: [{ who: 'self', text: { ko: '손님이 있었다.', en: 'He had company.' } }],
+  chain: [{ who: 'self', text: { ko: '안에서 걸린 체인. 그럼 나간 사람은 없다.', en: 'Chained from inside. Then nobody left.' } }],
+};
+
+/** Things to look at that are not evidence. */
+export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
+  door305: { name: { ko: '305호 문', en: 'Door 305' }, body: { ko: '잠겨 있다. 안쪽은 조용하다.', en: 'Locked. Quiet inside.' } },
+  door306: { name: { ko: '306호 문', en: 'Door 306' }, body: { ko: '잠겨 있다. 문틈으로 TV 소리가 아주 작게 새어 나온다.', en: 'Locked. A television murmurs very faintly behind it.' } },
+  door308: { name: { ko: '308호 문', en: 'Door 308' }, body: { ko: '잠겨 있다. 문 앞에 신문이 사흘 치 쌓여 있다.', en: 'Locked. Three days of newspapers on the mat.' } },
+  stairs: { name: { ko: '계단실 문', en: 'Stairwell door' }, body: { ko: '아직 현장을 다 보지 못했다.', en: "I'm not done with the scene yet." } },
+  window: { name: { ko: '침실 창문', en: 'Bedroom window' }, body: { ko: '안에서 걸쇠가 잠겨 있다. 바깥은 3층 높이, 발 디딜 곳이 없다.', en: 'Latched from inside. Three floors up, nothing to stand on outside.' } },
+  mirror: { name: { ko: '욕실 거울', en: 'Bathroom mirror' }, body: { ko: '김이 서렸던 자국이 마르고 있다. 비친 건 나뿐이다.', en: 'Old condensation drying on the glass. Only me in it.' } },
+  tv: { name: { ko: '텔레비전', en: 'Television' }, body: { ko: '꺼져 있다. 화면에 먼지가 없다. 최근까지 켜져 있었다.', en: 'Off. No dust on the screen — it was on until recently.' } },
+  fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '우유, 달걀, 반쯤 남은 케이크. 생일이었나.', en: 'Milk, eggs, half a cake. A birthday?' } },
+  bed: { name: { ko: '침대', en: 'Bed' }, body: { ko: '잠든 흔적이 없다. 이불이 각 잡혀 개어져 있다.', en: 'Not slept in. The blanket is folded with corners.' } },
+  tub: { name: { ko: '욕조', en: 'Bathtub' }, body: { ko: '말라 있다. 배수구 근처에 물방울 몇 개.', en: 'Dry. A few drops near the drain.' } },
+};

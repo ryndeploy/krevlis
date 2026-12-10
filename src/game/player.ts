@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import { settings, type GameAction } from '../systems/settings';
+import type { Surface } from '../systems/audio';
+import type { Collider, SurfaceZone } from './types';
+
+const RADIUS = 0.26;
+const EYE = 1.62;
+const EYE_CROUCH = 1.12;
+const SPEED_WALK = 1.65;
+const SPEED_RUN = 2.9;
+const SPEED_CROUCH = 0.85;
+const PITCH_LIMIT = 1.45;
+/** Radians per mouse pixel at sensitivity 5. */
+const LOOK_BASE = 0.0021;
+/** Radians per second for arrow-key look. */
+const KEY_LOOK = 1.9;
+
+/**
+ * First-person walker: pointer-locked mouse look (arrow keys as a fallback),
+ * bound movement keys from settings, circle-vs-box collision on the floor
+ * plan, and footstep timing by distance travelled.
+ */
+export class Player {
+  readonly camera: THREE.PerspectiveCamera;
+  yaw = 0;
+  pitch = 0;
+  readonly pos = new THREE.Vector2();
+  /** False while a cutscene, panel or inspection owns the controls. */
+  enabled = true;
+  /** Movement only; looking stays free (used while someone is talking). */
+  canMove = true;
+  colliders: Collider[] = [];
+  surfaces: SurfaceZone[] = [];
+  onStep: (surface: Surface, strength: number) => void = () => {};
+
+  private held = new Set<string>();
+  private eye = EYE;
+  private bob = 0;
+  private stride = 0;
+  private fovKick = 0;
+  private readonly unsub: () => void;
+  private readonly onKeyDown = (e: KeyboardEvent) => this.held.add(e.code);
+  private readonly onKeyUp = (e: KeyboardEvent) => this.held.delete(e.code);
+  private readonly onBlur = () => this.held.clear();
+  private readonly onMouse = (e: MouseEvent) => this.look(e);
+
+  constructor(private lockTarget: HTMLElement) {
+    this.camera = new THREE.PerspectiveCamera(settings.get().controls.fov, 16 / 9, 0.05, 60);
+    this.camera.rotation.order = 'YXZ';
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    document.addEventListener('mousemove', this.onMouse);
+    this.unsub = settings.subscribe(() => this.refreshFov());
+    this.refreshFov();
+  }
+
+  refreshFov(): void {
+    this.camera.fov = settings.get().controls.fov + this.fovKick;
+    this.camera.updateProjectionMatrix();
+  }
+
+  get locked(): boolean {
+    return document.pointerLockElement === this.lockTarget;
+  }
+
+  /** Asks for pointer lock; resolves false where the browser refuses. */
+  async lock(): Promise<boolean> {
+    if (this.locked) return true;
+    try {
+      await (this.lockTarget.requestPointerLock() as unknown as Promise<void> | undefined);
+    } catch {
+      return false;
+    }
+    return this.locked;
+  }
+
+  unlock(): void {
+    if (this.locked) document.exitPointerLock();
+  }
+
+  /** Forget held keys (after a panel closed, so nothing keeps walking). */
+  releaseKeys(): void {
+    this.held.clear();
+  }
+
+  place(x: number, z: number, yaw: number, pitch = 0): void {
+    this.pos.set(x, z);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.sync(0);
+  }
+
+  private look(e: MouseEvent): void {
+    if (!this.enabled || !this.locked) return;
+    const c = settings.get().controls;
+    const k = LOOK_BASE * (c.sensitivity / 5);
+    this.yaw -= e.movementX * k;
+    this.pitch -= e.movementY * k * (c.invertY ? -1 : 1);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+  }
+
+  private down(action: GameAction): boolean {
+    return this.held.has(settings.get().controls.keys[action]);
+  }
+
+  update(dt: number): void {
+    if (this.enabled) {
+      // arrow-key look (accessibility, and for players without a mouse)
+      const lx = (this.held.has('ArrowLeft') ? 1 : 0) - (this.held.has('ArrowRight') ? 1 : 0);
+      const ly = (this.held.has('ArrowUp') ? 1 : 0) - (this.held.has('ArrowDown') ? 1 : 0);
+      this.yaw += lx * KEY_LOOK * dt;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + ly * KEY_LOOK * 0.6 * dt, -PITCH_LIMIT, PITCH_LIMIT);
+    }
+
+    let mx = 0;
+    let mz = 0;
+    const crouch = this.enabled && this.down('crouch');
+    let speed = 0;
+    if (this.enabled && this.canMove) {
+      const f = (this.down('moveForward') ? 1 : 0) - (this.down('moveBack') ? 1 : 0);
+      const s = (this.down('moveRight') ? 1 : 0) - (this.down('moveLeft') ? 1 : 0);
+      if (f || s) {
+        const len = Math.hypot(f, s);
+        const run = this.down('run') && !crouch && f > 0;
+        speed = crouch ? SPEED_CROUCH : run ? SPEED_RUN : SPEED_WALK;
+        const sin = Math.sin(this.yaw);
+        const cos = Math.cos(this.yaw);
+        // forward is -Z at yaw 0
+        mx = ((-sin * f + cos * s) / len) * speed * dt;
+        mz = ((-cos * f - sin * s) / len) * speed * dt;
+      }
+    }
+    const before = this.pos.clone();
+    this.moveAxis(mx, 0);
+    this.moveAxis(0, mz);
+    const moved = this.pos.distanceTo(before);
+
+    // footsteps every ~0.68 m (longer strides when running)
+    if (moved > 0) {
+      const strideLen = speed >= SPEED_RUN ? 0.86 : speed <= SPEED_CROUCH ? 0.55 : 0.68;
+      this.stride += moved;
+      this.bob += moved * (Math.PI / strideLen);
+      if (this.stride >= strideLen) {
+        this.stride -= strideLen;
+        this.onStep(this.surfaceAt(this.pos.x, this.pos.y), crouch ? 0.45 : speed >= SPEED_RUN ? 1.25 : 0.85);
+      }
+    } else {
+      this.stride = Math.min(this.stride, 0.3);
+    }
+
+    this.eye += ((crouch ? EYE_CROUCH : EYE) - this.eye) * Math.min(1, dt * 9);
+    const kick = speed >= SPEED_RUN && moved > 0 ? 4 : 0;
+    if (Math.abs(kick - this.fovKick) > 0.01) {
+      this.fovKick += (kick - this.fovKick) * Math.min(1, dt * 4);
+      this.refreshFov();
+    }
+    this.sync(moved > 0 ? (speed >= SPEED_RUN ? 1.4 : 1) : 0);
+  }
+
+  private sync(bobAmount: number): void {
+    const by = bobAmount ? Math.abs(Math.sin(this.bob)) * 0.028 * bobAmount : 0;
+    const bx = bobAmount ? Math.cos(this.bob) * 0.012 * bobAmount : 0;
+    this.camera.position.set(this.pos.x + Math.cos(this.yaw) * bx, this.eye + by, this.pos.y - Math.sin(this.yaw) * bx);
+    this.camera.rotation.set(this.pitch, this.yaw, bobAmount ? Math.cos(this.bob) * 0.003 : 0);
+  }
+
+  private moveAxis(dx: number, dz: number): void {
+    if (!dx && !dz) return;
+    let x = this.pos.x + dx;
+    let z = this.pos.y + dz;
+    // the body is a small square on the floor plan; resolving one axis at a
+    // time lets the player slide along walls and furniture
+    for (const c of this.colliders) {
+      if (x + RADIUS <= c.minX || x - RADIUS >= c.maxX || z + RADIUS <= c.minZ || z - RADIUS >= c.maxZ) continue;
+      if (dx) x = dx > 0 ? c.minX - RADIUS - 1e-4 : c.maxX + RADIUS + 1e-4;
+      if (dz) z = dz > 0 ? c.minZ - RADIUS - 1e-4 : c.maxZ + RADIUS + 1e-4;
+    }
+    this.pos.set(x, z);
+  }
+
+  surfaceAt(x: number, z: number): Surface {
+    for (const s of this.surfaces) if (x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) return s.surface;
+    return 'concrete';
+  }
+
+  /** Direction the camera faces (unit vector). */
+  forward(out = new THREE.Vector3()): THREE.Vector3 {
+    return this.camera.getWorldDirection(out);
+  }
+
+  dispose(): void {
+    this.unlock();
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('mousemove', this.onMouse);
+    this.unsub();
+  }
+}

@@ -140,8 +140,9 @@ export const TITLE_PROFILE: PostProfile = {
 
 /** First-person play: same look, lighter so the scene can be read. */
 export const PLAY_PROFILE: PostProfile = {
-  grainLow: 0.014,
-  grain: 0.018,
+  // dark rooms make grain read much stronger than on the title; keep it faint
+  grainLow: 0.006,
+  grain: 0.008,
   wobble: 0.5,
   distort: 0.06,
   ca: 0.0011,
