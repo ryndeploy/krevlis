@@ -1,5 +1,5 @@
 import { h, input } from '../../core/stage';
-import { applyI18n, onLangChange } from '../../i18n';
+import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
 import { audio } from '../../systems/audio';
 import { createNewGame, getSave, latestSave, listSaves, type SaveRecord } from '../../systems/save';
@@ -176,10 +176,12 @@ export class TitleScene {
   private openPanel(panel: Panel): void {
     this.root.classList.add('has-panel');
     this.bg.setDim(0.45);
+    this.bg.setParallax(false);
     panel.onClose = ((prev) => () => {
       prev();
       this.root.classList.remove('has-panel');
       this.bg.setDim(1);
+      this.bg.setParallax(true);
     })(panel.onClose);
     panel.open();
   }
@@ -187,10 +189,22 @@ export class TitleScene {
   private openCredits(): void {
     this.root.classList.add('has-credits');
     this.bg.setDim(0.25);
+    this.bg.setParallax(false);
     new CreditsPanel(this.root, () => {
       this.root.classList.remove('has-credits');
       this.bg.setDim(1);
+      this.bg.setParallax(true);
     });
+  }
+
+  /** Confirmation over the title: the background holds still while it is open. */
+  private async confirm(title: StringKey, body: StringKey): Promise<boolean> {
+    this.bg.setParallax(false);
+    try {
+      return await confirmDialog(this.root, title, body);
+    } finally {
+      this.bg.setParallax(true);
+    }
   }
 
   private async newGame(): Promise<void> {
@@ -198,7 +212,7 @@ export class TitleScene {
     this.busy = true;
     try {
       if (await getSave('auto')) {
-        const ok = await confirmDialog(this.root, 'confirm.overwrite.title', 'confirm.overwrite.body');
+        const ok = await this.confirm('confirm.overwrite.title', 'confirm.overwrite.body');
         if (!ok) return;
       }
       this.launch(await createNewGame('auto'));
@@ -224,7 +238,7 @@ export class TitleScene {
   }
 
   private async exit(): Promise<void> {
-    const ok = await confirmDialog(this.root, 'confirm.exit.title', 'confirm.exit.body');
+    const ok = await this.confirm('confirm.exit.title', 'confirm.exit.body');
     if (ok) {
       input.remove(this.menu);
       this.cb.exit();

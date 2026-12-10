@@ -124,6 +124,9 @@ export class Background {
   private lastFrame = 0;
   private running = false;
   private mouse = new THREE.Vector2();
+  /** Eased parallax offset actually applied to the camera. */
+  private view = new THREE.Vector2();
+  private parallax = true;
   private renderScale = 1;
   private pixelCap = 2;
   private msaa = 4;
@@ -341,6 +344,11 @@ export class Background {
     this.glitchUntil = performance.now() + ms;
   }
 
+  /** Mouse parallax on/off; off while panels or dialogs sit over the title. */
+  setParallax(on: boolean): void {
+    this.parallax = on;
+  }
+
   setDim(v: number): void {
     this.dimTarget = v;
   }
@@ -395,8 +403,15 @@ export class Background {
     // camera: slow handheld drift + slight mouse parallax
     const swayX = Math.sin(t * 0.21) * 0.025 + Math.sin(t * 0.53) * 0.01;
     const swayY = Math.sin(t * 0.17 + 1) * 0.015 + Math.sin(t * 0.71) * 0.006;
-    this.camera.position.set(-0.95 + swayX + this.mouse.x * 0.04, 1.62 + swayY - this.mouse.y * 0.02, 2.2);
-    this.camera.lookAt(-5.6 + swayX * 2 + this.mouse.x * 0.3, 1.38 + swayY - this.mouse.y * 0.12, -24);
+    // parallax eases toward the mouse (or back to rest while a panel is open)
+    const tx = this.parallax ? this.mouse.x : 0;
+    const ty = this.parallax ? this.mouse.y : 0;
+    const ease = 1 - Math.exp(-dt * 3);
+    this.view.x += (tx - this.view.x) * ease;
+    this.view.y += (ty - this.view.y) * ease;
+    const v = this.view;
+    this.camera.position.set(-0.95 + swayX + v.x * 0.04, 1.62 + swayY - v.y * 0.02, 2.2);
+    this.camera.lookAt(-5.6 + swayX * 2 + v.x * 0.3, 1.38 + swayY - v.y * 0.12, -24);
     this.camera.rotation.z += Math.sin(t * 0.13) * 0.004;
 
     // tubes
