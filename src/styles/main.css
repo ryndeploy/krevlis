@@ -56,9 +56,16 @@ button {
   display: none !important;
 }
 
+/* fixed 16:9 game frame, centred; the rest of the window stays black */
 #app {
   position: fixed;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  background: #000;
 }
 
 #bg-canvas {
@@ -69,12 +76,12 @@ button {
   display: block;
 }
 
-/* cinematic bars, scale with the window, not the stage */
+/* cinematic bars, a fixed share of the 16:9 frame */
 .letterbox {
   position: absolute;
   left: 0;
   right: 0;
-  height: 4.2vh;
+  height: 4.2%;
   background: #000;
   pointer-events: none;
   z-index: 1;
@@ -88,12 +95,12 @@ button {
 
 #stage {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
   width: 1920px;
   height: 1080px;
-  transform: translate(-50%, -50%) scale(var(--ui-scale));
-  transform-origin: center center;
+  transform: scale(var(--ui-scale));
+  transform-origin: 0 0;
   z-index: 2;
 }
 

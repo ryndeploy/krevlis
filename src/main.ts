@@ -16,7 +16,7 @@ const stage = document.getElementById('stage')!;
 const fadeEl = document.getElementById('fade')!;
 const canvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 
-initStage(stage);
+initStage(document.getElementById('app')!);
 watchFullscreen();
 
 const bg = new Background(canvas);

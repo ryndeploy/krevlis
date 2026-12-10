@@ -1,16 +1,23 @@
 /**
- * The UI is authored on a fixed 1920×1080 (16:9) canvas and uniformly scaled
- * to fit the window, so layout never breaks between 720p, 1440p, 16:10 or
- * ultra-wide displays. The 3D background always fills the whole window.
+ * The whole game (3D background + UI) lives in one fixed 16:9 frame (#app),
+ * letterboxed inside the window like a PC game in windowed mode. The UI is
+ * authored on a 1920×1080 canvas and uniformly scaled to that frame.
  */
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
 
-export function initStage(stage: HTMLElement): void {
+/** Current size of the 16:9 game frame in CSS pixels. */
+export function frameSize(): { w: number; h: number } {
+  const w = Math.min(window.innerWidth, (window.innerHeight * DESIGN_W) / DESIGN_H);
+  return { w: Math.floor(w), h: Math.floor((w * DESIGN_H) / DESIGN_W) };
+}
+
+export function initStage(app: HTMLElement): void {
   const fit = () => {
-    const s = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H);
-    stage.style.setProperty('--ui-scale', String(s));
-    document.documentElement.style.setProperty('--ui-scale', String(s));
+    const { w, h } = frameSize();
+    app.style.width = `${w}px`;
+    app.style.height = `${h}px`;
+    document.documentElement.style.setProperty('--ui-scale', String(w / DESIGN_W));
   };
   fit();
   window.addEventListener('resize', fit);

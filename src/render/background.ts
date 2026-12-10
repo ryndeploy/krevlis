@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 import { concreteTexture, floorTexture, scrawlTexture, tileTexture } from './textures';
 
@@ -157,7 +158,10 @@ export class Background {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('mousemove', (e) => {
-      this.mouse.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      const r = canvas.getBoundingClientRect();
+      const mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      const my = ((e.clientY - r.top) / r.height) * 2 - 1;
+      this.mouse.set(Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, my)));
     });
   }
 
@@ -324,7 +328,8 @@ export class Background {
   /** Internal render size in device pixels for a given scale (settings label). */
   renderSizeFor(scale: number): { w: number; h: number } {
     const pr = Math.min(window.devicePixelRatio || 1, this.pixelCap) * scale;
-    return { w: Math.round(window.innerWidth * pr), h: Math.round(window.innerHeight * pr) };
+    const f = frameSize();
+    return { w: Math.round(f.w * pr), h: Math.round(f.h * pr) };
   }
 
   private pixelRatio(): number {
@@ -364,14 +369,12 @@ export class Background {
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = frameSize();
     const pr = this.pixelRatio();
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // keep the corridor framing on ultra-wide and 16:10 screens
-    this.camera.fov = w / h < 16 / 9 ? 58 * (16 / 9) / (w / h) ** 0.6 : 58;
+    this.camera.fov = 58;
     this.camera.updateProjectionMatrix();
     const rw = Math.max(1, Math.round(w * pr));
     const rh = Math.max(1, Math.round(h * pr));
