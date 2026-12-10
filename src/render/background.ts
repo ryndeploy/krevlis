@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { frameSize } from '../core/stage';
-import type { Settings } from '../systems/settings';
+import { TITLE_PROFILE, type CctvView } from './cctv';
 import { concreteTexture, floorTexture, scrawlTexture, tileTexture } from './textures';
 import figBow from '../assets/figure/bow.png';
 import figStand from '../assets/figure/stand.png';
@@ -12,91 +11,6 @@ const FIGURE_URLS: Record<FigurePose, string> = { stand: figStand, tilt: figTilt
 /** Height of the standing pose in metres, and in pixels of its image. */
 const FIGURE_HEIGHT = 1.8;
 const FIGURE_REF_PX = 540;
-
-const POST_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
-`;
-
-/**
- * CCTV-style post process: line jitter, chromatic offset, heavy desaturation with
- * a teal shadow tint, scanlines, a slow rolling bar, film grain and vignette.
- */
-const POST_FRAG = /* glsl */ `
-precision highp float;
-uniform sampler2D tDiffuse;
-uniform float uTime;
-uniform float uGlitch;
-uniform float uBrightness;
-uniform float uDim;
-uniform float uGrain;
-uniform vec2 uRes;
-varying vec2 vUv;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-
-vec3 sampleCol(vec2 uv, vec2 dir, float ca) {
-  return vec3(
-    texture2D(tDiffuse, uv + dir * ca).r,
-    texture2D(tDiffuse, uv).g,
-    texture2D(tDiffuse, uv - dir * ca).b
-  );
-}
-
-void main() {
-  vec2 uv = vUv;
-  float t = uTime;
-
-  // constant micro wobble, like an old tape transport
-  uv.x += (hash(vec2(floor(uv.y * 360.0), floor(t * 24.0))) - 0.5) * 0.0007;
-
-  // glitch: horizontal band tearing
-  float bandId = floor(uv.y * 28.0);
-  float bandOn = step(0.72, hash(vec2(bandId, floor(t * 22.0))));
-  uv.x += (hash(vec2(bandId, floor(t * 50.0))) - 0.5) * 0.06 * uGlitch * bandOn;
-  uv.y += (hash(vec2(floor(t * 30.0), 3.0)) - 0.5) * 0.01 * uGlitch;
-
-  vec2 dir = uv - 0.5;
-  float ca = 0.0016 + 0.012 * uGlitch;
-  vec3 col = sampleCol(uv, dir, ca);
-
-  // simple filmic curve, values are linear here
-  col = col / (1.0 + col) * 1.2;
-  col = pow(col, vec3(1.12));
-
-  // desaturate and push shadows toward a murky teal
-  float l = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(col, vec3(l), 0.82);
-  vec3 tealShadow = vec3(0.78, 0.98, 1.02);
-  col *= mix(tealShadow, vec3(1.0), smoothstep(0.0, 0.6, l));
-
-  col *= uBrightness * uDim;
-
-  // scanlines (resolution independent)
-  float scan = 0.955 + 0.045 * sin(vUv.y * uRes.y * 1.6);
-  col *= scan;
-
-  // slow rolling bar
-  float rb = fract(vUv.y * 0.6 - t * 0.035);
-  col *= 1.0 - 0.06 * exp(-pow((rb - 0.5) * 14.0, 2.0));
-
-  // grain
-  float g = hash(vUv * uRes + fract(t * 13.37) * 100.0) - 0.5;
-  col += g * uGrain * uDim * (0.6 + 0.4 * (1.0 - l));
-
-  // glitch: blocky dropouts
-  vec2 blk = floor(vUv * vec2(24.0, 14.0));
-  float drop = step(0.993, hash(blk + floor(t * 18.0))) * step(0.6, uGlitch);
-  col = mix(col, col * 0.35 + vec3(hash(blk + t)) * 0.05, drop);
-
-  // vignette
-  float v = smoothstep(1.05, 0.25, length(dir * vec2(1.25, 1.0)));
-  col *= mix(0.25, 1.0, v);
-
-  col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-  gl_FragColor = vec4(col, 1.0);
-}
-`;
 
 export type CameraMode = 'title' | 'cctv' | 'approach';
 
@@ -118,13 +32,8 @@ interface Tube {
 export class Background {
   onFlicker: (strength: number) => void = () => {};
 
-  private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
-  private target!: THREE.WebGLRenderTarget;
-  private postScene = new THREE.Scene();
-  private postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private post: THREE.ShaderMaterial;
   private tubes: Tube[] = [];
   private figure = new THREE.Group();
   private poses = new Map<FigurePose, THREE.Group>();
@@ -134,54 +43,23 @@ export class Background {
   private doorLight!: THREE.PointLight;
   private doorOpen = 0;
   private doorOpenTarget = 0;
-  private elapsed = 0;
-  private prevNow = 0;
-  private glitchUntil = 0;
-  private glitchAmount = 0;
-  private dimTarget = 1;
-  private frameInterval = 0;
-  private lastFrame = 0;
-  private running = false;
   private mouse = new THREE.Vector2();
   /** Eased parallax offset actually applied to the camera. */
-  private view = new THREE.Vector2();
+  private look = new THREE.Vector2();
   private parallax = true;
   private camMode: CameraMode = 'title';
-  private renderScale = 1;
-  private pixelCap = 2;
-  private msaa = 4;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.renderer.setClearColor(0x050607);
+  constructor(private cctv: CctvView) {
     this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 80);
     this.camera.position.set(-0.95, 1.62, 2.2);
+    cctv.attachCamera(this.camera);
 
     this.scene.fog = new THREE.FogExp2(0x080b0c, 0.048);
     this.scene.background = new THREE.Color(0x050607);
 
-    this.post = new THREE.ShaderMaterial({
-      vertexShader: POST_VERT,
-      fragmentShader: POST_FRAG,
-      uniforms: {
-        tDiffuse: { value: null },
-        uTime: { value: 0 },
-        uGlitch: { value: 0 },
-        uBrightness: { value: 1 },
-        uDim: { value: 1 },
-        uGrain: { value: 0.04 },
-        uRes: { value: new THREE.Vector2(1920, 1080) },
-      },
-      depthTest: false,
-      depthWrite: false,
-    });
-    this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post));
-
     this.build();
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
     window.addEventListener('mousemove', (e) => {
-      const r = canvas.getBoundingClientRect();
+      const r = cctv.renderer.domElement.getBoundingClientRect();
       const mx = ((e.clientX - r.left) / r.width) * 2 - 1;
       const my = ((e.clientY - r.top) / r.height) * 2 - 1;
       this.mouse.set(Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, my)));
@@ -366,31 +244,12 @@ export class Background {
 
   // ---------------------------------------------------------------- control
 
-  applySettings(s: Settings): void {
-    const q = s.graphics.quality;
-    this.pixelCap = q === 'low' ? 1 : q === 'medium' ? 1.5 : 2;
-    this.msaa = q === 'high' ? 4 : 0;
-    this.renderScale = s.graphics.renderScale;
-    this.post.uniforms.uBrightness.value = s.graphics.brightness;
-    this.post.uniforms.uGrain.value = q === 'low' ? 0.022 : 0.028;
-    this.frameInterval = s.graphics.vsync === 'on' ? 0 : 1000 / Number(s.graphics.vsync);
-    this.resize();
-  }
-
-  /** Internal render size in device pixels for a given scale (settings label). */
-  renderSizeFor(scale: number): { w: number; h: number } {
-    const pr = Math.min(window.devicePixelRatio || 1, this.pixelCap) * scale;
-    const f = frameSize();
-    return { w: Math.round(f.w * pr), h: Math.round(f.h * pr) };
-  }
-
-  private pixelRatio(): number {
-    return Math.min(window.devicePixelRatio || 1, this.pixelCap) * this.renderScale;
+  renderSizeFor(scale: number) {
+    return this.cctv.renderSizeFor(scale);
   }
 
   glitch(amount = 1, ms = 180): void {
-    this.glitchAmount = Math.max(this.glitchAmount, amount);
-    this.glitchUntil = performance.now() + ms;
+    this.cctv.glitch(amount, ms);
   }
 
   /** Mouse parallax on/off; off while panels or dialogs sit over the title. */
@@ -399,7 +258,7 @@ export class Background {
   }
 
   setDim(v: number): void {
-    this.dimTarget = v;
+    this.cctv.setDim(v);
   }
 
   /**
@@ -448,40 +307,17 @@ export class Background {
   }
 
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    this.prevNow = 0;
-    this.renderer.setAnimationLoop((now) => this.frame(now));
+    if (this.cctv.running) return;
+    this.cctv.setProfile(TITLE_PROFILE);
+    this.cctv.setShake(0, 0);
+    this.cctv.start((dt, t) => this.frame(dt, t));
   }
 
   stop(): void {
-    this.running = false;
-    this.renderer.setAnimationLoop(null);
+    this.cctv.stop();
   }
 
-  private resize(): void {
-    const { w, h } = frameSize();
-    const pr = this.pixelRatio();
-    this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    const rw = Math.max(1, Math.round(w * pr));
-    const rh = Math.max(1, Math.round(h * pr));
-    this.target?.dispose();
-    this.target = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: this.msaa });
-    this.post.uniforms.tDiffuse.value = this.target.texture;
-    this.post.uniforms.uRes.value.set(rw, rh);
-  }
-
-  private frame(now: number): void {
-    if (this.frameInterval && now - this.lastFrame < this.frameInterval - 1) return;
-    this.lastFrame = now;
-    const dt = this.prevNow ? Math.min((now - this.prevNow) / 1000, 0.1) : 0;
-    this.prevNow = now;
-    this.elapsed += dt;
-    const t = this.elapsed;
-
+  private frame(dt: number, t: number): void {
     // camera: slow handheld drift + slight mouse parallax
     const swayX = Math.sin(t * 0.21) * 0.025 + Math.sin(t * 0.53) * 0.01;
     const swayY = Math.sin(t * 0.17 + 1) * 0.015 + Math.sin(t * 0.71) * 0.006;
@@ -489,9 +325,9 @@ export class Background {
     const tx = this.parallax ? this.mouse.x : 0;
     const ty = this.parallax ? this.mouse.y : 0;
     const ease = 1 - Math.exp(-dt * 3);
-    this.view.x += (tx - this.view.x) * ease;
-    this.view.y += (ty - this.view.y) * ease;
-    const v = this.view;
+    this.look.x += (tx - this.look.x) * ease;
+    this.look.y += (ty - this.look.y) * ease;
+    const v = this.look;
     if (this.camMode === 'cctv') {
       // bolted to the ceiling corner: no sway, only a faint mount vibration
       const j = Math.sin(t * 37) * 0.0015;
@@ -553,17 +389,6 @@ export class Background {
     this.endDoor.rotation.y = this.doorOpen;
     this.doorLight.intensity = this.doorOpen * 4;
 
-    // post uniforms
-    const p = performance.now();
-    if (p > this.glitchUntil) this.glitchAmount *= 0.8;
-    this.post.uniforms.uGlitch.value = this.glitchAmount;
-    this.post.uniforms.uTime.value = t;
-    const dim = this.post.uniforms.uDim;
-    dim.value += (this.dimTarget - dim.value) * Math.min(1, dt * 4);
-
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.render(this.scene, this.camera);
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.postScene, this.postCam);
+    this.cctv.render(this.scene, this.camera, t, dt);
   }
 }

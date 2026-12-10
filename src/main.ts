@@ -5,6 +5,7 @@ import { fade, initStage, sleep } from './core/stage';
 import { setLang } from './i18n';
 import { quitGame, setDisplayMode, watchFullscreen } from './platform';
 import { Background } from './render/background';
+import { CctvView } from './render/cctv';
 import { BriefingScene } from './scenes/briefing/briefingScene';
 import { OpeningScene } from './scenes/opening/openingScene';
 import { PrologueScene } from './scenes/prologue/prologueScene';
@@ -21,13 +22,14 @@ const canvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 initStage(document.getElementById('app')!);
 watchFullscreen();
 
-const bg = new Background(canvas);
+const cctv = new CctvView(canvas);
+const bg = new Background(cctv);
 bg.onFlicker = (s) => audio.buzz(s);
 
 const applySettings = () => {
   const s = settings.get();
   setLang(s.language);
-  bg.applySettings(s);
+  cctv.applySettings(s);
 };
 document.documentElement.lang = settings.get().language;
 applySettings();
