@@ -299,6 +299,24 @@ export class InspectView implements Layer {
     this.player.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
   }
 
+  /**
+   * Draws every model once (behind a black screen) so their shaders and
+   * textures are ready before the player first picks one up.
+   */
+  prewarm(models: THREE.Object3D[]): void {
+    const wraps = models.map((m) => {
+      const w = new THREE.Group();
+      w.add(m);
+      this.holder.add(w);
+      return w;
+    });
+    this.cam.position.set(0, 0.06, 1);
+    this.cam.lookAt(0, 0, 0);
+    this.cctv.render(this.scene, this.cam, 0, 0);
+    wraps.forEach((w) => w.remove(...w.children));
+    this.holder.clear();
+  }
+
   renderModel(t: number, dt: number): void {
     this.cctv.render(this.scene, this.cam, t, dt);
   }

@@ -108,6 +108,7 @@ export class Chapter01 implements Layer {
 
     this.cctv.setProfile(PLAY_PROFILE);
     this.cctv.setDimNow(0);
+    this.prewarm();
     this.cctv.setDim(1);
     this.cctv.start((dt, tt) => this.frame(dt, tt));
     this.ambience = audio.startGameAmbience();
@@ -157,6 +158,37 @@ export class Chapter01 implements Layer {
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.stage.removeEventListener('mousedown', this.onStageDown);
     input.remove(this);
+  }
+
+  /**
+   * Three.js builds a shader and uploads a texture the first time an object
+   * is drawn. Without this, turning toward something new (another door, the
+   * bedroom) stalls a frame while that happens. Here everything is drawn
+   * once, culling off and every hidden thing shown, while the screen is black.
+   */
+  private prewarm(): void {
+    const r = this.cctv.renderer;
+    const scene = this.world.scene;
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (mat) {
+        for (const m of Array.isArray(mat) ? mat : [mat]) {
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture) r.initTexture(v);
+        }
+      }
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+    });
+    const noah = this.world.noah;
+    noah.visible = true;
+    // also the light states the story switches between (flashlight off, dim)
+    this.cctv.render(scene, this.player.camera, 0, 0);
+    noah.visible = false;
+    culled.forEach((o) => (o.frustumCulled = true));
+    this.inspect.prewarm(Object.values(this.world.models));
   }
 
   private applyQuality(): void {
