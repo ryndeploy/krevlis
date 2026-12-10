@@ -93,22 +93,56 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
   );
 }
 
+/** Used when IndexedDB is unavailable (sandboxed frame, private mode). */
+const memory = new Map<SlotId, SaveRecord>();
+let useMemory = false;
+
+async function withDb<T>(run: () => Promise<T>, fallback: () => T): Promise<T> {
+  if (useMemory || typeof indexedDB === 'undefined') {
+    useMemory = true;
+    return fallback();
+  }
+  try {
+    return await run();
+  } catch {
+    useMemory = true;
+    return fallback();
+  }
+}
+
+/** True when saves only live for this session. */
+export const savesArePersistent = () => !useMemory;
+
 export async function listSaves(): Promise<SaveRecord[]> {
-  const all = await tx<SaveRecord[]>('readonly', (s) => s.getAll() as IDBRequest<SaveRecord[]>);
+  const all = await withDb(
+    () => tx<SaveRecord[]>('readonly', (s) => s.getAll() as IDBRequest<SaveRecord[]>),
+    () => [...memory.values()],
+  );
   return all.filter(isSaveRecord);
 }
 
 export async function getSave(slot: SlotId): Promise<SaveRecord | undefined> {
-  const rec = await tx<SaveRecord | undefined>('readonly', (s) => s.get(slot) as IDBRequest<SaveRecord | undefined>);
+  const rec = await withDb(
+    () => tx<SaveRecord | undefined>('readonly', (s) => s.get(slot) as IDBRequest<SaveRecord | undefined>),
+    () => memory.get(slot),
+  );
   return rec && isSaveRecord(rec) ? rec : undefined;
 }
 
 export async function putSave(record: SaveRecord): Promise<void> {
-  await tx('readwrite', (s) => s.put(record));
+  memory.set(record.slot, record);
+  await withDb(
+    () => tx('readwrite', (s) => s.put(record)),
+    () => undefined,
+  );
 }
 
 export async function deleteSave(slot: SlotId): Promise<void> {
-  await tx('readwrite', (s) => s.delete(slot));
+  memory.delete(slot);
+  await withDb(
+    () => tx('readwrite', (s) => s.delete(slot)),
+    () => undefined,
+  );
 }
 
 export async function latestSave(): Promise<SaveRecord | undefined> {

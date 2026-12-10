@@ -202,7 +202,7 @@ button {
 .logo {
   margin: 0;
   font-family: var(--serif);
-  font-weight: 300;
+  font-weight: 400;
   font-size: 164px;
   line-height: 1;
   letter-spacing: 0.3em;
@@ -219,24 +219,72 @@ button {
   display: inline-block;
 }
 /* permanent, barely-noticeable misalignments */
+
+/* R — torn like a damaged CCTV frame: top / displaced band / bottom,
+   with thin dead scanlines between the slices */
 .logo-ch-1 {
   color: transparent;
 }
 .logo-ch-1::before,
-.logo-ch-1::after {
-  content: attr(data-ch);
+.logo-ch-1::after,
+.logo-tear {
   position: absolute;
   left: 0;
   top: 0;
   color: #dfe5e3;
 }
 .logo-ch-1::before {
-  clip-path: polygon(0 0, 100% 0, 100% 57%, 0 61%);
+  content: attr(data-ch);
+  clip-path: inset(0 0 54% 0);
 }
 .logo-ch-1::after {
-  left: 4px;
-  clip-path: polygon(0 61%, 100% 57%, 100% 100%, 0 100%);
+  content: attr(data-ch);
+  clip-path: inset(62% 0 0 0);
+  transform: translateX(-3px);
 }
+.logo-tear {
+  clip-path: inset(47.5% -40px 39.5% -40px);
+  transform: translateX(13px);
+  text-shadow:
+    -4px 0 rgba(190, 45, 45, 0.75),
+    4px 0 rgba(80, 170, 170, 0.6);
+  animation: tear 4.6s steps(1) infinite;
+}
+@keyframes tear {
+  0%,
+  88% {
+    transform: translateX(13px);
+  }
+  90% {
+    transform: translateX(24px);
+    opacity: 0.7;
+  }
+  92% {
+    transform: translateX(6px);
+  }
+  94% {
+    transform: translateX(17px);
+  }
+  96%,
+  100% {
+    transform: translateX(13px);
+  }
+}
+.logo.is-glitch .logo-tear {
+  animation: tear-hard 0.26s steps(2) 1;
+}
+@keyframes tear-hard {
+  0% {
+    transform: translateX(36px);
+  }
+  50% {
+    transform: translateX(-10px);
+  }
+  100% {
+    transform: translateX(13px);
+  }
+}
+
 .logo-ch-3 {
   transform: translateY(4px);
 }

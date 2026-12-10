@@ -52,7 +52,12 @@ export class TitleScene {
     this.logo = h(
       'h1',
       { class: 'logo', 'aria-label': 'KREVLIS' },
-      [...'KREVLIS'].map((c, i) => h('span', { class: `logo-ch logo-ch-${i}`, text: c, 'data-ch': c })),
+      [...'KREVLIS'].map((c, i) =>
+        h('span', { class: `logo-ch logo-ch-${i}`, text: c, 'data-ch': c }, [
+          // the torn R: a displaced middle scanline band (see .logo-tear)
+          i === 1 ? h('span', { class: 'logo-tear', text: c, 'aria-hidden': 'true' }) : null,
+        ]),
+      ),
     );
     this.whisper = h('div', { class: 'whisper', i18n: 'idle.whisper' });
     this.clockEl = h('span', { class: 'hud-clock' });

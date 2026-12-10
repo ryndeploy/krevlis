@@ -5,6 +5,16 @@ import { buildExportFile, exportFileName, importSaves, listSaves, parseExportFil
 import { confirmDialog, toast } from '../../ui/dialog';
 import { Panel } from '../../ui/panel';
 
+interface ClaudeDownloads {
+  save(req: { filename: string; data: string | Blob }): Promise<{ status: string }>;
+}
+type ClaudeWindow = Window & { claude?: { use(name: string): Promise<unknown> } };
+
+/** Inside a claude.ai artifact, files go through the platform's downloads capability. */
+const claudeDownloads: Promise<ClaudeDownloads | null> | null = (window as ClaudeWindow).claude?.use
+  ? (window as ClaudeWindow).claude!.use('downloads').then((d) => (d as ClaudeDownloads) ?? null).catch(() => null)
+  : null;
+
 type SavePickerWindow = Window & {
   showSaveFilePicker?: (opts: {
     suggestedName: string;
@@ -22,7 +32,7 @@ export class ExportPanel extends Panel {
   private index = 0;
   private countEl: HTMLElement;
   private fileInput: HTMLInputElement;
-  private canPick = typeof (window as SavePickerWindow).showSaveFilePicker === 'function';
+  private canPick = !claudeDownloads && typeof (window as SavePickerWindow).showSaveFilePicker === 'function';
 
   constructor(
     parent: HTMLElement,
@@ -45,7 +55,7 @@ export class ExportPanel extends Panel {
         h('dt', { i18n: 'export.format' }),
         h('dd', { i18n: 'export.formatValue' }),
         h('dt', { i18n: 'export.path' }),
-        h('dd', { i18n: this.canPick ? 'export.pathPicker' : 'export.pathDownload' }),
+        h('dd', { i18n: claudeDownloads ? 'export.pathClaude' : this.canPick ? 'export.pathPicker' : 'export.pathDownload' }),
         h('dt', { i18n: 'export.count' }),
         this.countEl,
       ]),
@@ -79,6 +89,22 @@ export class ExportPanel extends Panel {
     audio.select();
     const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
     const name = exportFileName();
+    if (claudeDownloads) {
+      const dl = await claudeDownloads;
+      if (!dl) {
+        audio.denied();
+        toast(this.root, t('export.unavailable'));
+        return;
+      }
+      try {
+        await dl.save({ filename: name, data: blob });
+        toast(this.root, t('export.done'));
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        toast(this.root, t(code === 'declined' ? 'export.cancelled' : 'export.unavailable'));
+      }
+      return;
+    }
     const w = window as SavePickerWindow;
     if (w.showSaveFilePicker) {
       try {
