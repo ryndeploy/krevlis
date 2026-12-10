@@ -1,0 +1,113 @@
+/**
+ * The UI is authored on a fixed 1920×1080 (16:9) canvas and uniformly scaled
+ * to fit the window, so layout never breaks between 720p, 1440p, 16:10 or
+ * ultra-wide displays. The 3D background always fills the whole window.
+ */
+export const DESIGN_W = 1920;
+export const DESIGN_H = 1080;
+
+export function initStage(stage: HTMLElement): void {
+  const fit = () => {
+    const s = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H);
+    stage.style.setProperty('--ui-scale', String(s));
+    document.documentElement.style.setProperty('--ui-scale', String(s));
+  };
+  fit();
+  window.addEventListener('resize', fit);
+}
+
+// ------------------------------------------------------------ input layers
+
+export interface Layer {
+  /** Return true when the key was consumed. */
+  onKey(e: KeyboardEvent): boolean | void;
+}
+
+class InputStack {
+  private stack: Layer[] = [];
+  private anyKeyHandlers: ((e: Event) => void)[] = [];
+
+  constructor() {
+    window.addEventListener('keydown', (e) => {
+      const top = this.stack[this.stack.length - 1];
+      if (!top) return;
+      if (top.onKey(e)) e.preventDefault();
+    });
+  }
+
+  push(layer: Layer): void {
+    this.stack.push(layer);
+  }
+
+  remove(layer: Layer): void {
+    const i = this.stack.lastIndexOf(layer);
+    if (i >= 0) this.stack.splice(i, 1);
+  }
+
+  isTop(layer: Layer): boolean {
+    return this.stack[this.stack.length - 1] === layer;
+  }
+
+  /** One-shot "any key / click" listener used by press-any-key screens. */
+  onceAny(fn: () => void): () => void {
+    let done = false;
+    const handler = (e: Event) => {
+      if (done) return;
+      if (e instanceof KeyboardEvent && ['Tab', 'F11', 'F12', 'Alt', 'Meta'].includes(e.key)) return;
+      done = true;
+      // the key that dismisses the prompt must not also reach the next layer
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      cleanup();
+      fn();
+    };
+    const cleanup = () => {
+      window.removeEventListener('keydown', handler, true);
+      window.removeEventListener('pointerdown', handler, true);
+      this.anyKeyHandlers = this.anyKeyHandlers.filter((h) => h !== handler);
+    };
+    window.addEventListener('keydown', handler, true);
+    window.addEventListener('pointerdown', handler, true);
+    this.anyKeyHandlers.push(handler);
+    return cleanup;
+  }
+}
+
+export const input = new InputStack();
+
+// ------------------------------------------------------------ dom helpers
+
+type Props = Record<string, unknown> & { class?: string; i18n?: string; text?: string };
+
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props = {},
+  children: (Node | string | null | undefined | false)[] = [],
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') el.className = String(v);
+    else if (k === 'i18n') el.dataset.i18n = String(v);
+    else if (k === 'text') el.textContent = String(v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else el.setAttribute(k, String(v));
+  }
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c);
+  }
+  return el;
+}
+
+export function fade(el: HTMLElement, to: 0 | 1, ms = 600): Promise<void> {
+  el.style.transition = `opacity ${ms}ms ease`;
+  el.style.pointerEvents = to === 1 ? 'all' : 'none';
+  // force style flush so the transition runs
+  void el.offsetWidth;
+  el.style.opacity = String(to);
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

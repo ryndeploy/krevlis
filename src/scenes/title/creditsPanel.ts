@@ -1,0 +1,73 @@
+import { h, input, type Layer } from '../../core/stage';
+import { getLang } from '../../i18n';
+import { audio } from '../../systems/audio';
+
+interface Block {
+  role: { ko: string; en: string };
+  names: string[];
+}
+
+const credits = (lang: 'ko' | 'en'): Block[] => [
+  { role: { ko: '기획 · 시나리오 · 개발', en: 'Design · Story · Development' }, names: ['은룡'] },
+  { role: { ko: '게임 엔진 / 렌더링', en: 'Engine / Rendering' }, names: ['three.js — MIT License', 'Vite — MIT License'] },
+  {
+    role: { ko: '서체', en: 'Typefaces' },
+    names: [
+      'Cormorant Garamond — Christian Thalmann, SIL OFL 1.1',
+      'Noto Serif KR — Google, Adobe, SIL OFL 1.1',
+      'IBM Plex Mono — IBM, SIL OFL 1.1',
+    ],
+  },
+  {
+    role: { ko: '음악 · 효과음 · 환경음', en: 'Music · Sound · Ambience' },
+    names: [
+      lang === 'ko' ? 'Web Audio API로 실시간 합성 (외부 음원 미사용)' : 'Synthesised in real time with the Web Audio API (no external audio)',
+    ],
+  },
+  {
+    role: { ko: '배경 · 텍스처', en: 'Environment · Textures' },
+    names: [lang === 'ko' ? '절차적 생성 (외부 이미지 미사용)' : 'Procedurally generated (no external images)'],
+  },
+];
+
+/** Full-screen scrolling credits. Any key / click returns. */
+export class CreditsPanel implements Layer {
+  private root: HTMLElement;
+  private onDone: () => void;
+
+  constructor(parent: HTMLElement, onDone: () => void) {
+    this.onDone = onDone;
+    const lang = getLang();
+    const roll = h('div', { class: 'credits-roll' }, [
+      h('div', { class: 'credits-logo', text: 'KREVLIS' }),
+      h('div', { class: 'credits-tag', text: lang === 'ko' ? '심리 공포 · 형사 추리' : 'Psychological horror · Detective mystery' }),
+      ...credits(lang).flatMap((b) => [
+        h('div', { class: 'credits-role', text: b.role[lang] }),
+        ...b.names.map((n) => h('div', { class: 'credits-name', text: n })),
+      ]),
+      h('div', { class: 'credits-end', text: lang === 'ko' ? '범인을 찾는 동안, 자신의 판단까지 의심하게 만들어라.' : 'While you hunt the killer, learn to doubt your own judgement.' }),
+      h('div', { class: 'credits-copy', text: '© 2026 은룡' }),
+    ]);
+    this.root = h('div', { class: 'credits' }, [roll, h('div', { class: 'credits-hint', 'data-i18n': 'hint.back' })]);
+    this.root.querySelector<HTMLElement>('.credits-hint')!.textContent = lang === 'ko' ? 'ESC 뒤로' : 'ESC Back';
+    this.root.addEventListener('click', () => this.close());
+    roll.addEventListener('animationend', () => this.close(false));
+    parent.append(this.root);
+    input.push(this);
+    requestAnimationFrame(() => this.root.classList.add('is-open'));
+  }
+
+  private close(sound = true): void {
+    if (!this.root.isConnected || !input.isTop(this)) return;
+    if (sound) audio.back();
+    input.remove(this);
+    this.root.classList.remove('is-open');
+    setTimeout(() => this.root.remove(), 500);
+    this.onDone();
+  }
+
+  onKey(e: KeyboardEvent): boolean {
+    if (['Escape', 'Backspace', 'Enter', 'Space', 'NumpadEnter'].includes(e.code)) this.close();
+    return true;
+  }
+}

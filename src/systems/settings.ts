@@ -1,0 +1,176 @@
+import type { Lang } from '../i18n';
+
+export type Quality = 'low' | 'medium' | 'high';
+export type DisplayMode = 'windowed' | 'fullscreen';
+/** Browsers always present on vsync; 'on' = uncapped rAF, numbers = frame cap. */
+export type VSync = 'on' | '60' | '30';
+
+export type GameAction =
+  | 'moveForward'
+  | 'moveBack'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'run'
+  | 'crouch'
+  | 'interact'
+  | 'flashlight'
+  | 'caseBoard'
+  | 'notebook';
+
+export const GAME_ACTIONS: GameAction[] = [
+  'moveForward',
+  'moveBack',
+  'moveLeft',
+  'moveRight',
+  'run',
+  'crouch',
+  'interact',
+  'flashlight',
+  'caseBoard',
+  'notebook',
+];
+
+/** Keys reserved for menus/system and therefore not bindable. */
+export const RESERVED_KEYS = new Set(['Escape', 'F11', 'F12']);
+
+export interface Settings {
+  graphics: {
+    renderScale: number;
+    displayMode: DisplayMode;
+    vsync: VSync;
+    quality: Quality;
+    brightness: number;
+  };
+  audio: {
+    master: number;
+    music: number;
+    sfx: number;
+    ambience: number;
+    voice: number;
+  };
+  controls: {
+    sensitivity: number;
+    invertY: boolean;
+    fov: number;
+    keys: Record<GameAction, string>;
+  };
+  language: Lang;
+}
+
+export const RENDER_SCALES = [0.5, 0.67, 0.75, 0.85, 1];
+
+export function defaultSettings(): Settings {
+  const lang: Lang = navigator.language?.toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  return {
+    graphics: { renderScale: 1, displayMode: 'windowed', vsync: 'on', quality: 'high', brightness: 1 },
+    audio: { master: 80, music: 60, sfx: 70, ambience: 75, voice: 80 },
+    controls: {
+      sensitivity: 5,
+      invertY: false,
+      fov: 75,
+      keys: {
+        moveForward: 'KeyW',
+        moveBack: 'KeyS',
+        moveLeft: 'KeyA',
+        moveRight: 'KeyD',
+        run: 'ShiftLeft',
+        crouch: 'ControlLeft',
+        interact: 'KeyE',
+        flashlight: 'KeyF',
+        caseBoard: 'Tab',
+        notebook: 'KeyJ',
+      },
+    },
+    language: lang,
+  };
+}
+
+const STORAGE_KEY = 'krevlis.settings.v1';
+
+type Listener = (s: Settings) => void;
+
+class SettingsStore {
+  private data: Settings;
+  private listeners = new Set<Listener>();
+
+  constructor() {
+    this.data = this.load();
+  }
+
+  get(): Settings {
+    return this.data;
+  }
+
+  update(mutator: (s: Settings) => void): void {
+    mutator(this.data);
+    this.persist();
+    this.listeners.forEach((fn) => fn(this.data));
+  }
+
+  reset(): void {
+    this.data = defaultSettings();
+    this.persist();
+    this.listeners.forEach((fn) => fn(this.data));
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private load(): Settings {
+    const defaults = defaultSettings();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as Partial<Settings>;
+      // Deep-merge so new settings added in later versions get defaults.
+      return {
+        graphics: { ...defaults.graphics, ...parsed.graphics },
+        audio: { ...defaults.audio, ...parsed.audio },
+        controls: {
+          ...defaults.controls,
+          ...parsed.controls,
+          keys: { ...defaults.controls.keys, ...parsed.controls?.keys },
+        },
+        language: parsed.language === 'en' || parsed.language === 'ko' ? parsed.language : defaults.language,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  private persist(): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch {
+      /* storage may be unavailable (private mode); settings stay in memory */
+    }
+  }
+}
+
+export const settings = new SettingsStore();
+
+/** Human-readable label for a KeyboardEvent.code. */
+export function keyLabel(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  const map: Record<string, string> = {
+    ShiftLeft: 'L-Shift',
+    ShiftRight: 'R-Shift',
+    ControlLeft: 'L-Ctrl',
+    ControlRight: 'R-Ctrl',
+    AltLeft: 'L-Alt',
+    AltRight: 'R-Alt',
+    Space: 'Space',
+    Tab: 'Tab',
+    Enter: 'Enter',
+    Backspace: 'Backspace',
+    CapsLock: 'Caps',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+  };
+  return map[code] ?? code;
+}

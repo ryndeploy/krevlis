@@ -1,0 +1,188 @@
+/**
+ * KREVLIS save system.
+ *
+ * Saves live in IndexedDB (one record per slot). The schema below is the
+ * contract the in-game systems (case board, memory reconstruction, ending
+ * judgement) will read and write.
+ */
+
+export const SAVE_VERSION = 1;
+export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3'] as const;
+export type SlotId = (typeof SLOT_IDS)[number];
+
+export type ChapterId = 'prologue' | 'ch01' | 'ch02' | 'ch03' | 'ch04' | 'ch05' | 'ch06';
+export type PsycheState = 'stable' | 'anxious' | 'fear' | 'guilt';
+
+export interface GameState {
+  chapter: ChapterId;
+  /** Scene/checkpoint id within the chapter. */
+  scene: string;
+  psyche: PsycheState;
+  /** Evidence ids the player has secured. */
+  evidence: string[];
+  /** Evidence ids the player chose to destroy (feeds the ending judgement). */
+  destroyedEvidence: string[];
+  /** Memory-reconstruction and dialogue choices: choiceId -> optionId. */
+  choices: Record<string, string>;
+  /** 0..100 — how often Aaron deferred judgement to Noah. */
+  noahReliance: number;
+  flags: Record<string, boolean>;
+}
+
+export interface SaveRecord {
+  version: number;
+  slot: SlotId;
+  createdAt: number;
+  updatedAt: number;
+  playTimeSec: number;
+  state: GameState;
+}
+
+export interface ExportFile {
+  format: 'krevlis-save';
+  version: number;
+  exportedAt: string;
+  saves: SaveRecord[];
+}
+
+export function newGameState(): GameState {
+  return {
+    chapter: 'prologue',
+    scene: 'the-call',
+    psyche: 'stable',
+    evidence: [],
+    destroyedEvidence: [],
+    choices: {},
+    noahReliance: 0,
+    flags: {},
+  };
+}
+
+const DB_NAME = 'krevlis';
+const STORE = 'saves';
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'slot' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
+  });
+  return dbPromise;
+}
+
+function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const transaction = db.transaction(STORE, mode);
+        const req = run(transaction.objectStore(STORE));
+        transaction.oncomplete = () => resolve(req.result);
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      }),
+  );
+}
+
+export async function listSaves(): Promise<SaveRecord[]> {
+  const all = await tx<SaveRecord[]>('readonly', (s) => s.getAll() as IDBRequest<SaveRecord[]>);
+  return all.filter(isSaveRecord);
+}
+
+export async function getSave(slot: SlotId): Promise<SaveRecord | undefined> {
+  const rec = await tx<SaveRecord | undefined>('readonly', (s) => s.get(slot) as IDBRequest<SaveRecord | undefined>);
+  return rec && isSaveRecord(rec) ? rec : undefined;
+}
+
+export async function putSave(record: SaveRecord): Promise<void> {
+  await tx('readwrite', (s) => s.put(record));
+}
+
+export async function deleteSave(slot: SlotId): Promise<void> {
+  await tx('readwrite', (s) => s.delete(slot));
+}
+
+export async function latestSave(): Promise<SaveRecord | undefined> {
+  const all = await listSaves();
+  return all.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+}
+
+export async function createNewGame(slot: SlotId = 'auto'): Promise<SaveRecord> {
+  const now = Date.now();
+  const record: SaveRecord = {
+    version: SAVE_VERSION,
+    slot,
+    createdAt: now,
+    updatedAt: now,
+    playTimeSec: 0,
+    state: newGameState(),
+  };
+  await putSave(record);
+  return record;
+}
+
+// ---------- export / import ----------
+
+export async function buildExportFile(): Promise<ExportFile> {
+  return {
+    format: 'krevlis-save',
+    version: SAVE_VERSION,
+    exportedAt: new Date().toISOString(),
+    saves: await listSaves(),
+  };
+}
+
+export function exportFileName(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `KREVLIS_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.krevlis.json`;
+}
+
+export function parseExportFile(text: string): ExportFile | null {
+  try {
+    const data = JSON.parse(text) as Partial<ExportFile>;
+    if (data.format !== 'krevlis-save' || !Array.isArray(data.saves)) return null;
+    if (typeof data.version !== 'number' || data.version > SAVE_VERSION) return null;
+    const saves = data.saves.filter(isSaveRecord);
+    if (saves.length === 0) return null;
+    return { format: 'krevlis-save', version: data.version, exportedAt: String(data.exportedAt ?? ''), saves };
+  } catch {
+    return null;
+  }
+}
+
+export async function importSaves(file: ExportFile): Promise<number> {
+  for (const rec of file.saves) await putSave({ ...rec, version: SAVE_VERSION });
+  return file.saves.length;
+}
+
+function isSaveRecord(v: unknown): v is SaveRecord {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as SaveRecord;
+  return (
+    (SLOT_IDS as readonly string[]).includes(r.slot) &&
+    typeof r.createdAt === 'number' &&
+    typeof r.updatedAt === 'number' &&
+    typeof r.playTimeSec === 'number' &&
+    !!r.state &&
+    typeof r.state.chapter === 'string' &&
+    typeof r.state.scene === 'string' &&
+    Array.isArray(r.state.evidence)
+  );
+}
+
+export function formatPlayTime(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
