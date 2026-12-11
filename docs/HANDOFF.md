@@ -78,7 +78,9 @@ git pull
 ## 6. claude.ai 아티팩트 (타이틀 화면/게임 미리보기)
 
 - 아티팩트는 세션이 아니라 **사용자 계정**에 붙어 있음 → 새 세션에서도 그대로 이어서 갱신 가능.
-- slug: `a4824cab-dfa8-4686-b121-051b78ca24c5` (마지막 버전 1796957661-c455)
+- slug: `261cc44c-a409-4a9c-8892-ebf470d4b753` (마지막 버전 1796980556-fc6d, https://claude.ai/artifact/5hxvJmbFw9BZ2iQJvAhquU)
+- 2026-12-11 새 아티팩트로 옮김. 옛 slug `a4824cab-…`는 사용자가 삭제 예정 — 쓰지 말 것.
+- 새 아티팩트는 비공개(owner)로 만들어짐. 공개 여부는 사용자가 직접 설정.
 - **새로 만들지 말고 반드시 이 slug에 덮어쓰기.**
 - 갱신 방법: `npm run build:artifact` → `dist-artifact` 폴더를 claude-artifacts 도구 `publish_files`로 mode `replace` 게시 (`get_artifact`로 현재 버전을 base_version으로 사용).
 - 새 세션에 claude-artifacts 도구가 없으면 아티팩트 갱신은 클라우드 세션에서 진행.
