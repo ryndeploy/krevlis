@@ -80,7 +80,9 @@ export async function loadAssets(defs: AssetDef[], t: AssetTargets): Promise<Ass
 }
 
 async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
-  const url = MODEL_BASE + def.file;
+  // the artifact build stores models as embedded glTF (.gltf.json), see vite.config.ts
+  const file = import.meta.env.MODE === 'artifact' ? def.file.replace(/\.glb$/, '.gltf.json') : def.file;
+  const url = MODEL_BASE + file;
   let gltf: GLTF;
   try {
     gltf = await getLoader().loadAsync(url);
