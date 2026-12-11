@@ -308,7 +308,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   }
   // the sentence on the wall, left of the bedroom doorway
   {
-    const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, 0.55)), L.mat({ map: P.scrawlTex(L), transparent: true, roughness: 0.9, depthWrite: false }));
+    const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, 0.55)), P.scrawlMaterial(L));
     w.position.set(-4.75, 1.62, 1.08);
     L.root.add(w);
     anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);

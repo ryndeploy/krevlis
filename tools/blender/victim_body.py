@@ -79,7 +79,8 @@ floor.collision.thickness_outer = 0.004
 # ------------------------------------------------------------------ sheet + cloth sim
 sheet_me = bpy.data.meshes.new("victim_sheet")
 bm = bmesh.new()
-bmesh.ops.create_grid(bm, x_segments=72, y_segments=46, size=1)
+bm.loops.layers.uv.new("UVMap")  # calc_uvs fills an existing layer
+bmesh.ops.create_grid(bm, x_segments=72, y_segments=46, size=1, calc_uvs=True)
 bmesh.ops.scale(bm, vec=(1.2, 0.75, 1), verts=bm.verts)  # 2.4 x 1.5 m
 bm.to_mesh(sheet_me)
 bm.free()
@@ -152,18 +153,70 @@ rgb = rgb * (1 - 0.25 * hem[:, None]) + np.array([0.2, 0.18, 0.15]) * 0.25 * hem
 d = np.hypot(co[:, 0] - 0.86, (co[:, 1] + 0.02) * 1.3)
 wob = 1 + 0.25 * np.sin(np.arctan2(co[:, 1], co[:, 0] - 0.86) * 5) + 0.1 * np.sin(co[:, 0] * 41)
 stain = np.clip((0.22 * wob - d) / 0.08, 0, 1) * np.clip(1 - co[:, 2] / 0.22, 0.2, 1)
-blood = np.array([0.11, 0.025, 0.02])
-rgb = rgb * (1 - 0.85 * stain[:, None]) + blood * 0.85 * stain[:, None]
+rs = np.random.RandomState(21)
+for _ in range(5):
+    cx, cy = rs.uniform(0.45, 0.95), rs.choice([-1, 1]) * rs.uniform(0.15, 0.32)
+    rad = rs.uniform(0.035, 0.07)
+    dd = np.hypot(co[:, 0] - cx, (co[:, 1] - cy) * 1.2) / rad
+    stain = np.maximum(stain, np.clip(1 - dd, 0, 1) ** 0.6 * 0.75 * np.clip(1 - co[:, 2] / 0.12, 0.3, 1))
+blood = np.array([0.075, 0.012, 0.009])  # soaked cotton goes dark red-brown, not pink
+rgb = rgb * (1 - 0.97 * stain[:, None]) + blood * 0.97 * stain[:, None]
 rgba = np.concatenate([np.clip(rgb, 0, 1), np.ones((n, 1))], axis=1)
 ca.data.foreach_set("color", rgba.ravel())
 me.color_attributes.active_color = ca
+
+# spatter texture in the sheet's UV space (UV = position on the flat sheet before
+# draping: u across 2.4 m in X, v across 1.5 m in Y). Multiplied with the vertex colours.
+TW, TH = 2048, 1280
+uu, vv = np.meshgrid((np.arange(TW) + 0.5) / TW, (np.arange(TH) + 0.5) / TH)
+px = (uu - 0.5) * 2.4 - 0.02
+py = (vv - 0.5) * 1.5
+spl = np.zeros((TH, TW), np.float32)
+ts = np.random.RandomState(33)
+fine = ts.rand(TH // 8 + 1, TW // 8 + 1)
+grain = np.kron(fine, np.ones((8, 8)))[:TH, :TW]
+for _ in range(160):
+    cx = 0.98 - abs(ts.normal(0, 0.36))          # densest at the head, thinning toward the legs
+    cy = ts.normal(0, 0.27)
+    rad = 0.002 + ts.gamma(1.5, 0.0035)          # 2 mm .. ~2 cm, mostly small
+    ang = ts.uniform(0, np.pi)
+    elong = 1 + ts.gamma(1.1, 0.9)               # flicks are stretched, with a tail
+    x0, x1 = int(((cx - rad * elong * 3 + 0.02) / 2.4 + 0.5) * TW), int(((cx + rad * elong * 3 + 0.02) / 2.4 + 0.5) * TW)
+    y0, y1 = int((cy - rad * elong * 3) / 1.5 * TH + TH / 2), int((cy + rad * elong * 3) / 1.5 * TH + TH / 2)
+    x0, y0 = max(x0, 0), max(y0, 0)
+    x1, y1 = min(x1 + 1, TW), min(y1 + 1, TH)
+    if x0 >= x1 or y0 >= y1:
+        continue
+    dx, dy = px[y0:y1, x0:x1] - cx, py[y0:y1, x0:x1] - cy
+    u = dx * np.cos(ang) + dy * np.sin(ang)
+    v = -dx * np.sin(ang) + dy * np.cos(ang)
+    dd = np.sqrt((u / (rad * elong)) ** 2 + (v / rad) ** 2)
+    edge = 0.9 + 0.25 * grain[y0:y1, x0:x1]       # cotton wicks the edge unevenly
+    spl[y0:y1, x0:x1] = np.maximum(spl[y0:y1, x0:x1], np.clip((edge - dd) / 0.18, 0, 1) * ts.uniform(0.8, 1.0))
+# blood on cotton: dark red-brown core, slightly lighter wicked rim
+tint = np.array([0.20, 0.03, 0.025])
+img_s = np.ones((TH, TW, 4), np.float32)
+img_s[..., :3] = 1 - spl[..., None] * (1 - tint[None, None, :])
+simg = bpy.data.images.new("T_SheetSpatter", TW, TH, alpha=False)
+simg.colorspace_settings.name = "sRGB"
+simg.pixels.foreach_set(img_s.ravel())
+simg.file_format = "PNG"
+simg.pack()
 
 mat = bpy.data.materials.new("M_Sheet")
 nt = mat.node_tree
 bsdf = next(nd for nd in nt.nodes if nd.type == "BSDF_PRINCIPLED")
 vc = nt.nodes.new("ShaderNodeVertexColor")
 vc.layer_name = "Col"
-nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+stex = nt.nodes.new("ShaderNodeTexImage")
+stex.image = simg
+mul = nt.nodes.new("ShaderNodeMix")
+mul.data_type = "RGBA"
+mul.blend_type = "MULTIPLY"
+mul.inputs["Factor"].default_value = 1.0
+nt.links.new(vc.outputs["Color"], mul.inputs[6])
+nt.links.new(stex.outputs["Color"], mul.inputs[7])
+nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
 bsdf.inputs["Roughness"].default_value = 0.95
 bsdf.inputs["Sheen Weight"].default_value = 0.3
 mat.use_backface_culling = False

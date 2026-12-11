@@ -161,34 +161,241 @@ export function plainPaint(L: LevelBuilder, base: string, seed: number, rx = 1, 
   );
 }
 
-/** The sentence on the living room wall, in the player's language. */
-export function scrawlTex(L: LevelBuilder): THREE.CanvasTexture {
-  return canvasTex(L, 1024, 256, (c) => {
-    c.clearRect(0, 0, 1024, 256);
-    const text = KO() ? '그날 일은 그냥 묻어 둬' : 'LEAVE THAT DAY BURIED';
-    c.font = KO() ? `600 104px ${SERIF}` : `600 88px ${SERIF}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const r = rng(9);
-    // marker: a few slightly offset passes, then drips from some strokes
-    c.lineJoin = 'round';
+/** Smooth value noise in [-1, 1] on a w×h grid, `cell` px per lattice step. */
+function noiseField(w: number, h: number, cell: number, r: () => number): Float32Array {
+  const gw = Math.ceil(w / cell) + 2;
+  const gh = Math.ceil(h / cell) + 2;
+  const g = Float32Array.from({ length: gw * gh }, () => r() * 2 - 1);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const fy = y / cell;
+    const y0 = Math.floor(fy);
+    let ty = fy - y0;
+    ty = ty * ty * (3 - 2 * ty);
+    for (let x = 0; x < w; x++) {
+      const fx = x / cell;
+      const x0 = Math.floor(fx);
+      let tx = fx - x0;
+      tx = tx * tx * (3 - 2 * tx);
+      const a = g[y0 * gw + x0], b = g[y0 * gw + x0 + 1], c = g[(y0 + 1) * gw + x0], d = g[(y0 + 1) * gw + x0 + 1];
+      out[y * w + x] = a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+    }
+  }
+  return out;
+}
+
+/**
+ * The sentence on the living room wall, written in blood with a finger, in a
+ * hurry: uneven strokes that thin out as the blood runs low, smears where the
+ * finger slid, a few drips, spatter, and blood soaked into the wall's grain.
+ * Returns the material (colour + roughness + bump), same plane and placement.
+ */
+export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
+  const W = 2048;
+  const H = 512;
+  const r = rng(9);
+  const text = KO() ? '그날 일은 그냥 묻어 둬' : 'LEAVE THAT DAY BURIED';
+  const chars = [...text];
+  const glyphs = chars.filter((ch) => ch !== ' ').length;
+
+  // ---- 1. coverage mask, drawn stroke by stroke (white = blood)
+  const mc = document.createElement('canvas');
+  mc.width = W;
+  mc.height = H;
+  const m = mc.getContext('2d')!;
+  m.lineJoin = m.lineCap = 'round';
+  const FONT = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  let size = 190;
+  m.font = `400 ${size}px ${FONT}`;
+  const measure = () => chars.map((ch) => (ch === ' ' ? size * 0.26 : m.measureText(ch).width * 0.97));
+  let widths = measure();
+  let total = widths.reduce((a, b) => a + b, 0);
+  size = Math.min(size, (size * W * 0.93) / total); // fit the line inside the plane
+  m.font = `400 ${size}px ${FONT}`;
+  widths = measure();
+  total = widths.reduce((a, b) => a + b, 0);
+  m.textBaseline = 'middle';
+  m.textAlign = 'center';
+  let x = (W - total) / 2;
+  let g = 0;
+  const ends: { x: number; y: number; t: number }[] = [];
+  chars.forEach((ch, i) => {
+    const cw = widths[i];
+    if (ch === ' ') {
+      x += cw;
+      return;
+    }
+    const t = g / Math.max(1, glyphs - 1); // 0 = first letter (most blood) .. 1 = last
+    g++;
+    const cx = x + cw / 2 + (r() - 0.5) * 10;
+    const cy = H * 0.44 + (r() - 0.5) * 22 + t * 14 - (x / W) * 20; // drifts as the arm tires
+    const rot = (r() - 0.5) * 0.12 - 0.03;
+    const sc = 0.92 + r() * 0.14;
+    m.save();
+    m.translate(cx, cy);
+    m.rotate(rot);
+    m.scale(sc * (0.95 + r() * 0.1), sc);
+    // the finger: several overlapping passes, heavier at the start, thinner later
+    // a fingertip is ~1.5 cm: thick round strokes over a thin skeleton, uneven pressure
+    m.strokeStyle = m.fillStyle = '#fff';
+    const finger = size * (0.08 - 0.03 * t);
     for (let p = 0; p < 3; p++) {
-      c.fillStyle = `rgba(10,9,9,${0.75 + p * 0.1})`;
-      c.strokeStyle = `rgba(10,9,9,${0.6})`;
-      c.lineWidth = 4;
-      c.save();
-      c.translate(512 + (r() - 0.5) * 3, 128 + (r() - 0.5) * 3);
-      c.rotate(-0.025);
-      c.strokeText(text, 0, 0);
-      c.fillText(text, 0, 0);
-      c.restore();
+      m.globalAlpha = (0.5 + 0.5 * (1 - t)) * (0.55 + r() * 0.45);
+      m.lineWidth = finger * (0.55 + r() * 0.7);
+      m.strokeText(ch, (r() - 0.5) * finger * 0.5, (r() - 0.5) * finger * 0.5);
     }
-    for (let i = 0; i < 9; i++) {
-      const x = 140 + r() * 740;
-      const len = 20 + r() * 60;
-      c.fillStyle = 'rgba(14,12,12,0.7)';
-      c.fillRect(x, 150, 2 + r() * 2, len);
+    m.globalAlpha = 1;
+    m.fillText(ch, 0, 0);
+    m.restore();
+    ends.push({ x: cx, y: cy + size * 0.36 * sc, t });
+    x += cw;
+  });
+  m.globalAlpha = 1;
+
+  // finger slips: smear a couple of letters sideways, fading out
+  for (let k = 0; k < 3; k++) {
+    const e = ends[Math.floor(r() * ends.length)];
+    const sx = e.x - size * 0.3;
+    const sy = e.y - size * (0.2 + r() * 0.5);
+    const len = 30 + r() * 70;
+    for (let s = 1; s < 14; s++) {
+      m.globalAlpha = 0.09 * (1 - s / 14);
+      m.drawImage(mc, sx, sy - 18, size * 0.5, 36, sx + (s / 14) * len, sy - 18 + s * (r() - 0.3), size * 0.5, 36);
     }
+  }
+  m.globalAlpha = 1;
+  // drips: only from a few heavy strokes, uneven width, a bead at the end
+  for (const e of ends) {
+    if (r() > 0.62 - e.t * 0.3) continue;
+    let dx = e.x + (r() - 0.5) * size * 0.5;
+    let dy = e.y - 8;
+    let w0 = 5 + r() * 5 * (1 - e.t);
+    const len = 25 + r() * 120 * (1 - e.t * 0.6);
+    m.fillStyle = '#fff';
+    for (let s = 0; s < len; s += 1.5) {
+      const w = w0 * (1 - (s / len) * 0.55) * (0.85 + r() * 0.3);
+      m.globalAlpha = 0.85;
+      m.beginPath();
+      m.ellipse(dx, dy + s, w / 2, 1.6, 0, 0, Math.PI * 2);
+      m.fill();
+      dx += (r() - 0.5) * 0.6;
+    }
+    m.beginPath();
+    m.ellipse(dx, dy + len, w0 * 0.55, w0 * 0.7, 0, 0, Math.PI * 2);
+    m.fill();
+  }
+  // spatter and stray finger marks around the words
+  for (let k = 0; k < 70; k++) {
+    const px = W * 0.08 + r() * W * 0.84;
+    const py = H * 0.1 + r() * H * 0.8;
+    const rad = r() < 0.85 ? 1 + r() * 3.5 : 6 + r() * 10;
+    m.globalAlpha = rad > 5 ? 0.25 + r() * 0.3 : 0.6 + r() * 0.4;
+    const ang = r() * Math.PI;
+    m.beginPath();
+    m.ellipse(px, py, rad * (1 + r() * 1.5), rad, ang, 0, Math.PI * 2);
+    m.fill();
+  }
+  m.globalAlpha = 1;
+
+  // ragged edges: shear thin strips of the mask by a noisy offset, both ways
+  {
+    const tmp = document.createElement('canvas');
+    tmp.width = W;
+    tmp.height = H;
+    const tc = tmp.getContext('2d')!;
+    const jit = noiseField(W, 2, 9, r);
+    for (const horiz of [true, false]) {
+      tc.clearRect(0, 0, W, H);
+      tc.drawImage(mc, 0, 0);
+      m.clearRect(0, 0, W, H);
+      const n = horiz ? H : W;
+      for (let k = 0; k < n; k += 2) {
+        const o = jit[(k * 7) % W] * 2.5 + (r() - 0.5) * 0.8;
+        if (horiz) m.drawImage(tmp, 0, k, W, 2, o, k, W, 2);
+        else m.drawImage(tmp, k, 0, 2, H, k, o, 2, H);
+      }
+    }
+    // soften: blood wicks a little into the wall instead of ending on a hard edge
+    tc.clearRect(0, 0, W, H);
+    tc.drawImage(mc, 0, 0);
+    m.clearRect(0, 0, W, H);
+    m.filter = 'blur(1.6px)';
+    m.drawImage(tmp, 0, 0);
+    m.filter = 'none';
+  }
+
+  // ---- 2. per-pixel: soak into the wall, dry rims, colour, roughness, height
+  const A = m.getImageData(0, 0, W, H).data;
+  const bc = document.createElement('canvas');
+  bc.width = W;
+  bc.height = H;
+  const b = bc.getContext('2d')!;
+  b.filter = 'blur(7px)';
+  b.drawImage(mc, 0, 0);
+  const B = b.getImageData(0, 0, W, H).data;
+  const grain = noiseField(W, H, 3, r);
+  const pores = noiseField(W, H, 11, r);
+  const big = noiseField(W, H, 90, r);
+
+  const col = document.createElement('canvas');
+  col.width = W;
+  col.height = H;
+  const cctx = col.getContext('2d')!;
+  const out = cctx.createImageData(W, H);
+  const rough = new Uint8ClampedArray(W * H * 4);
+  const bump = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+    const a = A[p + 3] / 255;
+    const wall = 0.55 * grain[i] + 0.45 * pores[i];
+    let cov = 0;
+    if (a > 0.01) {
+      const xt = (i % W) / W; // blood runs out toward the end of the line
+      const thin = 0.15 + 0.35 * xt + 0.18 * big[i];
+      // the wall's grain takes the blood unevenly: gaps where it's thin
+      cov = Math.min(1, Math.max(0, (a - thin * (0.6 - wall)) / 0.35));
+      cov *= 0.75 + 0.25 * Math.max(0, 1 - Math.abs(wall) * 1.4);
+    }
+    const blur = B[p + 3] / 255;
+    const rim = Math.max(0, Math.min(1, (a - blur) * 3 + 0.25)); // edges dry first and darker
+    const dry = Math.min(1, Math.max(0, 0.3 + rim * 0.5 + 0.3 * big[i] + 0.12 * pores[i] + 0.15 * ((i % W) / W)));
+    // wet: red-brown 118,16,11  dried: black-red 40,7,5. Brighter and redder than
+    // real life on purpose: the CCTV pass removes ~3/4 of the colour.
+    out.data[p] = 118 - 78 * dry + 12 * grain[i];
+    out.data[p + 1] = 16 - 9 * dry;
+    out.data[p + 2] = 11 - 6 * dry;
+    out.data[p + 3] = 255 * cov;
+    const rv = 255 * (0.42 + 0.48 * dry); // only the thick, still-tacky centres catch light
+    rough[p] = rough[p + 1] = rough[p + 2] = cov > 0.05 ? rv : 240;
+    rough[p + 3] = 255;
+    const hv = 128 + 40 * wall + 60 * cov * blur;
+    bump[p] = bump[p + 1] = bump[p + 2] = hv;
+    bump[p + 3] = 255;
+  }
+  cctx.putImageData(out, 0, 0);
+
+  const map = L.track(new THREE.CanvasTexture(col));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const roughTex = L.track(new THREE.DataTexture(rough, W, H));
+  roughTex.flipY = true;
+  roughTex.needsUpdate = true;
+  const bumpTex = L.track(new THREE.DataTexture(bump, W, H));
+  bumpTex.flipY = true;
+  bumpTex.needsUpdate = true;
+  for (const tx of [roughTex, bumpTex]) {
+    tx.magFilter = THREE.LinearFilter;
+    tx.minFilter = THREE.LinearMipmapLinearFilter;
+    tx.generateMipmaps = true;
+  }
+  return L.mat({
+    map,
+    roughnessMap: roughTex,
+    roughness: 1,
+    metalness: 0,
+    bumpMap: bumpTex,
+    bumpScale: 0.6,
+    transparent: true,
+    depthWrite: false,
   });
 }
 
