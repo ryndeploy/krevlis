@@ -74,3 +74,11 @@ cd krevlis
 git pull
 ```
 그리고 새 세션에: "docs/HANDOFF.md 읽고 이어서 해줘. 먼저 계획부터 보여줘."
+
+## 6. claude.ai 아티팩트 (타이틀 화면/게임 미리보기)
+
+- 아티팩트는 세션이 아니라 **사용자 계정**에 붙어 있음 → 새 세션에서도 그대로 이어서 갱신 가능.
+- slug: `a4824cab-dfa8-4686-b121-051b78ca24c5` (마지막 버전 1796957661-c455)
+- **새로 만들지 말고 반드시 이 slug에 덮어쓰기.**
+- 갱신 방법: `npm run build:artifact` → `dist-artifact` 폴더를 claude-artifacts 도구 `publish_files`로 mode `replace` 게시 (`get_artifact`로 현재 버전을 base_version으로 사용).
+- 새 세션에 claude-artifacts 도구가 없으면 아티팩트 갱신은 클라우드 세션에서 진행.
