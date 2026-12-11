@@ -65,8 +65,8 @@ function setFade(v: 0 | 1): void {
 }
 
 /** Black hold after the chapter has loaded, and the fade-in that follows. */
-const START_HOLD_MS = 1500;
-const START_FADE_MS = 1500;
+const START_HOLD_MS = 1000;
+const START_FADE_MS = 1000;
 
 async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
   await fade(fadeEl, 1, 900);
