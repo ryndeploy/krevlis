@@ -13,7 +13,7 @@ import type { PhoneContent } from '../../game/phone';
 const T = (ko: string, en: string): Tx => ({ ko, en });
 
 /** Where the handset sits on the coffee table (matches scene.ts). */
-export const PHONE_FOCUS = new THREE.Vector3(-3.15, 0.5, 5.3);
+export const PHONE_FOCUS = new THREE.Vector3(-2.92, 0.5, 5.62);
 
 export const PHONE_CONTENT: PhoneContent = {
   passcode: '1985',

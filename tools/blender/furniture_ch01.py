@@ -159,39 +159,44 @@ def bedroom():
 
 
 def living():
-    # sofa: base, back, arms, two seat cushions, one cushion on the side
-    part("sofa_base", (-4.40, 0.0, 6.20), (-2.20, 0.42, 6.93), FABRIC)
-    part("sofa_back", (-4.40, 0.42, 6.72), (-2.20, 0.86, 6.93), FABRIC)
-    part("sofa_arm_l", (-4.40, 0.0, 6.20), (-4.22, 0.60, 6.93), FABRIC)
-    part("sofa_arm_r", (-2.38, 0.0, 6.20), (-2.20, 0.60, 6.93), FABRIC)
-    part("sofa_seat_a", (-4.22, 0.42, 6.30), (-3.30, 0.54, 6.72), FABRIC2, bevel=0.03)
-    part("sofa_seat_b", (-3.28, 0.42, 6.30), (-2.38, 0.54, 6.72), FABRIC2, bevel=0.03)
-    part("sofa_side_cushion", (-3.95, 0.42, 6.35), (-3.40, 0.56, 6.70), FABRIC2, bevel=0.04)
-    collider("sofa", (-4.40, 0.0, 6.20), (-2.20, 0.86, 6.93))
+    # Layout: the TV stands on a low console against the EAST wall (the corridor wall, south of the shoe
+    # cabinet), screen facing west. The sofa sits opposite with its back to the west, facing east at the
+    # screen; seat to screen is about 2.6 m. The coffee table (with the phone) and the rug sit between.
+    # Behind the sofa stays a clear path to the kitchen. The north wall keeps the blood writing and the
+    # bedroom door, so nothing tall goes there. All of this is east of the widening line (x -4.5), so
+    # these coordinates are the game's coordinates.
+    # sofa: base, back (west), arms (north, south), two seat cushions, one loose cushion
+    part("sofa_base", (-4.38, 0.0, 4.90), (-3.63, 0.42, 6.90), FABRIC)
+    part("sofa_back", (-4.38, 0.42, 4.90), (-4.17, 0.86, 6.90), FABRIC)
+    part("sofa_arm_n", (-4.38, 0.0, 4.90), (-3.63, 0.60, 5.08), FABRIC)
+    part("sofa_arm_s", (-4.38, 0.0, 6.72), (-3.63, 0.60, 6.90), FABRIC)
+    part("sofa_seat_a", (-4.17, 0.42, 5.08), (-3.73, 0.54, 5.89), FABRIC2, bevel=0.03)
+    part("sofa_seat_b", (-4.17, 0.42, 5.91), (-3.73, 0.54, 6.72), FABRIC2, bevel=0.03)
+    part("sofa_side_cushion", (-4.15, 0.42, 5.18), (-3.88, 0.70, 5.70), FABRIC2, bevel=0.04)
+    collider("sofa", (-4.38, 0.0, 4.90), (-3.63, 0.86, 6.90))
 
-    # coffee table: top and four legs
-    part("coffee_top", (-3.80, 0.38, 5.05), (-2.80, 0.42, 5.60), WOOD_M)
-    for i, (x, z) in enumerate([(-3.76, 5.09), (-2.84, 5.09), (-3.76, 5.56), (-2.84, 5.56)]):
+    # coffee table between sofa and TV: top and four legs
+    part("coffee_top", (-3.20, 0.38, 5.30), (-2.65, 0.42, 6.30), WOOD_M)
+    for i, (x, z) in enumerate([(-3.16, 5.34), (-2.69, 5.34), (-3.16, 6.26), (-2.69, 6.26)]):
         part(f"coffee_leg_{i}", (x - 0.025, 0.0, z - 0.025), (x + 0.025, 0.38, z + 0.025), WOOD_D, bevel=0.003)
-    collider("coffee", (-3.80, 0.0, 5.05), (-2.80, 0.42, 5.60))
+    collider("coffee", (-3.20, 0.0, 5.30), (-2.65, 0.42, 6.30))
 
-    # TV cabinet with the set on it
-    # long low console flush against the bathroom wall (x -6.06), on short legs, two doors and an open shelf
-    part("tv_cabinet", (-6.06, 0.10, 1.15), (-5.66, 0.46, 2.45), WOOD_D, bevel=0.006)
-    for i, (x, z) in enumerate([(-6.02, 1.19), (-5.70, 1.19), (-6.02, 2.41), (-5.70, 2.41)]):
+    # TV console flush against the east wall, on short legs; doors and open shelf face west
+    part("tv_cabinet", (-1.52, 0.10, 5.15), (-1.12, 0.46, 6.45), WOOD_D, bevel=0.006)
+    for i, (x, z) in enumerate([(-1.48, 5.19), (-1.16, 5.19), (-1.48, 6.41), (-1.16, 6.41)]):
         part(f"tv_cabinet_leg_{i}", (x - 0.02, 0.0, z - 0.02), (x + 0.02, 0.10, z + 0.02), METAL, bevel=0.0)
-    part("tv_cabinet_shelf", (-5.98, 0.16, 1.62), (-5.655, 0.40, 1.98), BLACK, bevel=0.0)  # open middle shelf
-    for k, (z0, z1) in enumerate([(1.18, 1.60), (2.00, 2.42)]):
-        part(f"tv_cabinet_door_{k}", (-5.665, 0.13, z0), (-5.655, 0.43, z1), WOOD_M, bevel=0.003)
+    part("tv_cabinet_shelf", (-1.525, 0.16, 5.62), (-1.20, 0.40, 5.98), BLACK, bevel=0.0)
+    for k, (z0, z1) in enumerate([(5.18, 5.60), (6.00, 6.42)]):
+        part(f"tv_cabinet_door_{k}", (-1.535, 0.13, z0), (-1.525, 0.43, z1), WOOD_M, bevel=0.003)
         zz = z1 - 0.06 if k == 0 else z0 + 0.04
-        part(f"tv_cabinet_pull_{k}", (-5.655, 0.26, zz), (-5.645, 0.30, zz + 0.02), METAL, bevel=0.0)
-    part("tv_settop", (-5.95, 0.24, 1.68), (-5.70, 0.30, 1.92), BLACK, bevel=0.004)          # set-top box on the shelf
-    # flat-panel TV on a centre stand, screen facing east into the living room
-    part("tv_stand_foot", (-5.98, 0.46, 1.62), (-5.78, 0.475, 1.98), BLACK, bevel=0.004)
-    part("tv_stand_neck", (-5.92, 0.475, 1.76), (-5.88, 0.58, 1.84), BLACK, bevel=0.0)
-    part("tv_set", (-5.93, 0.56, 1.20), (-5.88, 1.20, 2.40), BLACK, bevel=0.006)
-    part("tv_screen", (-5.881, 0.585, 1.23), (-5.875, 1.175, 2.37), SCREEN, bevel=0.0)
-    collider("tv", (-6.06, 0.0, 1.15), (-5.645, 1.20, 2.45))
+        part(f"tv_cabinet_pull_{k}", (-1.545, 0.26, zz), (-1.535, 0.30, zz + 0.02), METAL, bevel=0.0)
+    part("tv_settop", (-1.48, 0.24, 5.68), (-1.23, 0.30, 5.92), BLACK, bevel=0.004)
+    # flat-panel TV on a centre stand, screen facing west at the sofa
+    part("tv_stand_foot", (-1.42, 0.46, 5.62), (-1.22, 0.475, 5.98), BLACK, bevel=0.004)
+    part("tv_stand_neck", (-1.34, 0.475, 5.76), (-1.30, 0.58, 5.84), BLACK, bevel=0.0)
+    part("tv_set", (-1.33, 0.56, 5.20), (-1.28, 1.20, 6.40), BLACK, bevel=0.006)
+    part("tv_screen", (-1.336, 0.585, 5.23), (-1.330, 1.175, 6.37), SCREEN, bevel=0.0)
+    collider("tv", (-1.545, 0.0, 5.15), (-1.12, 1.20, 6.45))
     return "furniture_living.glb"
 
 
@@ -339,9 +344,9 @@ def rug(name, x0, z0, x1, z1, field, border, line, fringe_along_x):
 def extras():
     """Loose furniture that fills the empty corners. Not replacing any code box."""
     # living room: rug under the coffee table (armchair and floor lamp removed: they blocked the way and the wall writing)
-    rug("rug_living", -3.80, 4.55, -2.20, 5.95, RUG_FIELD_A, RUG_BORDER_A, RUG_LINE_A, fringe_along_x=False)
-    part("plant_pot", (-1.55, 0.0, 6.20), (-1.20, 0.38, 6.55), WHITE, bevel=0.02)
-    part("plant_leaves", (-1.50, 0.38, 6.22), (-1.25, 0.95, 6.52), WOOD_D, bevel=0.06)
+    rug("rug_living", -3.55, 5.00, -2.10, 6.60, RUG_FIELD_A, RUG_BORDER_A, RUG_LINE_A, fringe_along_x=False)
+    part("plant_pot", (-1.55, 0.0, 6.52), (-1.20, 0.38, 6.88), WHITE, bevel=0.02)
+    part("plant_leaves", (-1.50, 0.38, 6.55), (-1.25, 0.95, 6.85), WOOD_D, bevel=0.06)
 
     # bedroom: desk with a stool, rug by the bed
     part("desk_top", (-3.20, 0.72, -2.20), (-2.30, 0.76, -1.50), WOOD_M)

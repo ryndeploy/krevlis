@@ -332,29 +332,29 @@ export function buildCh01(quality: Quality): Ch01Scene {
   }
 
   // ---------------------------------------------------------------- living room
-  // sofa against the south wall
+  // sofa facing east at the TV on the east wall (layout: see living() in tools/blender/furniture_ch01.py)
   tagNew(L, 'living', () => {
-    L.box([-4.4, 0, 6.2], [-2.2, 0.42, 6.93], fabric, { collide: true });
-    L.box([-4.4, 0.42, 6.72], [-2.2, 0.86, 6.93], fabric);
-    L.box([-4.4, 0, 6.2], [-4.22, 0.6, 6.93], fabric);
-    L.box([-2.38, 0, 6.2], [-2.2, 0.6, 6.93], fabric);
-    L.box([-3.95, 0.42, 6.35], [-3.4, 0.56, 6.7], fabric2);
+    L.box([-4.38, 0, 4.9], [-3.63, 0.42, 6.9], fabric, { collide: true });
+    L.box([-4.38, 0.42, 4.9], [-4.17, 0.86, 6.9], fabric);
+    L.box([-4.38, 0, 4.9], [-3.63, 0.6, 5.08], fabric);
+    L.box([-4.38, 0, 6.72], [-3.63, 0.6, 6.9], fabric);
+    L.box([-4.15, 0.42, 5.18], [-3.88, 0.7, 5.7], fabric2);
     // coffee table
-    L.box([-3.8, 0.38, 5.05], [-2.8, 0.42, 5.6], midWood, { collide: true });
+    L.box([-3.2, 0.38, 5.3], [-2.65, 0.42, 6.3], midWood, { collide: true });
     for (const [x, z] of [
-      [-3.76, 5.09],
-      [-2.84, 5.09],
-      [-3.76, 5.56],
-      [-2.84, 5.56],
+      [-3.16, 5.34],
+      [-2.69, 5.34],
+      [-3.16, 6.26],
+      [-2.69, 6.26],
     ]) {
       L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.38, z + 0.025], darkWood, { shadow: false });
     }
   });
   const phone = P.makePhone(L);
-  phone.position.set(-3.15, 0.425, 5.3);
+  phone.position.set(-2.92, 0.425, 5.62);
   phone.rotation.y = 0.5;
   L.root.add(phone);
-  anchors.phone = L.proxy([-3.15, 0.47, 5.3], [0.3, 0.12, 0.3]);
+  anchors.phone = L.proxy([-2.92, 0.47, 5.62], [0.3, 0.12, 0.3]);
   // dining table, two chairs, two cups
   tagNew(L, 'kitchen', () => {
     L.box([-6.5, 0.72, 4.95], [-5.5, 0.76, 5.75], midWood, { collide: true });
@@ -403,12 +403,12 @@ export function buildCh01(quality: Quality): Ch01Scene {
     fridge = P.makeFridge(L);
   });
   anchors.fridge = L.proxy([-7.6, 1.0, 6.6], [0.4, 1.6, 0.6]);
-  // TV on a low cabinet against the bathroom wall
+  // TV on a low console against the east wall, screen facing west at the sofa
   tagNew(L, 'living', () => {
-    L.box([-6.06, 0, 1.15], [-5.66, 0.46, 2.45], darkWood, { collide: true });
-    L.box([-5.93, 0.56, 1.2], [-5.88, 1.2, 2.4], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
+    L.box([-1.52, 0, 5.15], [-1.12, 0.46, 6.45], darkWood, { collide: true });
+    L.box([-1.33, 0.56, 5.2], [-1.28, 1.2, 6.4], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
   });
-  anchors.tv = L.proxy([-5.8, 0.85, 1.8], [0.3, 0.7, 1.25]);
+  anchors.tv = L.proxy([-1.4, 0.85, 5.8], [0.3, 0.7, 1.25]);
   // calendar on the wall beside the front door
   {
     const cal = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.32, 0.43)), L.mat({ map: P.calendarTex(L), roughness: 0.8 }));
@@ -469,7 +469,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const marks: [number, number, number][] = [
       [1, -2.35, 2.62],
       [2, -2.9, 3.7],
-      [3, -3.3, 5.0],
+      [3, -3.05, 5.05],
     ];
     for (const [n, x, z] of marks) {
       const m = P.makeMarker(L, n);
