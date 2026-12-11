@@ -116,6 +116,23 @@ export class Chapter01 implements Layer {
     fl.position.set(0.12, -0.12, 0.05);
     fl.target.position.set(0.05, -0.05, -1);
     this.player.camera.add(fl, fl.target);
+    // warm up before the first frame: upload every texture and compile every material now,
+    // so the first time a model comes into view does not stall the game
+    try {
+      const seen = new Set<THREE.Texture>();
+      this.world.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          for (const v of Object.values(mat)) {
+            if (v instanceof THREE.Texture && !seen.has(v)) { seen.add(v); r.initTexture(v); }
+          }
+        }
+      });
+      await r.compileAsync(this.world.scene, this.player.camera);
+    } catch (e) {
+      console.warn('[warm-up] skipped', e);
+    }
 
     const pose = this.st.player;
     if (pose) this.player.place(pose.x, pose.z, pose.yaw, pose.pitch);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LevelBuilder } from './level';
 import type { Collider } from './types';
 
@@ -60,16 +61,48 @@ function getLoader(): GLTFLoader {
   if (!loader) {
     loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    if (ARTIFACT) {
-      // the artifact page may not fetch() blob: URLs, but <img> may show them:
-      // decode embedded textures through TextureLoader instead of ImageBitmapLoader
-      loader.register((parser) => {
-        parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
-        return { name: 'krevlis_img_textures' };
-      });
-    }
+    // Decode embedded textures through TextureLoader (<img>) in every build, as the artifact always did.
+    // ImageBitmapLoader decodes on the main thread in a way that stalled the live site while playing.
+    loader.register((parser) => {
+      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+      return { name: 'krevlis_img_textures' };
+    });
   }
   return loader;
+}
+
+/**
+ * Merges plain (unnamed, non-skinned) meshes that share a parent and a material into one mesh.
+ * Named nodes (COL_, INSPECT_, CAM_, DOOR_, ITEM_ ...) are never touched, so bindings keep working.
+ * The look is unchanged; the GPU just gets fewer draw calls.
+ */
+function mergeStaticMeshes(root: THREE.Object3D): void {
+  const groups = new Map<string, THREE.Mesh[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.name !== '' || !m.parent || m.parent.userData.noMerge) return;
+    if (Array.isArray(m.material) || Object.keys(m.userData).length) return;
+    const key = m.parent.uuid + '|' + m.material.uuid;
+    const list = groups.get(key);
+    if (list) list.push(m); else groups.set(key, [m]);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((m) => {
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrix);
+      return g;
+    });
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue; // incompatible attributes: keep the originals
+    const first = list[0];
+    const mesh = new THREE.Mesh(merged, first.material);
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    first.parent!.add(mesh);
+    for (const m of list) m.removeFromParent();
+  }
 }
 
 /** Fetch a wrapped model (our own file, allowed), decode it in memory, parse it. */
@@ -142,6 +175,7 @@ async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
     t.transform(root);
     root.updateMatrixWorld(true);
   }
+  mergeStaticMeshes(root);
 
   const box = new THREE.Box3();
   const special: THREE.Object3D[] = [];
