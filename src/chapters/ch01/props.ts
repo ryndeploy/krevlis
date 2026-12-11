@@ -546,6 +546,116 @@ export function poolTex(L: LevelBuilder): THREE.CanvasTexture {
   });
 }
 
+/**
+ * Blood dragged across the floor: from the pool by the head, through the 307
+ * doorway and out into the corridor, thinning as it runs out. A drag leaves
+ * parallel streaks (cloth, hair, fingers), skips where the weight lifted, and
+ * ragged edges. One floor decal covering world x -2.5…0.5, z 2.2…3.9.
+ */
+export const DRAG_AREA = { x0: -2.5, x1: 0.5, z0: 2.2, z1: 3.9 };
+export function makeDragTrail(L: LevelBuilder): THREE.Mesh {
+  const { x0, x1, z0, z1 } = DRAG_AREA;
+  const PPM = 640;
+  const W = Math.round((x1 - x0) * PPM);
+  const H = Math.round((z1 - z0) * PPM);
+  const r = rng(31);
+  const mc = document.createElement('canvas');
+  mc.width = W;
+  mc.height = H;
+  const m = mc.getContext('2d')!;
+  m.fillStyle = '#fff';
+  const P2 = (x: number, z: number) => new THREE.Vector3((x - x0) * PPM, 0, (z - z0) * PPM);
+  const path = new THREE.CatmullRomCurve3(
+    [P2(-2.2, 3.12), P2(-1.85, 3.06), P2(-1.45, 2.99), P2(-1.1, 2.96), P2(-0.65, 3.04), P2(-0.15, 3.28), P2(0.32, 3.66)],
+    false,
+    'centripetal',
+  );
+  const len = path.getLength();
+  const steps = Math.ceil(len / 1.5);
+  // streaks across the width, each with its own strength and gaps along the way
+  const K = 26;
+  const streak = Array.from({ length: K }, () => ({ off: r() * 2 - 1, k: 0.35 + r() * 0.65, ph: r() * 50, f: 0.0006 + r() * 0.0018 }));
+  const T = new THREE.Vector3();
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const p = path.getPointAt(u);
+    path.getTangentAt(u, T);
+    const nx = -T.z;
+    const nz = T.x;
+    const blood = Math.max(0, 1 - 0.8 * u ** 1.3); // runs out as it goes
+    const half = PPM * (0.16 - 0.06 * u) * (1 + 0.1 * Math.sin(u * 23));
+    const lift = 0.55 + 0.45 * Math.sin(u * 37 + 1.3) * Math.sin(u * 11); // weight shifting
+    // thin film under the streaks
+    m.globalAlpha = 0.42 * blood * Math.max(0.5, lift);
+    m.beginPath();
+    m.ellipse(p.x, p.z, half, 2, Math.atan2(nz, nx), 0, Math.PI * 2);
+    m.fill();
+    for (const s of streak) {
+      const on = (Math.sin(i * s.f * 6 + s.ph) * 0.6 + Math.sin(i * s.f * 2.3 + s.ph * 2) * 0.4) * 0.5 + 0.5;
+      if (on < 0.25 + u * 0.4) continue; // skips get longer as it dries out
+      const w = (1.5 + 5 * s.k * s.k) * (1 - 0.4 * u);
+      const o = s.off * half + Math.sin(i * 0.02 + s.ph) * 3;
+      m.globalAlpha = Math.min(1, blood * (0.4 + 0.6 * s.k) * lift);
+      m.beginPath();
+      m.ellipse(p.x + nx * o, p.z + nz * o, w, 3.5, Math.atan2(T.z, T.x) + Math.PI / 2, 0, Math.PI * 2);
+      m.fill();
+    }
+  }
+  // the heavy start where it was pulled out of the pool, and drops shed along the sides
+  m.globalAlpha = 0.85;
+  for (let k = 0; k < 6; k++) {
+    const p = path.getPointAt(r() * 0.06);
+    m.beginPath();
+    m.ellipse(p.x + (r() - 0.5) * 40, p.z + (r() - 0.5) * 50, 40 + r() * 50, 25 + r() * 35, r() * 3, 0, Math.PI * 2);
+    m.fill();
+  }
+  for (let k = 0; k < 18; k++) {
+    const u = r() ** 1.4;
+    const p = path.getPointAt(u);
+    path.getTangentAt(u, T);
+    const side = (r() < 0.5 ? -1 : 1) * PPM * (0.17 + r() * 0.12);
+    const rad = 2 + r() * 6 * (1 - u);
+    m.globalAlpha = 0.6 + r() * 0.4;
+    m.beginPath();
+    m.ellipse(p.x - T.z * side, p.z + T.x * side, rad * (1 + r()), rad, r() * 3, 0, Math.PI * 2);
+    m.fill();
+  }
+  m.globalAlpha = 1;
+  // soften the hard stamp edges a little
+  const sc = document.createElement('canvas');
+  sc.width = W;
+  sc.height = H;
+  const sx = sc.getContext('2d')!;
+  sx.filter = 'blur(1.2px)';
+  sx.drawImage(mc, 0, 0);
+  const A = sx.getImageData(0, 0, W, H).data;
+  const big = noiseField(W, H, 60, r);
+  const fine = noiseField(W, H, 4, r);
+  const out = sx.createImageData(W, H);
+  for (let i = 0, q = 0; i < W * H; i++, q += 4) {
+    const a = A[q + 3] / 255;
+    // thick parts stay dark and wet; thin smear dries lighter and browner.
+    // Brighter and redder than life: the CCTV pass takes most of the colour.
+    const thick = Math.min(1, a * 1.3);
+    const dry = Math.min(1, Math.max(0, 0.35 + 0.35 * big[i] - 0.3 * thick));
+    out.data[q] = 96 - 50 * thick + 30 * dry + 10 * fine[i];
+    out.data[q + 1] = 12 + 10 * dry;
+    out.data[q + 2] = 9 + 6 * dry;
+    out.data[q + 3] = 255 * Math.min(1, a * (0.9 + 0.2 * fine[i]));
+  }
+  sx.putImageData(out, 0, 0);
+  const map = L.track(new THREE.CanvasTexture(sc));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mat = L.mat({ map, transparent: true, depthWrite: false, roughness: 0.4, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+  const mesh = new THREE.Mesh(L.track(new THREE.PlaneGeometry(x1 - x0, z1 - z0)), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set((x0 + x1) / 2, 0.0035, (z0 + z1) / 2);
+  mesh.receiveShadow = true;
+  mesh.userData.noRay = true;
+  return mesh;
+}
+
 export function makeIdCard(L: LevelBuilder): THREE.Group {
   const g = new THREE.Group();
   const leather = L.mat({ color: 0x1f1813, roughness: 0.8 });
