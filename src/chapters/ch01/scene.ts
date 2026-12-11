@@ -47,6 +47,8 @@ export interface Ch01Scene {
   /** Inspect models (separate instances from the ones in the room). */
   models: Record<string, THREE.Object3D>;
   noah: THREE.Mesh;
+  /** Per-frame updates for small ambient motion in the level. */
+  animate: ((dt: number) => void)[];
   dispose(): void;
 }
 
@@ -60,6 +62,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
 
   const anchors: Record<string, THREE.Object3D> = {};
   const focus: Record<string, THREE.Vector3> = {};
+  const animate: ((dt: number) => void)[] = [];
 
   // ---------------------------------------------------------------- materials
   const corridorWall = L.mat({ map: P.plainPaint(L, '#7d8275', 3, 3, 1), roughness: 0.92 });
@@ -137,27 +140,44 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([-0.04, 1.0, -0.93], [0.04, 2.0, -0.89], frameMat, { shadow: false });
   }
 
-  // police tape: one strip torn and hanging across the 307 doorway, one
-  // across the north end of the corridor
-  const tape = L.mat({ map: P.tapeTex(L), roughness: 0.6, side: THREE.DoubleSide });
-  const strip = (len: number) => {
-    const m = new THREE.Mesh(L.track(new THREE.PlaneGeometry(len, 0.06)), tape);
-    m.userData.noRay = true;
-    return m;
-  };
+  // police tape. 307: the strip across the doorway was torn when the first
+  // officers went in; one end still taped to each side of the frame, hanging
+  // and stirring in the corridor draught. North end: two strands wall to wall,
+  // sagging, with two barricade stands in front (barricade.glb).
+  const tape = L.mat({ map: P.tapeTex(L), roughness: 0.45, metalness: 0, side: THREE.DoubleSide });
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const faceX = V(1, 0, 0);
+  const faceZ = V(0, 0, 1);
   {
-    const a = strip(1.2);
-    a.position.set(-1.05, 1.3, 3.0);
-    a.rotation.set(0, Math.PI / 2, -0.32);
-    L.root.add(a);
-    const b = strip(0.55);
-    b.position.set(-1.04, 1.0, 2.62);
-    b.rotation.set(0, Math.PI / 2, 1.2);
-    L.root.add(b);
-    const c = strip(2.2);
-    c.position.set(0, 1.05, 0.4);
-    c.rotation.z = 0.04;
-    L.root.add(c);
+    // each hanging end swings about the point where it is taped on
+    const hang = (at: THREE.Vector3, pts: THREE.Vector3[], phase: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.copy(at);
+      pivot.add(P.makeTape(L, tape, pts.map((p) => p.clone().sub(at)), faceX, { twist: 0.5, torn: true }));
+      L.root.add(pivot);
+      let t = phase;
+      animate.push((dt) => {
+        t += dt;
+        pivot.rotation.x = Math.sin(t * 0.9) * 0.05 + Math.sin(t * 2.3 + phase) * 0.02;
+        pivot.rotation.z = Math.sin(t * 0.7 + 1) * 0.03;
+      });
+    };
+    const fx = -1.07;
+    // from the top of the hinge side, sagging across, torn a third of the way
+    hang(V(fx, 1.62, 2.53), [V(fx, 1.62, 2.53), V(fx - 0.005, 1.48, 2.72), V(fx - 0.01, 1.16, 2.86), V(fx - 0.02, 0.88, 2.9)], 0);
+    // a lower strand: taped on the latch side, hanging nearly straight down
+    hang(V(fx, 1.08, 3.47), [V(fx, 1.08, 3.47), V(fx - 0.01, 0.94, 3.4), V(fx - 0.015, 0.68, 3.37), V(fx - 0.02, 0.5, 3.38)], 2);
+    // the tape ends stuck to the frame itself
+    L.root.add(P.makeTape(L, tape, [V(fx, 1.66, 2.5), V(fx, 1.62, 2.53), V(fx, 1.6, 2.55)], faceX, { width: 0.07 }));
+    L.root.add(P.makeTape(L, tape, [V(fx, 1.12, 3.5), V(fx, 1.08, 3.47), V(fx, 1.06, 3.45)], faceX, { width: 0.07 }));
+  }
+  {
+    // north end of the corridor: two strands, wall to wall, sagging under their own weight
+    for (const [y, sag, z] of [[1.08, 0.05, 0.4], [0.72, 0.035, 0.42]] as const) {
+      // run east to west so the lettering reads upright from the south (where the player comes from)
+      const pts = [V(1.08, y + 0.01, z), V(0.55, y - sag * 0.75, z - 0.01), V(0, y - sag, z), V(-0.55, y - sag * 0.8, z + 0.01), V(-1.08, y, z)];
+      L.root.add(P.makeTape(L, tape, pts, faceZ, { twist: 0.35 }));
+    }
     L.colliders.push({ minX: -1.1, maxX: 1.1, minZ: 0.36, maxZ: 0.44 });
   }
 
@@ -308,9 +328,22 @@ export function buildCh01(quality: Quality): Ch01Scene {
   }
   // the sentence on the wall, left of the bedroom doorway
   {
-    const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, 0.55)), P.scrawlMaterial(L));
-    w.position.set(-4.75, 1.62, 1.08);
+    // the words sit in the top 0.55 m, as before; the plane runs on down the wall
+    // so the blood can run with it
+    const { material, runEnds } = P.scrawlMaterial(L);
+    const top = 1.62 + 0.275;
+    const ppm = P.SCRAWL_W / 2.2;
+    const h = P.SCRAWL_H / ppm;
+    const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, h)), material);
+    w.position.set(-4.75, top - h / 2, 1.08);
+    w.userData.noRay = true;
     L.root.add(w);
+    const fresh = P.makeFreshDrips(
+      L,
+      runEnds.slice(0, 3).map((e) => new THREE.Vector3(-4.75 - 1.1 + e.x / ppm, top - e.y / ppm + 0.012, 1.083)),
+    );
+    L.root.add(fresh.group);
+    animate.push(fresh.update);
     anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
     focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
   }
@@ -489,7 +522,6 @@ export function buildCh01(quality: Quality): Ch01Scene {
     idcard: P.makeIdCard(L),
     phone: P.makePhone(L),
     photo: P.makePhoto(L),
-    cups: P.makeCups(L),
     recorder: P.makeRecorder(L),
   };
 
@@ -502,6 +534,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     focus,
     models,
     noah,
+    animate,
     dispose() {
       L.dispose();
       scene.clear();

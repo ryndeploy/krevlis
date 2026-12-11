@@ -28,6 +28,19 @@ export async function setDisplayMode(mode: DisplayMode): Promise<void> {
     /* request denied (no user gesture / iframe policy) — fall through to sync */
   }
   syncDisplayMode(native?.setFullscreen ? mode : undefined);
+  lockGameKeys();
+}
+
+/**
+ * In fullscreen, Chromium lets the page take keys the browser would otherwise
+ * keep (Ctrl+W, Ctrl+T, Ctrl+N...), so crouch-walking on Ctrl can't close the tab.
+ * Elsewhere this does nothing; the leave-page guard still asks first.
+ */
+function lockGameKeys(): void {
+  const kb = (navigator as Navigator & { keyboard?: { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+  if (!kb?.lock) return;
+  if (document.fullscreenElement) void kb.lock(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyT', 'KeyN', 'KeyQ', 'KeyR', 'Tab']).catch(() => {});
+  else kb.unlock?.();
 }
 
 function syncDisplayMode(forced?: DisplayMode): void {
@@ -37,7 +50,10 @@ function syncDisplayMode(forced?: DisplayMode): void {
 
 /** Keep the stored setting in step with F11 / Esc leaving fullscreen. */
 export function watchFullscreen(): void {
-  document.addEventListener('fullscreenchange', () => syncDisplayMode());
+  document.addEventListener('fullscreenchange', () => {
+    syncDisplayMode();
+    lockGameKeys();
+  });
 }
 
 /** Returns true if the process actually quit (native), false for the web fallback. */

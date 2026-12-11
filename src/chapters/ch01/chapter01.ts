@@ -24,7 +24,9 @@ type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
 const RAY_FAR = 2.3;
 /** How far small props are turned toward the camera when picked up. */
-const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, cups: 0.35, photo: 0.05 };
+const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, photo: 0.05 };
+/** Zoom (camera FOV) when looking at evidence in place; 0 = no zoom, just turn to it. */
+const FOCUS_FOV: Record<string, number> = { body: 46, cups: 0 };
 
 /**
  * CHAPTER 01 — THE FIRST FACE. Owns the level, the player and every
@@ -221,6 +223,7 @@ export class Chapter01 implements Layer {
     this.player.update(dt);
     this.inspect.update(dt);
     this.updateLights(dt, t);
+    for (const f of this.world.animate) f(dt);
     this.updateFocus();
     this.checkTriggers();
     this.runQueue();
@@ -439,7 +442,7 @@ export class Chapter01 implements Layer {
       body: tr(ev.detail),
       model,
       tilt: TILT[id],
-      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: id === 'body' ? 46 : 38 },
+      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: FOCUS_FOV[id] ?? 38 },
       action: id === 'recorder' ? (this.st.flags.tape ? null : 'play') : 'collect',
       collected: !fresh,
       onAction: () => (id === 'recorder' ? void this.playTape() : this.collect(id)),
@@ -508,12 +511,8 @@ export class Chapter01 implements Layer {
   private async observe(id: string): Promise<void> {
     const o = OBSERVATIONS[id];
     this.markExamined(id);
-    await this.openInspect({
-      kind: 'observation',
-      title: tr(o.name),
-      body: tr(o.body),
-      focus: { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: 44 },
-    });
+    // observations are just a passing thought: a subtitle, no inspect panel
+    await this.say([{ who: 'self', text: o.body }]);
   }
 
   private async lockedDoor(id: string): Promise<void> {

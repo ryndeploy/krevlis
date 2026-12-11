@@ -3,6 +3,8 @@ import { settings, type GameAction } from '../systems/settings';
 import type { Surface } from '../systems/audio';
 import type { Collider, SurfaceZone } from './types';
 
+const CROUCH_ALT = ['ControlLeft', 'KeyC'];
+
 const RADIUS = 0.26;
 const EYE = 1.62;
 const EYE_CROUCH = 1.12;
@@ -47,7 +49,20 @@ export class Player {
   private stride = 0;
   private fovKick = 0;
   private readonly unsub: () => void;
-  private readonly onKeyDown = (e: KeyboardEvent) => this.held.add(e.code);
+  private readonly onKeyDown = (e: KeyboardEvent) => {
+    this.held.add(e.code);
+    // crouching on Ctrl turns W/S/D/F... into browser shortcuts: swallow the ones
+    // the page is allowed to (Ctrl+S save page, Ctrl+D bookmark, Ctrl+F find...).
+    // Ctrl+W can't be blocked here: see the fullscreen keyboard lock and the
+    // leave-page guard below.
+    if (e.ctrlKey && this.enabled && this.locked) e.preventDefault();
+  };
+  /** Asks before the tab closes mid-game (Ctrl+W while crouch-walking). */
+  private readonly onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (!this.enabled) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
   private readonly onKeyUp = (e: KeyboardEvent) => this.held.delete(e.code);
   private readonly onBlur = () => this.held.clear();
   private readonly onMouse = (e: MouseEvent) => this.look(e);
@@ -62,6 +77,7 @@ export class Player {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
     document.addEventListener('mousemove', this.onMouse);
     document.addEventListener('pointerlockchange', this.onLockChange);
     this.unsub = settings.subscribe(() => this.refreshFov());
@@ -123,7 +139,15 @@ export class Player {
   }
 
   private down(action: GameAction): boolean {
-    return this.held.has(settings.get().controls.keys[action]);
+    const keys = settings.get().controls.keys;
+    if (this.held.has(keys[action])) return true;
+    // crouch also answers to both of its usual keys (L-Ctrl and C), unless the
+    // player has put the other one on a different action
+    if (action === 'crouch') {
+      const taken = new Set(Object.values(keys));
+      return CROUCH_ALT.some((k) => !taken.has(k) && this.held.has(k));
+    }
+    return false;
   }
 
   update(dt: number): void {
@@ -216,6 +240,7 @@ export class Player {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('mousemove', this.onMouse);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.unsub();

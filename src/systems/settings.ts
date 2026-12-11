@@ -74,8 +74,9 @@ export function defaultSettings(): Settings {
         moveLeft: 'KeyA',
         moveRight: 'KeyD',
         run: 'ShiftLeft',
-        // not Ctrl: Ctrl+W would close the browser tab mid-crouch-walk
-        crouch: 'KeyC',
+        // L-Ctrl (C works too). Ctrl+W would close the tab mid-crouch-walk: the
+        // game locks those keys in fullscreen and asks before the page unloads
+        crouch: 'ControlLeft',
         interact: 'KeyE',
         flashlight: 'KeyF',
         caseBoard: 'Tab',

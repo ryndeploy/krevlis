@@ -211,7 +211,7 @@ export class InspectView implements Layer {
       while (yaw - from > Math.PI) from += Math.PI * 2;
       while (yaw - from < -Math.PI) from -= Math.PI * 2;
       this.focusFrom = { yaw: from, pitch: this.player.pitch, fov: this.player.camera.fov };
-      this.focusTo = { yaw, pitch, fov: req.focus.fov };
+      this.focusTo = { yaw, pitch, fov: req.focus.fov || this.player.camera.fov };
       this.focusT = 0;
     }
     // left click acts (log / play) in every inspect view; a drag only rotates

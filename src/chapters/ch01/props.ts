@@ -188,11 +188,17 @@ function noiseField(w: number, h: number, cell: number, r: () => number): Float3
  * The sentence on the living room wall, written in blood with a finger, in a
  * hurry: uneven strokes that thin out as the blood runs low, smears where the
  * finger slid, a few drips, spatter, and blood soaked into the wall's grain.
- * Returns the material (colour + roughness + bump), same plane and placement.
+ * The canvas is taller than the words: the top SCRAWL_TEXT_H px hold the line,
+ * the rest is wall below it for the runs. Same scale both ways (931 px/m).
+ * Returns the material plus the canvas points where runs end, for fresh drips.
  */
-export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
-  const W = 2048;
-  const H = 512;
+export const SCRAWL_W = 2048;
+export const SCRAWL_H = 1210;
+const SCRAWL_TEXT_H = 512;
+export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardMaterial; runEnds: { x: number; y: number }[] } {
+  const W = SCRAWL_W;
+  const H = SCRAWL_H;
+  const TH = SCRAWL_TEXT_H;
   const r = rng(9);
   const text = KO() ? '그날 일은 그냥 묻어 둬' : 'LEAVE THAT DAY BURIED';
   const chars = [...text];
@@ -228,7 +234,7 @@ export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
     const t = g / Math.max(1, glyphs - 1); // 0 = first letter (most blood) .. 1 = last
     g++;
     const cx = x + cw / 2 + (r() - 0.5) * 10;
-    const cy = H * 0.44 + (r() - 0.5) * 22 + t * 14 - (x / W) * 20; // drifts as the arm tires
+    const cy = TH * 0.44 + (r() - 0.5) * 22 + t * 14 - (x / W) * 20; // drifts as the arm tires
     const rot = (r() - 0.5) * 0.12 - 0.03;
     const sc = 0.92 + r() * 0.14;
     m.save();
@@ -264,30 +270,41 @@ export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
     }
   }
   m.globalAlpha = 1;
-  // drips: only from a few heavy strokes, uneven width, a bead at the end
+  // runs: blood too thick for the wall runs straight down under gravity. Early
+  // letters had the most blood and run longest; a run swells where it paused,
+  // narrows as it empties, and ends in a bead. Some reach well below the line.
+  const runEnds: { x: number; y: number }[] = [];
+  m.fillStyle = '#fff';
   for (const e of ends) {
-    if (r() > 0.62 - e.t * 0.3) continue;
-    let dx = e.x + (r() - 0.5) * size * 0.5;
-    let dy = e.y - 8;
-    let w0 = 5 + r() * 5 * (1 - e.t);
-    const len = 25 + r() * 120 * (1 - e.t * 0.6);
-    m.fillStyle = '#fff';
-    for (let s = 0; s < len; s += 1.5) {
-      const w = w0 * (1 - (s / len) * 0.55) * (0.85 + r() * 0.3);
-      m.globalAlpha = 0.85;
+    const n = Math.floor((1 - e.t) * 3.6 + r() * 2.2);
+    for (let k = 0; k < n; k++) {
+      let dx = e.x + (r() - 0.5) * size * 0.6;
+      const dy = e.y - size * (0.05 + r() * 0.25);
+      const w0 = (8 + r() * 10) * (1 - 0.4 * e.t) * (k === 0 ? 1.3 : 1);
+      const len = Math.min(H - dy - 24, (110 + r() * 640) * (1 - e.t * 0.5));
+      const pause = r() * len;
+      const ph = r() * 6;
+      let w = w0;
+      for (let s2 = 0; s2 < len; s2 += 1.2) {
+        const f = s2 / len;
+        w = w0 * (1 - 0.55 * f) * (1 + 0.12 * Math.sin(s2 * 0.045 + ph)) * (1 + 0.5 * Math.exp(-(((s2 - pause) / 9) ** 2)));
+        m.globalAlpha = 1 - 0.15 * f;
+        m.beginPath();
+        m.ellipse(dx, dy + s2, w / 2, 1.4, 0, 0, Math.PI * 2);
+        m.fill();
+        dx += (r() - 0.5) * 0.45;
+      }
+      m.globalAlpha = 0.95;
       m.beginPath();
-      m.ellipse(dx, dy + s, w / 2, 1.6, 0, 0, Math.PI * 2);
+      m.ellipse(dx, dy + len + w * 0.35, w * 0.85, w * 1.15, 0, 0, Math.PI * 2);
       m.fill();
-      dx += (r() - 0.5) * 0.6;
+      if (len > 140) runEnds.push({ x: dx, y: dy + len });
     }
-    m.beginPath();
-    m.ellipse(dx, dy + len, w0 * 0.55, w0 * 0.7, 0, 0, Math.PI * 2);
-    m.fill();
   }
   // spatter and stray finger marks around the words
   for (let k = 0; k < 70; k++) {
     const px = W * 0.08 + r() * W * 0.84;
-    const py = H * 0.1 + r() * H * 0.8;
+    const py = TH * 0.1 + r() * TH * 0.8;
     const rad = r() < 0.85 ? 1 + r() * 3.5 : 6 + r() * 10;
     m.globalAlpha = rad > 5 ? 0.25 + r() * 0.3 : 0.6 + r() * 0.4;
     const ang = r() * Math.PI;
@@ -350,7 +367,9 @@ export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
     let cov = 0;
     if (a > 0.01) {
       const xt = (i % W) / W; // blood runs out toward the end of the line
-      const thin = 0.15 + 0.35 * xt + 0.18 * big[i];
+      // runs below the words are thick, wet-laid blood: they don't break up as much
+      const below = Math.min(1, Math.max(0, ((i / W) - TH * 0.6) / 60));
+      const thin = (0.15 + 0.35 * xt + 0.18 * big[i]) * (1 - 0.7 * below);
       // the wall's grain takes the blood unevenly: gaps where it's thin
       cov = Math.min(1, Math.max(0, (a - thin * (0.6 - wall)) / 0.35));
       cov *= 0.75 + 0.25 * Math.max(0, 1 - Math.abs(wall) * 1.4);
@@ -387,7 +406,7 @@ export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
     tx.minFilter = THREE.LinearMipmapLinearFilter;
     tx.generateMipmaps = true;
   }
-  return L.mat({
+  const material = L.mat({
     map,
     roughnessMap: roughTex,
     roughness: 1,
@@ -397,6 +416,62 @@ export function scrawlMaterial(L: LevelBuilder): THREE.MeshStandardMaterial {
     transparent: true,
     depthWrite: false,
   });
+  runEnds.sort((a, b) => b.y - a.y);
+  return { material, runEnds };
+}
+
+/**
+ * Still-wet blood creeping down from the end of a run, very slowly, then
+ * stopping as it dries; after a while another bead starts. Each drip is a thin
+ * plane whose texture slides down (a bead with its trail above it), so the
+ * bead keeps its shape instead of stretching.
+ */
+export function makeFreshDrips(L: LevelBuilder, at: THREE.Vector3[]): { group: THREE.Group; update: (dt: number) => void } {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgb(112,15,10)';
+  // v 0..0.25 (canvas bottom) stays empty; bead at ~0.3; trail up to the top
+  const beadY = 256 * 0.7;
+  for (let y = 0; y < beadY; y++) {
+    const w = 3.2 + 1.2 * (y / beadY);
+    g.globalAlpha = 0.85;
+    g.fillRect(16 - w, y, w * 2, 1);
+  }
+  g.globalAlpha = 1;
+  g.beginPath();
+  g.ellipse(16, beadY, 6.5, 9, 0, 0, Math.PI * 2);
+  g.fill();
+  const base = L.track(new THREE.CanvasTexture(c));
+  base.colorSpace = THREE.SRGBColorSpace;
+  base.wrapS = base.wrapT = THREE.ClampToEdgeWrapping;
+  const group = new THREE.Group();
+  const drips = at.map((p, i) => {
+    const len = 0.16 + (i % 3) * 0.05;
+    const geo = L.track(new THREE.PlaneGeometry(0.016, len));
+    geo.translate(0, -len / 2, 0);
+    const map = L.track(base.clone());
+    map.needsUpdate = true;
+    const mat = L.mat({ map, transparent: true, depthWrite: false, roughness: 0.22, metalness: 0 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(p);
+    mesh.userData.noRay = true;
+    group.add(mesh);
+    return { map, mat, t: -i * 9 - 3, dur: 38 + i * 11 };
+  });
+  const update = (dt: number) => {
+    for (const d of drips) {
+      d.t += dt;
+      const k = Math.max(0, d.t) / d.dur;
+      // creeps, slowing as it thickens and dries; holds; fades; starts over
+      const ease = 1 - (1 - Math.min(1, k)) ** 2.2;
+      d.map.offset.y = -0.75 + 0.75 * ease;
+      d.mat.opacity = k < 1.6 ? 1 : Math.max(0, 1 - (k - 1.6) * 4);
+      if (k > 1.9) d.t = -6 - Math.random() * 14;
+    }
+  };
+  return { group, update };
 }
 
 // ---------------------------------------------------------------- props
@@ -751,20 +826,93 @@ export function makeMarker(L: LevelBuilder, n: number): THREE.Mesh {
   return m;
 }
 
+/** One repeat of police tape (0.9 m): black edge bands, bold lettering, a little grime. */
 export function tapeTex(L: LevelBuilder): THREE.CanvasTexture {
-  return canvasTex(
+  const tex = canvasTex(
     L,
-    512,
-    64,
+    1024,
+    80,
     (c) => {
-      c.fillStyle = '#b89a22';
-      c.fillRect(0, 0, 512, 64);
-      c.fillStyle = '#121212';
-      c.font = `700 30px ${MONO}`;
-      c.fillText('POLICE LINE  DO NOT CROSS', 18, 43);
+      // brighter and more saturated than real tape: the CCTV pass bleaches it
+      c.fillStyle = '#ffc800';
+      c.fillRect(0, 0, 1024, 80);
+      c.fillStyle = '#0d0d0b';
+      c.fillRect(0, 0, 1024, 7);
+      c.fillRect(0, 73, 1024, 7);
+      c.font = `800 40px "Arial Black", Impact, ${MONO}`;
+      c.textBaseline = 'middle';
+      c.fillText('POLICE LINE', 24, 41);
+      c.fillText('DO NOT CROSS', 24 + c.measureText('POLICE LINE').width + 70, 41);
+      // dirt and creases: darker smudges, lighter stretch marks across the width
+      const r = rng(5);
+      for (let i = 0; i < 90; i++) {
+        c.globalAlpha = 0.05 + r() * 0.08;
+        c.fillStyle = r() < 0.7 ? '#3a2e10' : '#fff6c0';
+        c.fillRect(r() * 1024, 0, 1 + r() * 4, 80);
+      }
+      c.globalAlpha = 1;
     },
     [1, 1],
   );
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Police tape as a real ribbon through the given points (Catmull-Rom), 7.5 cm
+ * wide, its face turned toward `face` and twisting along the way. `torn` cuts
+ * the far end ragged.
+ */
+export function makeTape(
+  L: LevelBuilder,
+  mat: THREE.Material,
+  pts: THREE.Vector3[],
+  face: THREE.Vector3,
+  opts: { twist?: number; torn?: boolean; width?: number } = {},
+): THREE.Mesh {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const len = curve.getLength();
+  const n = Math.max(8, Math.ceil(len / 0.03));
+  const hw = (opts.width ?? 0.075) / 2;
+  const twist = opts.twist ?? 0;
+  const r = rng(Math.round(len * 1000));
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const T = new THREE.Vector3();
+  const S = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const p = curve.getPointAt(u);
+    curve.getTangentAt(u, T);
+    S.crossVectors(T, face).normalize();
+    if (S.lengthSq() < 1e-6) S.set(0, 1, 0);
+    S.applyAxisAngle(T, Math.sin(u * Math.PI * 1.3 + len) * twist);
+    let ea = 0;
+    let eb = 0;
+    if (opts.torn && i === n) {
+      ea = (r() - 0.2) * 0.04; // ragged: the two edges tore at different lengths
+      eb = (r() - 0.8) * 0.04;
+    }
+    pos.push(p.x + S.x * hw + T.x * ea, p.y + S.y * hw + T.y * ea, p.z + S.z * hw + T.z * ea);
+    pos.push(p.x - S.x * hw + T.x * eb, p.y - S.y * hw + T.y * eb, p.z - S.z * hw + T.z * eb);
+    const s = (u * len) / 0.9;
+    uv.push(s, 1, s, 0);
+    if (i < n) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(L.track(geo), mat);
+  m.castShadow = L.castShadows;
+  m.userData.noRay = true;
+  return m;
 }
 
 export function plateTex(L: LevelBuilder, text: string): THREE.CanvasTexture {
