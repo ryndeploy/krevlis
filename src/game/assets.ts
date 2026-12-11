@@ -48,13 +48,33 @@ export interface AssetReport {
 
 const MODEL_BASE = './assets/models/';
 
+/** claude.ai artifact build: models come as {"glb": base64} (see vite.config.ts). */
+const ARTIFACT = import.meta.env.MODE === 'artifact';
+
 let loader: GLTFLoader | null = null;
 function getLoader(): GLTFLoader {
   if (!loader) {
     loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
+    if (ARTIFACT) {
+      // the artifact page may not fetch() blob: URLs, but <img> may show them:
+      // decode embedded textures through TextureLoader instead of ImageBitmapLoader
+      loader.register((parser) => {
+        parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+        return { name: 'krevlis_img_textures' };
+      });
+    }
   }
   return loader;
+}
+
+/** Fetch a wrapped model (our own file, allowed), decode it in memory, parse it. */
+async function loadWrapped(url: string): Promise<GLTF> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const { glb } = (await res.json()) as { glb: string };
+  const bin = Uint8Array.from(atob(glb), (c) => c.charCodeAt(0));
+  return getLoader().parseAsync(bin.buffer, MODEL_BASE);
 }
 
 /** Marks code-built objects and colliders as the fallback for an asset tag. */
@@ -85,12 +105,10 @@ export async function loadAssets(defs: AssetDef[], t: AssetTargets): Promise<Ass
 }
 
 async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
-  // the artifact build stores models as embedded glTF (.gltf.json), see vite.config.ts
-  const file = import.meta.env.MODE === 'artifact' ? def.file.replace(/\.glb$/, '.gltf.json') : def.file;
-  const url = MODEL_BASE + file;
+  const url = MODEL_BASE + def.file + (ARTIFACT ? '.json' : '');
   let gltf: GLTF;
   try {
-    gltf = await getLoader().loadAsync(url);
+    gltf = ARTIFACT ? await loadWrapped(url) : await getLoader().loadAsync(url);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     console.error(`[assets] ${def.id} (${url}) failed to load — keeping the code-built fallback.`, e);
