@@ -72,21 +72,50 @@ function getLoader(): GLTFLoader {
 }
 
 /**
- * Merges plain (unnamed, non-skinned) meshes that share a parent and a material into one mesh.
- * Named nodes (COL_, INSPECT_, CAM_, DOOR_, ITEM_ ...) are never touched, so bindings keep working.
- * The look is unchanged; the GPU just gets fewer draw calls.
+ * Node names the game looks up or moves on its own. A mesh under any of these (doors and hinges, fridge
+ * doors and drawers, inspectable items, evidence, props swapped in by id, skins painted at run time,
+ * collision and camera markers) is never merged, even when the mesh itself has no name.
  */
-function mergeStaticMeshes(root: THREE.Object3D): void {
+const KEEP_SEPARATE = /^(COL_|INSPECT_|CAM_|DOOR_|ITEM_|PROP_|SKIN_|DRAWER_|HINGE_|ANIM_)/;
+
+/** Merge statistics of the last loadAssets call (read by the dev console and the perf check). */
+export const mergeStats = { before: 0, after: 0, groups: 0 };
+
+/** Dev only: `?nomerge` in the address loads the models without merging, to compare. */
+const NO_MERGE = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nomerge');
+
+/**
+ * Merges plain meshes that share a parent and a material into one mesh, so the GPU gets fewer draw
+ * calls. The look is unchanged (the same material, geometry baked in place).
+ * A mesh stays on its own when any of these holds:
+ * - it, or any node above it inside the model, is named for the game (KEEP_SEPARATE), or is animated
+ *   (a track in the file targets it or a node above it);
+ * - it is hidden, skinned, has morph targets, several materials, or any userData;
+ * - its parent is marked noMerge.
+ */
+function mergeStaticMeshes(root: THREE.Object3D, animated: Set<string>): void {
+  const keep = (o: THREE.Object3D): boolean => {
+    for (let n: THREE.Object3D | null = o; n && n !== root; n = n.parent) {
+      if (n.name && (KEEP_SEPARATE.test(n.name) || animated.has(n.name) || animated.has(n.uuid))) return true;
+      if (!n.visible) return true;
+    }
+    return false;
+  };
   const groups = new Map<string, THREE.Mesh[]>();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.name !== '' || !m.parent || m.parent.userData.noMerge) return;
-    if (Array.isArray(m.material) || Object.keys(m.userData).length) return;
+    if (!m.isMesh) return;
+    mergeStats.before++;
+    mergeStats.after++;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh || m.name !== '' || !m.parent || m.parent.userData.noMerge) return;
+    if (Array.isArray(m.material) || Object.keys(m.userData).length || m.morphTargetInfluences) return;
+    if (keep(m)) return;
     const key = m.parent.uuid + '|' + m.material.uuid;
     const list = groups.get(key);
     if (list) list.push(m); else groups.set(key, [m]);
   });
-  for (const list of groups.values()) {
+  let removed = 0;
+  if (!NO_MERGE) for (const list of groups.values()) {
     if (list.length < 2) continue;
     const geos = list.map((m) => {
       const g = m.geometry.clone();
@@ -101,8 +130,14 @@ function mergeStaticMeshes(root: THREE.Object3D): void {
     mesh.castShadow = first.castShadow;
     mesh.receiveShadow = first.receiveShadow;
     first.parent!.add(mesh);
-    for (const m of list) m.removeFromParent();
+    for (const m of list) {
+      m.removeFromParent();
+      m.geometry.dispose(); // the source geometry is baked into the merged one
+    }
+    removed += list.length - 1;
+    mergeStats.groups++;
   }
+  mergeStats.after -= removed;
 }
 
 /** Fetch a wrapped model (our own file, allowed), decode it in memory, parse it. */
@@ -175,7 +210,9 @@ async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
     t.transform(root);
     root.updateMatrixWorld(true);
   }
-  mergeStaticMeshes(root);
+  const animated = new Set<string>();
+  for (const clip of gltf.animations) for (const tr of clip.tracks) animated.add(tr.name.split('.')[0]);
+  mergeStaticMeshes(root, animated);
 
   const box = new THREE.Box3();
   const special: THREE.Object3D[] = [];

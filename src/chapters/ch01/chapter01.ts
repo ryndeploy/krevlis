@@ -18,7 +18,7 @@ import type { Interactable } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, LINES, LOG, OBJECTIVES, OBSERVATIONS } from './data';
 import type { FridgeItem } from './props';
-import { loadAssets } from '../../game/assets';
+import { loadAssets, mergeStats } from '../../game/assets';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
@@ -138,7 +138,7 @@ export class Chapter01 implements Layer {
     if (pose) this.player.place(pose.x, pose.z, pose.yaw, pose.pitch);
     else this.player.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
     // dev server only: lets a tester jump to a spot from the console (stripped from builds)
-    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this };
+    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this, merge: mergeStats };
 
     this.hud = new Hud(this.stage);
     this.dialogue = new Dialogue(this.hud);
