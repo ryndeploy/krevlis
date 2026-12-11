@@ -317,18 +317,22 @@ export function buildCh01(quality: Quality): Ch01Scene {
     leaf.rotation.y = Math.PI + 0.12; // a little past square to the wall
     L.root.add(leaf);
     L.colliders.push({ minX: -1.1, maxX: -0.14, minZ: 2.36, maxZ: 2.56 });
-    // the cut chain: plate on the frame, three links hanging
+    // the cut chain guard, on the leaf's inner face by the lock edge: the slide rail screwed to the door,
+    // and the chain hanging from it, cut short. It moves with the leaf (all in leaf space).
     const chainMat = metal;
-    L.box([-1.22, 1.42, 3.4], [-1.2, 1.5, 3.48], chainMat, { shadow: false });
+    L.box([-0.86, 1.44, -0.034], [-0.72, 1.47, -0.025], chainMat, { parent: leaf, shadow: false }); // rail
+    L.box([-0.75, 1.435, -0.04], [-0.73, 1.475, -0.034], chainMat, { parent: leaf, shadow: false }); // slide knob
     const link = L.track(new THREE.TorusGeometry(0.012, 0.0025, 6, 10));
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const m = new THREE.Mesh(link, chainMat);
-      m.position.set(-1.235, 1.43 - i * 0.021, 3.44);
+      m.position.set(-0.74, 1.425 - i * 0.021, -0.045);
       m.rotation.set(0, i % 2 ? Math.PI / 2 : 0, 0);
-      L.root.add(m);
+      leaf.add(m);
     }
-    anchors.chain = L.proxy([-1.3, 1.4, 3.38], [0.2, 0.4, 0.3]);
-    focus.chain = new THREE.Vector3(-1.22, 1.42, 3.44);
+    leaf.updateMatrixWorld(true);
+    const chainAt = leaf.localToWorld(new THREE.Vector3(-0.78, 1.4, -0.05));
+    anchors.chain = L.proxy([chainAt.x, chainAt.y, chainAt.z], [0.3, 0.4, 0.3]);
+    focus.chain = chainAt.clone();
   }
 
   // ---------------------------------------------------------------- living room
