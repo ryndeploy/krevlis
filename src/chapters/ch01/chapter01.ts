@@ -3,7 +3,7 @@ import { h, input, sleep, type Layer } from '../../core/stage';
 import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
-import { formatPlayTime, normalizeState, putSave, savesArePersistent, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
+import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Dialogue, type Line } from '../../game/dialogue';
@@ -14,10 +14,11 @@ import { PHONE_CONTENT, PHONE_FOCUS } from './phoneData';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
-import type { Interactable } from '../../game/types';
+import type { Interactable, InventoryItem } from '../../game/types';
+import { CallCard, CallLogPanel, type Caller } from '../../game/myPhone';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
-import { EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, LINES, LOG, OBJECTIVES, OBSERVATIONS } from './data';
-import type { FridgeItem } from './props';
+import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RELATED, START_ITEMS } from './data';
+import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
@@ -78,6 +79,11 @@ export class Chapter01 implements Layer {
   private expectUnlock = false;
   private disposed = false;
   private dripTimer = 0;
+  /** Aaron's phone on screen (incoming / in-call card). */
+  private call!: CallCard;
+  /** Run after the open panel closes (an item used from the inventory that opens something else). */
+  private afterPanel: (() => void) | null = null;
+  private davidRetry = 0;
   private endRoot: HTMLElement | null = null;
   private unsubSettings: () => void = () => {};
   private readonly onLockChange = () => this.lockChanged();
@@ -93,12 +99,14 @@ export class Chapter01 implements Layer {
   ) {
     this.st = normalizeState(save.state);
     this.playTime = save.playTimeSec;
+    for (const id of START_ITEMS) if (!this.st.inventory.some((e) => e.id === id)) this.st.inventory.push({ id, at: '04:38', used: 0 });
   }
 
   // ================================================================ lifecycle
 
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
+    await preloadPhoto();
     this.world = buildCh01(quality);
     // Blender models; a missing/broken file keeps the code-built stand-in
     await loadAssets(CH01_ASSETS, this.world);
@@ -141,6 +149,7 @@ export class Chapter01 implements Layer {
     if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this, merge: mergeStats };
 
     this.hud = new Hud(this.stage);
+    this.call = new CallCard(this.stage);
     this.dialogue = new Dialogue(this.hud);
     this.inspect = new InspectView(this.stage, this.cctv, this.player);
     this.buildInteractables();
@@ -197,6 +206,8 @@ export class Chapter01 implements Layer {
     this.panel?.close(false);
     this.inspect.dispose();
     this.phoneView?.dispose();
+    this.call.dispose();
+    clearTimeout(this.davidRetry);
     this.hud.dispose();
     this.endRoot?.remove();
     this.player.dispose();
@@ -355,6 +366,8 @@ export class Chapter01 implements Layer {
       if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) void this.finishChapter();
       return true;
     }
+    // a ringing or live call takes its own keys (E answer, Q decline / end) before anything else
+    if ((this.mode === 'play' || this.mode === 'event') && !e.repeat && this.call.onKey(e, k.interact)) return true;
     if (e.code === 'Escape') {
       if (this.mode === 'play' || this.mode === 'event') this.openPause();
       return true;
@@ -366,8 +379,7 @@ export class Chapter01 implements Layer {
       return true;
     }
     if (e.code === k.flashlight) {
-      this.flashOn = !this.flashOn;
-      audio.click();
+      this.toggleFlashlight();
       return true;
     }
     if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
@@ -381,6 +393,10 @@ export class Chapter01 implements Layer {
     }
     if (e.code === k.notebook) {
       this.openCase('log');
+      return true;
+    }
+    if (e.code === 'KeyI') {
+      this.openCase('items');
       return true;
     }
     if (e.code === 'KeyO') {
@@ -416,9 +432,20 @@ export class Chapter01 implements Layer {
 
   private caseSource(): CaseSource {
     return {
+      items: () => this.inventoryItems(),
+      useItem: (id) => this.useItem(id),
       evidence: () => this.st.evidence.map((id) => EVIDENCE_BY_ID.get(id)!).filter(Boolean),
       evidenceTotal: EVIDENCE.length,
       photo: (id) => this.st.photos[id],
+      evidenceAt: (id) => this.st.evidenceAt[id] ?? LOG[id]?.time,
+      related: (id) =>
+        RELATED.filter((r) => r.a === id || r.b === id)
+          .map((r) => ({ other: r.a === id ? r.b : r.a, why: r.why }))
+          .filter((r) => this.st.evidence.includes(r.other))
+          .map((r) => {
+            const ev = EVIDENCE_BY_ID.get(r.other)!;
+            return { id: ev.id, no: ev.no, name: ev.name, why: r.why };
+          }),
       log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
       objective: () => this.currentObjective(),
       completed: () => this.completedObjectives(),
@@ -437,6 +464,141 @@ export class Chapter01 implements Layer {
       this.panel = null;
       this.mode = prev === 'event' ? 'event' : 'play';
       this.hud.setCrosshair(true);
+      const next = this.afterPanel;
+      this.afterPanel = null;
+      if (next) next();
+      else void this.relock();
+    };
+    p.open();
+  }
+
+  // ================================================================ inventory
+
+  /** The game clock: the call-out was 04:38; a minute played is a minute on the scene. */
+  private clock(): string {
+    const m = 4 * 60 + 38 + Math.floor(this.playTime / 60);
+    return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+
+  private hasItem(id: string): boolean {
+    return this.st.inventory.some((e) => e.id === id);
+  }
+
+  private inventoryItems(): InventoryItem[] {
+    const missed = this.st.calls.filter((c) => c.status === 'missed').length;
+    return this.st.inventory
+      .map((e) => {
+        const d = ITEMS_BY_ID.get(e.id);
+        if (!d) return null;
+        const it: InventoryItem = { id: d.id, name: d.name, summary: d.summary, detail: d.detail, place: d.place, at: e.at, used: e.used, usable: d.use !== null };
+        if (d.use === 'flashlight') {
+          it.state = this.flashOn ? { ko: '켜짐', en: 'On' } : { ko: '꺼짐', en: 'Off' };
+          it.useLabel = this.flashOn ? { ko: '끄기', en: 'Turn off' } : { ko: '켜기', en: 'Turn on' };
+        } else if (d.use === 'phone') {
+          it.useLabel = { ko: '통화 기록 보기', en: 'Call history' };
+          if (missed) it.state = { ko: `부재중 전화 ${missed}통`, en: `${missed} missed` };
+        } else if (d.use === 'notebook') it.useLabel = { ko: '수사 기록 펼치기', en: 'Open the case log' };
+        return it;
+      })
+      .filter((x): x is InventoryItem => x !== null)
+      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id));
+  }
+
+  /** Uses an inventory item. Returns true when the case file should close for what the item opens. */
+  private useItem(id: string): boolean {
+    const d = ITEMS_BY_ID.get(id);
+    const e = this.st.inventory.find((x) => x.id === id);
+    if (!d || !e || !d.use) return false;
+    e.used++;
+    void this.autosave();
+    if (d.use === 'flashlight') {
+      this.toggleFlashlight();
+      return false;
+    }
+    if (d.use === 'notebook') {
+      this.afterPanel = () => this.openCase('log');
+      return true;
+    }
+    this.afterPanel = () => this.openCallLog();
+    return true;
+  }
+
+  private toggleFlashlight(): void {
+    this.flashOn = !this.flashOn;
+    audio.click();
+  }
+
+  // ================================================================ Aaron's phone
+
+  private caller(id: string): Caller | undefined {
+    return CALLERS[id];
+  }
+
+  private logCall(who: string, status: CallStatus, dur: number): void {
+    this.st.calls.push({ who, status, at: this.clock(), dur });
+    void this.autosave();
+  }
+
+  /**
+   * A call to Aaron's phone: it rings, the player answers or not. Answered, the lines play as the call
+   * (the player may hang up early). Every outcome goes to the call history. Without the phone, nothing rings.
+   */
+  private async phoneCall(who: string, lines: Line[]): Promise<CallStatus> {
+    const c = this.caller(who);
+    if (!c || !this.hasItem('my_phone')) return 'missed';
+    const stopBuzz = audio.phoneVibration();
+    const rang = await this.call.ring(c);
+    stopBuzz();
+    if (this.disposed) return 'missed';
+    if (rang !== 'answered') {
+      this.logCall(who, rang, 0);
+      if (rang === 'missed') this.hud.notice(t('call.missed'), 'log');
+      return rang;
+    }
+    return this.talk(who, lines, false);
+  }
+
+  /** The call itself (answered, or dialled out). */
+  private async talk(who: string, lines: Line[], outgoing: boolean): Promise<CallStatus> {
+    const c = this.caller(who)!;
+    this.call.connect(c, outgoing);
+    let cut = false;
+    this.call.onEnd = () => {
+      cut = true;
+      this.dialogue.cancel();
+    };
+    await this.say(lines);
+    const dur = this.call.seconds;
+    this.call.hangup();
+    this.call.onEnd = () => {};
+    if (this.disposed) return 'cut';
+    const status: CallStatus = cut ? 'cut' : outgoing ? 'outgoing' : 'answered';
+    this.logCall(who, status, dur);
+    return status;
+  }
+
+  private openCallLog(): void {
+    const prev = this.mode;
+    this.mode = 'panel';
+    this.hud.setCrosshair(false);
+    this.release();
+    const p = new CallLogPanel(this.stage, {
+      calls: () => this.st.calls,
+      caller: (id) => this.caller(id),
+      canCallBack: (id) => id === 'david' && !this.st.flags.david && !this.runningEvent && this.call.state === 'idle',
+      callBack: (id) => {
+        if (id === 'david') this.afterPanel = () => this.queue(() => this.davidCall('out'));
+      },
+    });
+    audio.inspectOpen();
+    this.panel = p;
+    p.onClose = () => {
+      this.panel = null;
+      this.mode = prev === 'event' ? 'event' : 'play';
+      this.hud.setCrosshair(true);
+      const next = this.afterPanel;
+      this.afterPanel = null;
+      next?.();
       void this.relock();
     };
     p.open();
@@ -540,6 +702,7 @@ export class Chapter01 implements Layer {
   private secureFromPhone(id: string): void {
     if (this.st.evidence.includes(id)) return;
     this.st.evidence.push(id);
+    this.st.evidenceAt[id] = LOG[id]?.time ?? this.clock();
     audio.pickup();
     if (LOG[id]) this.addLog(id);
     this.checkDavid();
@@ -550,6 +713,7 @@ export class Chapter01 implements Layer {
   private collect(id: string): void {
     if (this.st.evidence.includes(id)) return;
     this.st.evidence.push(id);
+    this.st.evidenceAt[id] = LOG[id]?.time ?? this.clock();
     this.capturePhoto(id);
     audio.pickup();
     this.inspect.markCollected();
@@ -568,8 +732,8 @@ export class Chapter01 implements Layer {
       if (this.inspect.showsModel) this.inspect.renderModel(this.lastT, 0);
       else this.cctv.render(this.world.scene, this.player.camera, this.lastT, 0);
       const src = this.cctv.renderer.domElement;
-      const W = 384;
-      const H = 216;
+      const W = 768;
+      const H = 432;
       const c = document.createElement('canvas');
       c.width = W;
       c.height = H;
@@ -765,12 +929,32 @@ export class Chapter01 implements Layer {
     void this.say(LINES.bodyFlash).then(() => this.ambience?.setTension(0.35));
   }
 
-  private async davidCall(): Promise<void> {
-    await sleep(2200);
-    const stopBuzz = audio.phoneVibration();
-    await sleep(2600);
-    stopBuzz();
-    await this.say(this.st.flags.tape ? LINES.davidCallAfterTape : LINES.davidCall);
+  /**
+   * David calls Aaron's phone. Answer and hear him out, and the story moves on. Miss, decline or hang up
+   * early, and he calls again a little later; the player can also call him back from the phone's history.
+   * mode 'in': he calls (after a short pause), 'retry': he calls again, 'out': Aaron calls him back.
+   */
+  private async davidCall(mode: 'in' | 'retry' | 'out' = 'in'): Promise<void> {
+    if (this.st.flags.david || this.disposed) return;
+    clearTimeout(this.davidRetry);
+    const lines = this.st.flags.tape ? LINES.davidCallAfterTape : LINES.davidCall;
+    let res: CallStatus;
+    if (mode === 'out') {
+      audio.phoneVibration()();
+      await sleep(1600);
+      res = await this.talk('david', lines, true);
+    } else {
+      await sleep(mode === 'in' ? 2200 : 400);
+      res = await this.phoneCall('david', lines);
+    }
+    if (this.disposed) return;
+    if (res !== 'answered' && res !== 'outgoing') {
+      // he will try again; meanwhile the history offers to call him back
+      this.davidRetry = window.setTimeout(() => {
+        if (!this.disposed && !this.st.flags.david) this.queue(() => this.davidCall('retry'));
+      }, 45000);
+      return;
+    }
     this.st.flags.david = true;
     this.addLog('david');
     this.setObjective();
@@ -893,6 +1077,9 @@ export class Chapter01 implements Layer {
       evidence: [...this.st.evidence],
       examined: [...this.st.examined],
       log: [...this.st.log],
+      inventory: this.st.inventory.map((e) => ({ ...e })),
+      evidenceAt: { ...this.st.evidenceAt },
+      calls: this.st.calls.map((c) => ({ ...c })),
       flags: { ...this.st.flags, davidQueued: false },
       chapter: 'ch01',
       scene: scene ?? this.stageName(),
@@ -900,7 +1087,7 @@ export class Chapter01 implements Layer {
     };
     const existing = slot === this.save.slot ? this.save : null;
     return {
-      version: 2,
+      version: 3,
       slot,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,

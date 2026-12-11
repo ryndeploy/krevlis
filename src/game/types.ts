@@ -55,3 +55,21 @@ export interface ObjectiveDef {
   id: string;
   text: Tx;
 }
+
+/** One of Aaron's own things, as the INVENTORY tab shows it. */
+export interface InventoryItem {
+  id: string;
+  name: Tx;
+  summary: Tx;
+  detail: Tx;
+  /** Where it came from. */
+  place: Tx;
+  /** Game clock "HH:MM" when acquired. */
+  at: string;
+  used: number;
+  usable: boolean;
+  /** Button text when it differs from "Use" (e.g. "Turn off"). */
+  useLabel?: Tx;
+  /** Short state line (e.g. "On", "1 missed call"). */
+  state?: Tx;
+}

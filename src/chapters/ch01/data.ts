@@ -163,6 +163,126 @@ EVIDENCE.push(
 
 export const EVIDENCE_BY_ID = new Map(EVIDENCE.map((e) => [e.id, e]));
 
+/**
+ * Evidence that bears on other evidence, shown as links in the case file. Each pair is written once and
+ * shown both ways. The note says what ties them (what Aaron noticed), never what it means.
+ */
+export const RELATED: { a: string; b: string; why: Tx }[] = [
+  { a: 'photo', b: 'ph_photo', why: { ko: '같은 사진. 가운데 얼굴이 똑같이 긁혀 있다.', en: 'The same photo, the same face scratched out.' } },
+  { a: 'photo', b: 'idcard', why: { ko: '둘 다 2021년. 사진은 겨울, 출입증은 그해 발급.', en: 'Both 2021: the photo that winter, the pass issued that year.' } },
+  { a: 'calendar', b: 'phone', why: { ko: '04:10 발신, 달력의 4:12. 2분 차이.', en: 'Called at 04:10; the calendar says 4:12. Two minutes apart.' } },
+  { a: 'chain', b: 'cups', why: { ko: '손님이 있었는데, 문은 안에서 걸려 있었다.', en: 'He had a guest, yet the door was chained from inside.' } },
+  { a: 'chain', b: 'ph_voice', why: { ko: '"문은 내가 잠갔다." 체인도 안에서 걸려 있었다.', en: '"I locked the door." The chain was on from inside too.' } },
+  { a: 'recorder', b: 'ph_voice', why: { ko: '둘 다 녹음된 목소리. 감정 의뢰 대상.', en: 'Both are recorded voices. Both go for analysis.' } },
+  { a: 'scrawl', b: 'ph_msg', why: { ko: '"그 얘기 다시는" / "그날 일은 묻어 둬". 같은 일을 말한다.', en: '"Never talk about that again" / "Leave that day buried". The same thing.' } },
+  { a: 'cups', b: 'ph_msg', why: { ko: '"4시 전에 끝내자." 그리고 컵이 두 개.', en: '"Let\'s finish by four." And two cups.' } },
+  { a: 'body', b: 'idcard', why: { ko: '신원 확인. 네이선 콜.', en: 'Identification: Nathan Cole.' } },
+];
+
+// ------------------------------------------------------------------ inventory (Aaron's own things)
+
+/** What an inventory item does when used. */
+export type ItemUse = 'phone' | 'flashlight' | 'notebook' | null;
+
+export interface ItemDef {
+  id: string;
+  name: Tx;
+  summary: Tx;
+  detail: Tx;
+  use: ItemUse;
+  /** Where it came from, when it was not found at the scene. */
+  place: Tx;
+}
+
+/** Aaron's own things. Kept apart from evidence: these are tools, not findings. */
+export const ITEMS: ItemDef[] = [
+  {
+    id: 'my_phone',
+    name: { ko: '휴대폰', en: 'Phone' },
+    summary: { ko: '업무용. 통화 기록과 부재중 전화.', en: 'Work phone. Calls and missed calls.' },
+    detail: {
+      ko: '경찰서에서 지급한 업무용 휴대폰. 오전 4시 12분, 이 전화로 출동 연락을 받았다.\n배터리 61%. 신호는 약하다.',
+      en: 'Department-issued work phone. At 4:12 a.m. the call-out came on this.\nBattery 61%. Weak signal.',
+    },
+    use: 'phone',
+    place: { ko: '소지품 — 출동 전부터', en: 'Carried — since before the call-out' },
+  },
+  {
+    id: 'flashlight',
+    name: { ko: '손전등', en: 'Flashlight' },
+    summary: { ko: '알루미늄 손전등. 켜고 끈다.', en: 'Aluminium flashlight. On and off.' },
+    detail: {
+      ko: '현장용 알루미늄 손전등. 스위치가 뻑뻑하다.\n이 건물은 복도 형광등부터 믿을 수가 없다.',
+      en: 'An aluminium scene light. The switch is stiff.\nIn this building even the hall lights cannot be trusted.',
+    },
+    use: 'flashlight',
+    place: { ko: '소지품 — 차에서 챙김', en: 'Carried — taken from the car' },
+  },
+  {
+    id: 'keys',
+    name: { ko: '열쇠 꾸러미', en: 'Keys' },
+    summary: { ko: '차 열쇠와 집 열쇠.', en: 'Car key and house key.' },
+    detail: {
+      ko: '차 열쇠 하나, 집 열쇠 하나. 낡은 열쇠고리.\n여기서는 쓸 데가 없다.',
+      en: 'One car key, one house key, on a worn ring.\nNo use for them here.',
+    },
+    use: null,
+    place: { ko: '소지품 — 출동 전부터', en: 'Carried — since before the call-out' },
+  },
+  {
+    id: 'notebook',
+    name: { ko: '수첩', en: 'Notebook' },
+    summary: { ko: '현장 메모. 수사 기록을 연다.', en: 'Scene notes. Opens the case log.' },
+    detail: {
+      ko: '손때 묻은 수첩. 현장에서 본 것을 시간 순으로 적는다.\n사용하면 수사 기록을 펼친다.',
+      en: 'A well-thumbed notebook. What I see at a scene goes in here, in order.\nUse it to open the case log.',
+    },
+    use: 'notebook',
+    place: { ko: '소지품 — 출동 전부터', en: 'Carried — since before the call-out' },
+  },
+  {
+    id: 'badge',
+    name: { ko: '경찰 신분증', en: 'Police ID' },
+    summary: { ko: '그레이브힐 경찰서 강력계 형사.', en: 'Detective, Gravehill PD Homicide.' },
+    detail: {
+      ko: '그레이브힐 경찰서 강력계. 형사 에런 밀러.\n사진 속 얼굴이 지금보다 덜 지쳐 보인다.',
+      en: 'Gravehill PD, Homicide. Detective Aaron Miller.\nThe face in the photo looks less tired than now.',
+    },
+    use: null,
+    place: { ko: '소지품 — 출동 전부터', en: 'Carried — since before the call-out' },
+  },
+];
+
+export const ITEMS_BY_ID = new Map(ITEMS.map((i) => [i.id, i]));
+
+/** Everything Aaron carries from the start; the game clock time they count as acquired. */
+export const START_ITEMS = ['my_phone', 'flashlight', 'keys', 'notebook', 'badge'];
+
+// ------------------------------------------------------------------ phone calls to Aaron's phone
+
+export interface CallerDef {
+  id: string;
+  name: Tx;
+  /** Shown under the name on the incoming-call card. */
+  sub: Tx;
+  number: string;
+}
+
+export const CALLERS: Record<string, CallerDef> = {
+  david: {
+    id: 'david',
+    name: { ko: '데이비드', en: 'David' },
+    sub: { ko: '감식반', en: 'Forensics' },
+    number: '010-4417-0214',
+  },
+  dispatch: {
+    id: 'dispatch',
+    name: { ko: '상황실', en: 'Dispatch' },
+    sub: { ko: '그레이브힐 경찰서', en: 'Gravehill PD' },
+    number: '02-555-0112',
+  },
+};
+
 // ------------------------------------------------------------------ objectives
 
 export const OBJECTIVES: Record<string, ObjectiveDef> = {

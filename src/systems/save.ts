@@ -6,7 +6,7 @@
  * judgement) will read and write.
  */
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5'] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 
@@ -37,6 +37,32 @@ export interface GameState {
   player: PlayerPose | null;
   /** The victim's phone (ch01): passcode solved, and which items were looked at. */
   phone: PhoneState;
+  /** Aaron's own things (v3). Kept apart from evidence. */
+  inventory: InventoryEntry[];
+  /** When and where each evidence item was secured (v3): id -> game clock "HH:MM". */
+  evidenceAt: Record<string, string>;
+  /** Aaron's phone (v3): every call in and out, newest last. */
+  calls: CallEntry[];
+}
+
+export interface InventoryEntry {
+  id: string;
+  /** Game clock when it was acquired, "HH:MM". */
+  at: string;
+  /** How often it was used. */
+  used: number;
+}
+
+export type CallStatus = 'answered' | 'missed' | 'declined' | 'cut' | 'outgoing';
+
+export interface CallEntry {
+  /** Caller id (data.ts CALLERS). */
+  who: string;
+  status: CallStatus;
+  /** Game clock "HH:MM". */
+  at: string;
+  /** Seconds on the line (0 when not answered). */
+  dur: number;
 }
 
 export interface PhoneState {
@@ -83,6 +109,9 @@ export function newGameState(): GameState {
     photos: {},
     player: null,
     phone: { unlocked: false, seen: [] },
+    inventory: [],
+    evidenceAt: {},
+    calls: [],
   };
 }
 
@@ -101,6 +130,10 @@ export function normalizeState(raw: GameState): GameState {
   if (!st.phone || typeof st.phone !== 'object') st.phone = { unlocked: false, seen: [] };
   if (typeof st.phone.unlocked !== 'boolean') st.phone.unlocked = false;
   if (!Array.isArray(st.phone.seen)) st.phone.seen = [];
+  if (!Array.isArray(st.inventory)) st.inventory = [];
+  st.inventory = st.inventory.filter((e) => e && typeof e.id === 'string').map((e) => ({ id: e.id, at: String(e.at ?? ''), used: Number(e.used) || 0 }));
+  if (!st.evidenceAt || typeof st.evidenceAt !== 'object') st.evidenceAt = {};
+  if (!Array.isArray(st.calls)) st.calls = [];
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

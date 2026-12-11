@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import photoUrl from '../../assets/photo/west_tenements_2021.jpg';
 import type { LevelBuilder } from '../../game/level';
 import { getLang } from '../../i18n';
 
@@ -801,65 +802,116 @@ export function makePhone(L: LevelBuilder): THREE.Group {
   return g;
 }
 
+// ---------------------------------------------------------------- the framed photo
+/**
+ * The photo in the frame is a real image (src/assets/photo): three men in front of the West Tenements,
+ * winter 2021. Victim on the left, a normal face on the right. The middle face is scratched out HERE in
+ * code, the same way every time, so the evidence never depends on how the picture was generated.
+ * Call preloadPhoto() before building the level so the texture can be drawn at once.
+ */
+let photoImg: HTMLImageElement | null = null;
+export function preloadPhoto(): Promise<void> {
+  if (photoImg) return Promise.resolve();
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => {
+      photoImg = im;
+      res();
+    };
+    im.onerror = () => res(); // no picture: the frame shows a blank, faded print
+    im.src = photoUrl;
+  });
+}
+
+/** The middle man's face in the photo, in 0..1 of the image (measured on the picture). */
+const PHOTO_FACE = { x: 0.505, y: 0.292, rx: 0.048, ry: 0.058 };
+
+function drawPhotoPrint(c: CanvasRenderingContext2D, W: number, H: number): void {
+  const r = rng(101);
+  // print paper, with a thin white border like a lab snapshot
+  c.fillStyle = '#e9e6dc';
+  c.fillRect(0, 0, W, H);
+  const b = Math.round(W * 0.018);
+  if (photoImg) c.drawImage(photoImg, b, b, W - b * 2, H - b * 2);
+  else {
+    c.fillStyle = '#8d918c';
+    c.fillRect(b, b, W - b * 2, H - b * 2);
+  }
+  const iw = W - b * 2;
+  const ih = H - b * 2;
+  // age: a warm, faded cast and slightly lifted blacks
+  c.fillStyle = 'rgba(150,120,70,0.10)';
+  c.fillRect(b, b, iw, ih);
+  c.fillStyle = 'rgba(235,228,210,0.06)';
+  c.fillRect(b, b, iw, ih);
+  // the middle face, scratched through again and again with something sharp: fine bright gouges where
+  // the emulsion came off down to the paper, crossing every way, densest over the eyes and mouth
+  const fx = b + PHOTO_FACE.x * iw;
+  const fy = b + PHOTO_FACE.y * ih;
+  const rx = PHOTO_FACE.rx * iw;
+  const ry = PHOTO_FACE.ry * ih;
+  c.save();
+  // the blade stays on the face: strokes overshoot a little, never up into the wall behind
+  c.beginPath();
+  c.ellipse(fx, fy, rx * 1.3, ry * 1.25, 0, 0, Math.PI * 2);
+  c.clip();
+  c.lineCap = 'round';
+  for (let i = 0; i < 140; i++) {
+    const a = (r() - 0.5) * 2;
+    const x0 = fx + (r() - 0.5) * rx * 2;
+    const y0 = fy + (r() - 0.5) * ry * 2;
+    const len = (0.3 + r() * 0.7) * rx;
+    const ang = (i % 3 === 0 ? 1.2 : -0.6) + a * 0.9;
+    c.strokeStyle = r() < 0.75 ? `rgba(238,234,222,${0.55 + r() * 0.4})` : `rgba(30,26,24,${0.3 + r() * 0.3})`;
+    c.lineWidth = 0.6 + r() * (W / 640) * 1.6;
+    c.beginPath();
+    c.moveTo(x0, y0);
+    c.lineTo(x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len);
+    c.stroke();
+  }
+  // the deepest gouges leave a raw, torn patch over the features
+  for (let i = 0; i < 18; i++) {
+    c.fillStyle = `rgba(226,220,204,${0.35 + r() * 0.35})`;
+    c.beginPath();
+    c.ellipse(fx + (r() - 0.5) * rx * 1.1, fy + (r() - 0.3) * ry * 1.1, rx * (0.08 + r() * 0.18), ry * (0.04 + r() * 0.08), r() * Math.PI, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+  // print surface: grain, a soft crease from the corner, a little edge wear
+  const img = c.getImageData(0, 0, W, H);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (r() - 0.5) * 14;
+    d[i] += n;
+    d[i + 1] += n;
+    d[i + 2] += n;
+  }
+  c.putImageData(img, 0, 0);
+  c.strokeStyle = 'rgba(255,255,250,0.10)';
+  c.lineWidth = W * 0.004;
+  c.beginPath();
+  c.moveTo(W * 0.78, 0);
+  c.quadraticCurveTo(W * 0.86, H * 0.2, W, H * 0.3);
+  c.stroke();
+  const vig = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(40,30,20,0.22)');
+  c.fillStyle = vig;
+  c.fillRect(0, 0, W, H);
+}
+
 export function makePhoto(L: LevelBuilder): THREE.Group {
   const g = new THREE.Group();
   const frameMat = L.mat({ color: 0x2a211a, roughness: 0.7 });
   const fw = 0.24;
   const fh = 0.18;
-  const tex = canvasTex(L, 640, 480, (c) => {
-    const r = rng(101);
-    // snowy courtyard in front of a brick block, three figures
-    const sky = c.createLinearGradient(0, 0, 0, 480);
-    sky.addColorStop(0, '#9aa3a2');
-    sky.addColorStop(1, '#cfd1cc');
-    c.fillStyle = sky;
-    c.fillRect(0, 0, 640, 480);
-    c.fillStyle = '#5a4a40';
-    c.fillRect(0, 60, 640, 260);
-    for (let y = 70; y < 320; y += 60) for (let x = 30; x < 640; x += 110) {
-      c.fillStyle = '#2b2a28';
-      c.fillRect(x, y, 50, 36);
-    }
-    c.fillStyle = '#e3e3dd';
-    c.fillRect(0, 320, 640, 160);
-    const person = (x: number, coat: string) => {
-      c.fillStyle = coat;
-      c.beginPath();
-      c.moveTo(x - 46, 470);
-      c.lineTo(x - 38, 300);
-      c.quadraticCurveTo(x, 270, x + 38, 300);
-      c.lineTo(x + 46, 470);
-      c.fill();
-      c.fillStyle = '#b79c88';
-      c.beginPath();
-      c.ellipse(x, 245, 26, 32, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#2a2420';
-      c.beginPath();
-      c.ellipse(x, 225, 27, 16, 0, Math.PI, 0);
-      c.fill();
-    };
-    person(190, '#3c4442');
-    person(320, '#2d2d33');
-    person(450, '#51463b');
-    // the middle face, scratched through again and again
-    c.strokeStyle = 'rgba(240,238,230,0.9)';
-    for (let i = 0; i < 46; i++) {
-      c.lineWidth = 1 + r() * 2.5;
-      c.beginPath();
-      const a = 290 + r() * 60;
-      const b = 205 + r() * 80;
-      c.moveTo(a, b);
-      c.lineTo(a + (r() - 0.5) * 70, b + (r() - 0.5) * 70);
-      c.stroke();
-    }
-    // age
-    c.fillStyle = 'rgba(120,100,60,0.18)';
-    c.fillRect(0, 0, 640, 480);
-  });
+  // the print is its own mesh (pic); the frame (back, stand) and the glass are separate meshes
+  const tex = canvasTex(L, 1024, 768, (c) => drawPhotoPrint(c, 1024, 768));
+  tex.anisotropy = 4;
   const back = new THREE.Mesh(L.track(new THREE.BoxGeometry(fw + 0.03, fh + 0.03, 0.012)), frameMat);
   g.add(back);
-  const pic = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: tex, roughness: 0.6 }));
+  // glossy lab print: low roughness, a little sheen
+  const pic = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: tex, roughness: 0.32, metalness: 0.02 }));
   pic.position.z = 0.0065;
   g.add(pic);
   const glass = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ color: 0xffffff, transparent: true, opacity: 0.06, roughness: 0.05, metalness: 0.2 }));
@@ -871,7 +923,7 @@ export function makePhoto(L: LevelBuilder): THREE.Group {
     c.fillRect(0, 0, 512, 384);
     c.fillStyle = '#3b3328';
     c.font = `italic 400 40px ${SERIF}`;
-    c.fillText(KO() ? '웨스트 공동주택,' : 'West apartments,', 60, 150);
+    c.fillText(KO() ? '웨스트 공동주택,' : 'West Tenements,', 60, 150);
     c.fillText(KO() ? '2021년 겨울' : 'winter 2021', 60, 210);
   });
   const note = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: noteTex, roughness: 0.9 }));

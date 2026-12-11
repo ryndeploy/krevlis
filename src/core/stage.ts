@@ -97,6 +97,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     if (k === 'class') el.className = String(v);
     else if (k === 'i18n') el.dataset.i18n = String(v);
     else if (k === 'text') el.textContent = String(v);
+    // static markup written in this codebase only (line-art icons); never pass user or save text here
+    else if (k === 'html') el.innerHTML = String(v);
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else el.setAttribute(k, String(v));
