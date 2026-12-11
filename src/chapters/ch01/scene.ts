@@ -4,7 +4,6 @@ import { LevelBuilder } from '../../game/level';
 import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
 import * as P from './props';
-import { buildVictim, VICTIM_COLLIDERS, type Victim } from './victim';
 
 /**
  * West Tenements, 3rd floor: a short corridor and apartment 307.
@@ -47,7 +46,6 @@ export interface Ch01Scene {
   /** Inspect models (separate instances from the ones in the room). */
   models: Record<string, THREE.Object3D>;
   noah: THREE.Mesh;
-  victim: Victim;
   dispose(): void;
 }
 
@@ -316,11 +314,20 @@ export function buildCh01(quality: Quality): Ch01Scene {
     focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
   }
   // the body, under a sheet, head toward the door; blood under the head
-  const victim = buildVictim(L, L.root, new THREE.Vector3(-3.1, 0, 3.15), 0.08);
   {
-    L.colliders.push(...VICTIM_COLLIDERS);
-    anchors.body = L.proxy([-3.0, 0.2, 3.3], [2.1, 0.45, 1.2]);
-    focus.body = victim.face.clone();
+    const sheet = new THREE.Mesh(sheetGeometryCached(L), L.mat({ map: P.sheetTex(L), roughness: 1, side: THREE.DoubleSide }));
+    sheet.position.set(-3.1, 0, 3.15);
+    sheet.rotation.y = 0.08;
+    sheet.castShadow = L.castShadows;
+    sheet.receiveShadow = true;
+    L.root.add(sheet);
+    const pool = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.9, 0.8)), L.mat({ map: P.poolTex(L), transparent: true, roughness: 0.2, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(-2.15, 0.003, 3.12);
+    L.root.add(pool);
+    L.colliders.push({ minX: -4.0, maxX: -2.15, minZ: 2.78, maxZ: 3.5 });
+    anchors.body = L.proxy([-3.1, 0.2, 3.15], [2.0, 0.45, 0.9]);
+    focus.body = new THREE.Vector3(-2.35, 0.15, 3.15);
     // the wallet, and the forensic markers
     const id = P.makeIdCard(L);
     id.position.set(-2.0, 0.006, 2.5);
@@ -490,7 +497,6 @@ export function buildCh01(quality: Quality): Ch01Scene {
     focus,
     models,
     noah,
-    victim,
     dispose() {
       L.dispose();
       scene.clear();
@@ -498,3 +504,6 @@ export function buildCh01(quality: Quality): Ch01Scene {
   };
 }
 
+function sheetGeometryCached(L: LevelBuilder): THREE.BufferGeometry {
+  return P.sheetGeometry(L);
+}

@@ -40,8 +40,6 @@ export class Chapter01 implements Layer {
   private popupQueue: string[] = [];
   private lastT = 0;
   private ambience: GameAmbience | null = null;
-  private sheetPull = 0;
-  private sheetPullTarget = 0;
   private st: GameState;
   private mode: Mode = 'play';
   private interactables: Interactable[] = [];
@@ -219,7 +217,6 @@ export class Chapter01 implements Layer {
     this.player.update(dt);
     this.inspect.update(dt);
     this.updateLights(dt, t);
-    this.updateSheet(dt);
     this.updateFocus();
     this.checkTriggers();
     this.runQueue();
@@ -228,14 +225,6 @@ export class Chapter01 implements Layer {
     this.cctv.setShake(Math.sin(t * 0.7) * sway, Math.cos(t * 0.53) * sway);
     if (this.inspect.showsModel) this.inspect.renderModel(t, dt);
     else this.cctv.render(this.world.scene, this.player.camera, t, dt);
-  }
-
-  private updateSheet(dt: number): void {
-    if (this.sheetPull === this.sheetPullTarget) return;
-    const step = dt / 0.7;
-    this.sheetPull = this.sheetPullTarget > this.sheetPull ? Math.min(this.sheetPullTarget, this.sheetPull + step) : Math.max(this.sheetPullTarget, this.sheetPull - step);
-    const k = this.sheetPull * this.sheetPull * (3 - 2 * this.sheetPull);
-    this.world.victim.setPull(k);
   }
 
   private updateLights(dt: number, t: number): void {
@@ -436,8 +425,6 @@ export class Chapter01 implements Layer {
     const ev = EVIDENCE_BY_ID.get(id)!;
     const first = !this.st.examined.includes(id);
     this.markExamined(id);
-    // the head end of the sheet is folded back while he is examined
-    if (id === 'body') this.sheetPullTarget = 1;
     if (id === 'body' && first) await this.bodyFlash();
     const model = this.world.models[id];
     const fresh = !this.st.evidence.includes(id);
@@ -448,7 +435,7 @@ export class Chapter01 implements Layer {
       body: tr(ev.detail),
       model,
       tilt: TILT[id],
-      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: id === 'body' ? 40 : 38, dist: id === 'body' ? 0.5 : undefined },
+      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: id === 'body' ? 46 : 38 },
       action: id === 'recorder' ? (this.st.flags.tape ? null : 'play') : 'collect',
       collected: !fresh,
       onAction: () => (id === 'recorder' ? void this.playTape() : this.collect(id)),
@@ -457,7 +444,6 @@ export class Chapter01 implements Layer {
         if (first && look) void this.say(look);
       },
     });
-    if (id === 'body') this.sheetPullTarget = 0;
   }
 
   private collect(id: string): void {
