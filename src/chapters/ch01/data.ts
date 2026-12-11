@@ -123,6 +123,44 @@ export const EVIDENCE: EvidenceDef[] = [
   },
 ];
 
+// ---- the victim's phone (opened in the world; see phoneData.ts)
+
+EVIDENCE.push(
+  {
+    id: 'ph_msg',
+    no: 'E-10',
+    place: { ko: '피해자의 휴대폰 — 메시지', en: "Victim's phone — messages" },
+    name: { ko: '발신자 없는 문자', en: 'Message with no caller ID' },
+    summary: { ko: '"4시 전에 끝내자. 그 얘기 다시는 하고 싶지 않아."', en: '"Let\'s finish by four. I don\'t want to talk about that again."' },
+    detail: {
+      ko: '어젯밤 23:31. 발신자 정보 없음.\n"4시 전에 끝내자. 그 얘기 다시는 하고 싶지 않아."\n피해자의 답장: "오지 마요. 지난번처럼은 안 돼요." 답장은 읽음 표시만 남아 있고, 그 뒤로 기록이 없다.',
+      en: 'Last night, 23:31. No caller ID.\n"Let\'s finish by four. I don\'t want to talk about that again."\nHis reply: "Don\'t come. It can\'t be like last time." Read, and nothing after it.',
+    },
+  },
+  {
+    id: 'ph_photo',
+    no: 'E-11',
+    place: { ko: '피해자의 휴대폰 — 사진첩', en: "Victim's phone — photos" },
+    name: { ko: '사진첩의 같은 사진', en: 'The same photo, in his album' },
+    summary: { ko: '가운데 얼굴이 긁혀 있다. 뒷면 "서쪽 공동주택, 2021 겨울".', en: 'The middle face is scratched out. Back: "West Tenements, winter 2021".' },
+    detail: {
+      ko: '피해자의 사진첩. 침실 책장의 사진과 같은 사진이다. 세 사람, 공동주택 앞.\n피해자는 왼쪽. 가운데 얼굴만 날카로운 것으로 반복해서 긁혀 있다.\n뒷면: "서쪽 공동주택, 2021 겨울".',
+      en: 'His album. The same photo as the bedroom shelf. Three people in front of the tenements.\nHe is on the left. Only the middle face is scratched out, again and again.\nBack: "West Tenements, winter 2021".',
+    },
+  },
+  {
+    id: 'ph_voice',
+    no: 'E-12',
+    place: { ko: '피해자의 휴대폰 — 녹음 파일', en: "Victim's phone — voice memos" },
+    name: { ko: '음성 메모 3 (0:40)', en: 'Voice memo 3 (0:40)' },
+    summary: { ko: '"문은 내가 잠갔다. 내가 잠갔어."', en: '"I locked the door. I locked it."' },
+    detail: {
+      ko: '피해자가 남긴 음성 메모. 어젯밤 23:50경.\n"…그 사람이 웃으면서 들어왔어. 신발도 안 벗고. 문은 내가 잠갔다. 내가 잠갔어."\n목소리는 떨리지만 또렷하다. 마지막 몇 초는 잡음에 묻혀 있다.',
+      en: 'A voice memo he left, around 23:50 last night.\n"…He came in smiling. Didn\'t even take his shoes off. I locked the door. I locked it."\nThe voice shakes but is clear. The last few seconds are lost in noise.',
+    },
+  },
+);
+
 export const EVIDENCE_BY_ID = new Map(EVIDENCE.map((e) => [e.id, e]));
 
 // ------------------------------------------------------------------ objectives
@@ -215,6 +253,22 @@ export const FIRST_LOOK: Record<string, Line[]> = {
 };
 
 /** Things to look at that are not evidence. */
+/** Food inside the fridge that can be inspected (ids match FridgeItem.id in props.ts). Plain detail, no evidence. */
+export const FRIDGE_ITEMS: Record<string, { name: Tx; body: Tx }> = {
+  milk: {
+    name: { ko: '우유', en: 'Milk' },
+    body: { ko: '유통기한이 이틀 지났다. 뚜껑이 한 번 열렸다 닫힌 자국이 있다.', en: 'Two days past its date. The cap has been opened and closed once.' },
+  },
+  eggs: {
+    name: { ko: '달걀', en: 'Eggs' },
+    body: { ko: '한 판에서 두 개가 없다. 빈 자리의 먼지는 깨끗하다.', en: 'Two eggs are missing from the tray. The dust where they sat is clean.' },
+  },
+  cake: {
+    name: { ko: '케이크', en: 'Cake' },
+    body: { ko: '반쯤 남은 케이크. 초는 꽂혀 있지 않다. 누구의 생일이었을까.', en: 'Half a cake. No candles in it. Whose birthday was it?' },
+  },
+};
+
 export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   door305: { name: { ko: '305호 문', en: 'Door 305' }, body: { ko: '잠겨 있다. 안쪽은 조용하다.', en: 'Locked. Quiet inside.' } },
   door306: { name: { ko: '306호 문', en: 'Door 306' }, body: { ko: '잠겨 있다. 문틈으로 TV 소리가 아주 작게 새어 나온다.', en: 'Locked. A television murmurs very faintly behind it.' } },

@@ -37,6 +37,10 @@ export interface AssetTargets {
   L: LevelBuilder;
   anchors: Record<string, THREE.Object3D>;
   focus: Record<string, THREE.Vector3>;
+  /** Optional hooks run after an asset loads, keyed by asset id (e.g. to drive moving parts by node name). */
+  bind?: Record<string, (root: THREE.Object3D) => void>;
+  /** Optional change applied to every model right after it is placed, before colliders are read. */
+  transform?: (root: THREE.Object3D) => void;
 }
 
 export interface AssetReport {
@@ -75,6 +79,19 @@ async function loadWrapped(url: string): Promise<GLTF> {
   const { glb } = (await res.json()) as { glb: string };
   const bin = Uint8Array.from(atob(glb), (c) => c.charCodeAt(0));
   return getLoader().parseAsync(bin.buffer, MODEL_BASE);
+}
+
+/**
+ * Runs `build` (which adds code-built boxes to the level) and tags everything it
+ * added as the fallback for `tag`. Those objects are hidden once the asset loads.
+ * Do not create interactable proxies inside `build`: they must stay visible to the ray.
+ */
+export function tagNew(L: LevelBuilder, tag: string, build: () => void): void {
+  const kids = L.root.children.length;
+  const cols = L.colliders.length;
+  build();
+  for (let i = kids; i < L.root.children.length; i++) L.root.children[i].userData.fallbackFor = tag;
+  for (let i = cols; i < L.colliders.length; i++) L.colliders[i].fallbackFor = tag;
 }
 
 /** Marks code-built objects and colliders as the fallback for an asset tag. */
@@ -121,6 +138,10 @@ async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
   root.rotation.y = def.rotationY ?? 0;
   root.scale.setScalar(def.scale ?? 1);
   root.updateMatrixWorld(true);
+  if (t.transform) {
+    t.transform(root);
+    root.updateMatrixWorld(true);
+  }
 
   const box = new THREE.Box3();
   const special: THREE.Object3D[] = [];
@@ -168,6 +189,8 @@ async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
     for (let i = t.L.colliders.length - 1; i >= 0; i--) if (t.L.colliders[i].fallbackFor === tag) t.L.colliders.splice(i, 1);
   }
 
+  t.bind?.[def.id]?.(root);
+
   if (gltf.animations.length) {
     root.userData.mixer = new THREE.AnimationMixer(root);
     root.userData.clips = gltf.animations;
@@ -185,14 +208,13 @@ function track(m: THREE.Mesh, L: LevelBuilder): void {
   }
 }
 
-/** Placeholders get a magenta rim so nobody mistakes them for final art. */
+/** Flags a placeholder mesh (see assets.ts). */
 function markPlaceholder(m: THREE.Mesh): void {
   const mats = Array.isArray(m.material) ? m.material : [m.material];
-  for (const mat of mats) {
-    if ('emissive' in mat) {
-      (mat as THREE.MeshStandardMaterial).emissive.setHex(0x40002a);
-    }
-  }
+  // No colour tint any more: in the dark CCTV look the old magenta tint turned every placeholder pink,
+  // so the real colours could not be judged. Placeholders stay flagged here and in assets.ts
+  // (placeholder: true), and the live site still never loads them.
+  void mats;
   m.userData.placeholder = true;
 }
 

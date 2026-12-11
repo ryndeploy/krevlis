@@ -35,6 +35,14 @@ export interface GameState {
   photos: Record<string, string>;
   /** Where the player stood at the last save (v2); null = chapter spawn. */
   player: PlayerPose | null;
+  /** The victim's phone (ch01): passcode solved, and which items were looked at. */
+  phone: PhoneState;
+}
+
+export interface PhoneState {
+  unlocked: boolean;
+  /** Thread, photo, note and recording ids the player has opened or played. */
+  seen: string[];
 }
 
 export interface PlayerPose {
@@ -74,6 +82,7 @@ export function newGameState(): GameState {
     log: [],
     photos: {},
     player: null,
+    phone: { unlocked: false, seen: [] },
   };
 }
 
@@ -89,6 +98,9 @@ export function normalizeState(raw: GameState): GameState {
   if (!st.player || typeof st.player.x !== 'number') st.player = null;
   if (!st.flags || typeof st.flags !== 'object') st.flags = {};
   if (!st.photos || typeof st.photos !== 'object') st.photos = {};
+  if (!st.phone || typeof st.phone !== 'object') st.phone = { unlocked: false, seen: [] };
+  if (typeof st.phone.unlocked !== 'boolean') st.phone.unlocked = false;
+  if (!Array.isArray(st.phone.seen)) st.phone.seen = [];
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

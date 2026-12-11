@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import FIGURE_STAND from '../../assets/figure/stand.png';
-import { tagFallback } from '../../game/assets';
+import { tagFallback, tagNew } from '../../game/assets';
 import { LevelBuilder } from '../../game/level';
 import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
@@ -19,7 +19,8 @@ import * as P from './props';
 
 export const SPAWN = { x: 0, z: 10.6, yaw: 0 };
 export const APT_DOOR_Z: [number, number] = [2.5, 3.5];
-export const NOAH_SPOT = new THREE.Vector3(-6.3, 0, 2.9);
+// already in the widened flat (see widenFlat): the bathroom moved 2 m west
+export const NOAH_SPOT = new THREE.Vector3(-8.3, 0, 2.9);
 
 export interface FlickerLight {
   light: THREE.Light;
@@ -47,6 +48,12 @@ export interface Ch01Scene {
   /** Inspect models (separate instances from the ones in the room). */
   models: Record<string, THREE.Object3D>;
   noah: THREE.Mesh;
+  /** Two-door fridge; its doors swing open and shut. */
+  fridge: P.Fridge;
+  /** Hooks run when a model loads (asset id → handler); see game/assets.ts. */
+  bind: Record<string, (root: THREE.Object3D) => void>;
+  /** Applied to every loaded model before it is placed (the 2 m widening, see widenFlat). */
+  transform: (root: THREE.Object3D) => void;
   /** Per-frame updates for small ambient motion in the level. */
   animate: ((dt: number) => void)[];
   dispose(): void;
@@ -109,7 +116,16 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const g = new THREE.Group();
     L.box([x - 0.04 * face - 0.02, 0, zc - 0.56], [x - 0.04 * face + 0.02, 2.16, zc + 0.56], frameMat, { parent: g, shadow: false });
     L.box([x - 0.06 * face - 0.025, 0.02, zc - 0.48], [x - 0.06 * face + 0.025, 2.08, zc + 0.48], doorMat, { parent: g, shadow: false });
-    L.box([x - 0.1 * face - 0.02, 0.98, zc + 0.34 * -face], [x - 0.1 * face + 0.02, 1.02, zc + 0.34 * -face + 0.12 * -face], metal, { parent: g, shadow: false });
+    // seen from the corridor: hinge on the right, lever and digital lock on the left (as on 307's door)
+    const hz = zc - 0.34 * face;
+    L.box([x - 0.1 * face - 0.02, 0.98, Math.min(hz, hz - 0.12 * face)], [x - 0.1 * face + 0.02, 1.02, Math.max(hz, hz - 0.12 * face)], metal, { parent: g, shadow: false });
+    const lockMat = L.mat({ color: 0x15181a, roughness: 0.35, metalness: 0.4 });
+    const kz = zc - 0.405 * face;
+    L.box([x - 0.09 * face - 0.01, 1.08, kz - 0.055], [x - 0.09 * face + 0.01, 1.36, kz + 0.055], lockMat, { parent: g, shadow: false });
+    const pad = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.07, 0.11)), L.mat({ map: P.keypadTex(L), emissive: 0xffffff, emissiveMap: P.keypadTex(L), emissiveIntensity: 0.35, roughness: 0.2 }));
+    pad.position.set(x - 0.101 * face, 1.23, kz);
+    pad.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.add(pad);
     const plate = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.18, 0.09)), L.mat({ map: P.plateTex(L, label), roughness: 0.6 }));
     plate.position.set(x - 0.09 * face, 1.72, zc);
     plate.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -120,6 +136,34 @@ export function buildCh01(quality: Quality): Ch01Scene {
   door(-1.1, 8.5, -1, '305', 'door305');
   door(1.1, 3.0, 1, '306', 'door306');
   door(1.1, 7.0, 1, '308', 'door308');
+  // three days of folded newspapers piled at 308's door (the door's description mentions them)
+  {
+    const news = P.newsTex(L);
+    // one group at the pile's foot; the Blender model PROP_news replaces the boxes below
+    const pile = new THREE.Group();
+    pile.position.set(0.82, 0, 6.98);
+    L.root.add(pile);
+    P.tagProp(pile, 'news', { news_front: news });
+    const days = [
+      { x: 0.0, z: -0.03, y: 0.0, r: 0.12, shade: 0xc9c3b2 },
+      { x: -0.02, z: 0.04, y: 0.022, r: -0.2, shade: 0xd6d0bf },
+      { x: 0.02, z: 0.0, y: 0.044, r: 0.35, shade: 0xe2ddcf },
+    ];
+    for (const d of days) {
+      const m = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.3, 0.02, 0.2)), [
+        L.mat({ color: d.shade, roughness: 1 }),
+        L.mat({ color: d.shade, roughness: 1 }),
+        L.mat({ map: news, color: d.shade, roughness: 1 }),
+        L.mat({ color: d.shade, roughness: 1 }),
+        L.mat({ color: d.shade, roughness: 1 }),
+        L.mat({ color: d.shade, roughness: 1 }),
+      ]);
+      m.position.set(d.x, d.y + 0.011, d.z);
+      m.rotation.y = d.r + Math.PI / 2;
+      m.receiveShadow = true;
+      pile.add(m);
+    }
+  }
   // stairwell door at the south end, with an exit sign above
   {
     const zc = 12.4;
@@ -247,61 +291,82 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([a, 0, b], [c, 0.1, d], darkWood, { shadow: false });
   }
 
-  // front door, swung open into the flat against the wall
+  // front door: as in Korean flats it opens OUT into the corridor. Seen from the corridor the hinge is on the
+  // right (the north jamb) and the lever and digital lock on the left, as on the neighbours' doors. Left
+  // standing open about 90 degrees, so the leaf juts into the corridor and its outer face (number plate,
+  // keypad) faces north. The corridor is 2.2 m wide;
+  // the leaf takes 0.94 m of it.
+  // Leaf frame: local x 0 (hinge) .. -0.94 (free edge), local +z = outer face (the corridor side when shut).
   {
     const leaf = new THREE.Group();
-    L.box([0, 0.01, -0.025], [0.94, 2.06, 0.025], doorMat, { parent: leaf });
-    L.box([0.8, 0.98, 0.025], [0.9, 1.02, 0.06], metal, { parent: leaf });
-    leaf.position.set(-1.16, 0, APT_DOOR_Z[1] - 0.04);
-    leaf.rotation.y = Math.PI - 0.12;
+    L.box([-0.94, 0.01, -0.025], [0, 2.06, 0.025], doorMat, { parent: leaf });
+    // outer face: lever handle, number plate, digital door lock (keypad panel with a lit pad)
+    L.box([-0.9, 0.98, 0.025], [-0.8, 1.02, 0.06], metal, { parent: leaf });
+    const plate307 = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.18, 0.09)), L.mat({ map: P.plateTex(L, '307'), roughness: 0.6 }));
+    plate307.position.set(-0.47, 1.72, 0.027);
+    leaf.add(plate307);
+    const lockMat = L.mat({ color: 0x15181a, roughness: 0.35, metalness: 0.4 });
+    L.box([-0.9, 1.08, 0.025], [-0.79, 1.36, 0.045], lockMat, { parent: leaf }); // keypad housing
+    const pad = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.07, 0.11)), L.mat({ map: P.keypadTex(L), emissive: 0xffffff, emissiveMap: P.keypadTex(L), emissiveIntensity: 0.35, roughness: 0.2 }));
+    pad.position.set(-0.845, 1.23, 0.0455);
+    leaf.add(pad);
+    // inner face: the lock body and an inside lever
+    L.box([-0.91, 0.95, -0.065], [-0.78, 1.35, -0.025], lockMat, { parent: leaf });
+    L.box([-0.9, 0.98, -0.06], [-0.8, 1.02, -0.025], metal, { parent: leaf });
+    leaf.position.set(-1.1, 0, APT_DOOR_Z[0]);
+    leaf.rotation.y = Math.PI + 0.12; // a little past square to the wall
     L.root.add(leaf);
-    L.colliders.push({ minX: -2.05, maxX: -1.15, minZ: 3.35, maxZ: 3.55 });
+    L.colliders.push({ minX: -1.1, maxX: -0.14, minZ: 2.36, maxZ: 2.56 });
     // the cut chain: plate on the frame, three links hanging
     const chainMat = metal;
-    L.box([-1.22, 1.42, 2.52], [-1.2, 1.5, 2.6], chainMat, { shadow: false });
+    L.box([-1.22, 1.42, 3.4], [-1.2, 1.5, 3.48], chainMat, { shadow: false });
     const link = L.track(new THREE.TorusGeometry(0.012, 0.0025, 6, 10));
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(link, chainMat);
-      m.position.set(-1.235, 1.43 - i * 0.021, 2.56);
+      m.position.set(-1.235, 1.43 - i * 0.021, 3.44);
       m.rotation.set(0, i % 2 ? Math.PI / 2 : 0, 0);
       L.root.add(m);
     }
-    anchors.chain = L.proxy([-1.3, 1.4, 2.62], [0.2, 0.4, 0.3]);
-    focus.chain = new THREE.Vector3(-1.22, 1.42, 2.56);
+    anchors.chain = L.proxy([-1.3, 1.4, 3.38], [0.2, 0.4, 0.3]);
+    focus.chain = new THREE.Vector3(-1.22, 1.42, 3.44);
   }
 
   // ---------------------------------------------------------------- living room
   // sofa against the south wall
-  L.box([-4.4, 0, 6.2], [-2.2, 0.42, 6.93], fabric, { collide: true });
-  L.box([-4.4, 0.42, 6.72], [-2.2, 0.86, 6.93], fabric);
-  L.box([-4.4, 0, 6.2], [-4.22, 0.6, 6.93], fabric);
-  L.box([-2.38, 0, 6.2], [-2.2, 0.6, 6.93], fabric);
-  L.box([-3.95, 0.42, 6.35], [-3.4, 0.56, 6.7], fabric2);
-  // coffee table + phone
-  L.box([-3.8, 0.38, 5.05], [-2.8, 0.42, 5.6], midWood, { collide: true });
-  for (const [x, z] of [
-    [-3.76, 5.09],
-    [-2.84, 5.09],
-    [-3.76, 5.56],
-    [-2.84, 5.56],
-  ]) {
-    L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.38, z + 0.025], darkWood, { shadow: false });
-  }
+  tagNew(L, 'living', () => {
+    L.box([-4.4, 0, 6.2], [-2.2, 0.42, 6.93], fabric, { collide: true });
+    L.box([-4.4, 0.42, 6.72], [-2.2, 0.86, 6.93], fabric);
+    L.box([-4.4, 0, 6.2], [-4.22, 0.6, 6.93], fabric);
+    L.box([-2.38, 0, 6.2], [-2.2, 0.6, 6.93], fabric);
+    L.box([-3.95, 0.42, 6.35], [-3.4, 0.56, 6.7], fabric2);
+    // coffee table
+    L.box([-3.8, 0.38, 5.05], [-2.8, 0.42, 5.6], midWood, { collide: true });
+    for (const [x, z] of [
+      [-3.76, 5.09],
+      [-2.84, 5.09],
+      [-3.76, 5.56],
+      [-2.84, 5.56],
+    ]) {
+      L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.38, z + 0.025], darkWood, { shadow: false });
+    }
+  });
   const phone = P.makePhone(L);
   phone.position.set(-3.15, 0.425, 5.3);
   phone.rotation.y = 0.5;
   L.root.add(phone);
   anchors.phone = L.proxy([-3.15, 0.47, 5.3], [0.3, 0.12, 0.3]);
   // dining table, two chairs, two cups
-  L.box([-6.5, 0.72, 4.95], [-5.5, 0.76, 5.75], midWood, { collide: true });
-  for (const [x, z] of [
-    [-6.45, 5.0],
-    [-5.55, 5.0],
-    [-6.45, 5.7],
-    [-5.55, 5.7],
-  ]) {
-    L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.72, z + 0.025], darkWood);
-  }
+  tagNew(L, 'kitchen', () => {
+    L.box([-6.5, 0.72, 4.95], [-5.5, 0.76, 5.75], midWood, { collide: true });
+    for (const [x, z] of [
+      [-6.45, 5.0],
+      [-5.55, 5.0],
+      [-6.45, 5.7],
+      [-5.55, 5.7],
+    ]) {
+      L.box([x - 0.025, 0, z - 0.025], [x + 0.025, 0.72, z + 0.025], darkWood);
+    }
+  });
   const chair = (x: number, z: number, back: 1 | -1, rot = 0) => {
     const g = new THREE.Group();
     L.box([-0.21, 0.44, -0.21], [0.21, 0.48, 0.21], darkWood, { parent: g });
@@ -319,22 +384,31 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.root.add(g);
     L.colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22 });
   };
-  chair(-6.0, 4.62, -1, 0.15);
-  chair(-5.85, 6.15, 1, -0.6);
+  tagNew(L, 'kitchen', () => {
+    chair(-6.0, 4.62, -1, 0.15);
+    chair(-5.85, 6.15, 1, -0.6);
+  });
   const cups = P.makeCups(L);
   cups.position.set(-6.0, 0.76, 5.35);
   L.root.add(cups);
   anchors.cups = L.proxy([-6.0, 0.83, 5.35], [0.35, 0.16, 0.3]);
-  // kitchen counter and fridge along the west wall
-  L.box([-8.13, 0, 4.1], [-7.55, 0.88, 6.25], L.mat({ color: 0x3f4440, roughness: 0.7 }), { collide: true });
-  L.box([-8.13, 0.88, 4.1], [-7.5, 0.92, 6.25], L.mat({ color: 0x6d6a62, roughness: 0.4 }));
-  L.box([-8.13, 0, 6.3], [-7.45, 1.75, 6.93], white, { collide: true });
-  L.box([-7.46, 1.0, 6.36], [-7.42, 1.5, 6.4], metal, { shadow: false });
+  // kitchen counter along the west wall
+  tagNew(L, 'kitchen', () => {
+    L.box([-8.13, 0, 4.1], [-7.55, 0.88, 6.25], L.mat({ color: 0x3f4440, roughness: 0.7 }), { collide: true });
+    L.box([-8.13, 0.88, 4.1], [-7.5, 0.92, 6.25], L.mat({ color: 0x6d6a62, roughness: 0.4 }));
+  });
+  // two-door fridge with doors that swing open (props.ts makeFridge); opened with the ray
+  let fridge!: P.Fridge;
+  tagNew(L, 'fridge', () => {
+    fridge = P.makeFridge(L);
+  });
   anchors.fridge = L.proxy([-7.6, 1.0, 6.6], [0.4, 1.6, 0.6]);
   // TV on a low cabinet against the bathroom wall
-  L.box([-5.93, 0, 1.3], [-5.5, 0.48, 2.35], darkWood, { collide: true });
-  L.box([-5.9, 0.48, 1.55], [-5.48, 0.9, 2.1], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
-  L.box([-5.481, 0.52, 1.6], [-5.47, 0.86, 2.05], L.mat({ color: 0x0b0e0e, roughness: 0.1, metalness: 0.2 }), { shadow: false });
+  tagNew(L, 'living', () => {
+    L.box([-5.93, 0, 1.3], [-5.5, 0.48, 2.35], darkWood, { collide: true });
+    L.box([-5.9, 0.48, 1.55], [-5.48, 0.9, 2.1], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
+    L.box([-5.481, 0.52, 1.6], [-5.47, 0.86, 2.05], L.mat({ color: 0x0b0e0e, roughness: 0.1, metalness: 0.2 }), { shadow: false });
+  });
   anchors.tv = L.proxy([-5.6, 0.7, 1.82], [0.4, 0.5, 0.7]);
   // calendar on the wall beside the front door
   {
@@ -371,31 +445,31 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.root.add(P.makeDragTrail(L));
   {
     const sheet = new THREE.Mesh(sheetGeometryCached(L), L.mat({ map: P.sheetTex(L), roughness: 1, side: THREE.DoubleSide }));
-    sheet.position.set(-3.1, 0, 3.15);
+    sheet.position.set(-3.6, 0, 3.15);
     sheet.rotation.y = 0.08;
     sheet.castShadow = L.castShadows;
     sheet.receiveShadow = true;
     L.root.add(sheet);
     const pool = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.9, 0.8)), L.mat({ map: P.poolTex(L), transparent: true, roughness: 0.2, depthWrite: false }));
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(-2.15, 0.003, 3.12);
+    pool.position.set(-2.65, 0.003, 3.12);
     L.root.add(pool);
-    const bodyCol = { minX: -4.0, maxX: -2.15, minZ: 2.78, maxZ: 3.5 };
+    const bodyCol = { minX: -4.5, maxX: -2.65, minZ: 2.78, maxZ: 3.5 };
     L.colliders.push(bodyCol);
     // code-built stand-ins, hidden once victim_body.glb loads
     tagFallback('body', sheet, bodyCol);
     tagFallback('body', pool);
-    anchors.body = L.proxy([-3.1, 0.2, 3.15], [2.0, 0.45, 0.9]);
-    focus.body = new THREE.Vector3(-2.35, 0.15, 3.15);
+    anchors.body = L.proxy([-3.6, 0.2, 3.15], [2.0, 0.45, 0.9]);
+    focus.body = new THREE.Vector3(-2.85, 0.15, 3.15);
     // the wallet, and the forensic markers
     const id = P.makeIdCard(L);
-    id.position.set(-2.0, 0.006, 2.5);
+    id.position.set(-2.5, 0.006, 2.5);
     id.rotation.y = 0.7;
     L.root.add(id);
-    anchors.idcard = L.proxy([-2.0, 0.08, 2.5], [0.3, 0.16, 0.3]);
+    anchors.idcard = L.proxy([-2.5, 0.08, 2.5], [0.3, 0.16, 0.3]);
     const marks: [number, number, number][] = [
-      [1, -1.85, 2.62],
-      [2, -2.4, 3.7],
+      [1, -2.35, 2.62],
+      [2, -2.9, 3.7],
       [3, -3.3, 5.0],
     ];
     for (const [n, x, z] of marks) {
@@ -413,12 +487,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.box([-1.32, 0.9, 4.05], [-1.17, 1.65, 4.35], L.mat({ color: 0x1e2324, roughness: 1 })).userData.noRay = true;
 
   // ---------------------------------------------------------------- bathroom
-  L.box([-8.1, 0, 1.1], [-7.35, 0.55, 2.75], white, { collide: true });
-  L.box([-8.0, 0.5, 1.2], [-7.45, 0.56, 2.65], L.mat({ color: 0x8e938f, roughness: 0.15 }));
+  tagNew(L, 'bath', () => {
+    L.box([-8.1, 0, 1.1], [-7.35, 0.55, 2.75], white, { collide: true });
+    L.box([-8.0, 0.5, 1.2], [-7.45, 0.56, 2.65], L.mat({ color: 0x8e938f, roughness: 0.15 }));
+  });
   anchors.tub = L.proxy([-7.7, 0.4, 1.9], [0.8, 0.5, 1.6]);
-  L.box([-6.75, 0, 1.12], [-6.3, 0.42, 1.55], white, { collide: true });
-  L.box([-6.75, 0.42, 1.08], [-6.3, 0.78, 1.22], white);
-  L.box([-7.35, 0.0, 3.1], [-6.75, 0.85, 3.52], white, { collide: true });
   // mirror over the sink
   {
     const mirror = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.55, 0.72)), L.mat({ color: 0x1a1e1f, roughness: 0.04, metalness: 1 }));
@@ -430,38 +503,51 @@ export function buildCh01(quality: Quality): Ch01Scene {
   }
 
   // ---------------------------------------------------------------- bedroom
-  L.box([-8.13, 0, -2.45], [-6.1, 0.5, -0.85], darkWood, { collide: true });
-  L.box([-8.05, 0.5, -2.4], [-6.15, 0.62, -0.9], L.mat({ color: 0xa9a79e, roughness: 1 }));
-  L.box([-7.9, 0.62, -2.3], [-7.5, 0.7, -1.0], L.mat({ color: 0xc4c2b9, roughness: 1 }));
-  L.box([-8.13, 0, -2.45], [-8.03, 1.05, -0.85], darkWood);
-  anchors.bed = L.proxy([-7.1, 0.5, -1.65], [2.0, 0.4, 1.6]);
-  // nightstand with the recorder and a small lamp
-  L.box([-8.1, 0, -2.95], [-7.6, 0.52, -2.5], midWood, { collide: true });
+  tagNew(L, 'bedroom', () => {
+    L.box([-8.13, 0, -2.93], [-6.1, 0.5, -1.33], darkWood, { collide: true });
+    L.box([-8.05, 0.5, -2.88], [-6.15, 0.62, -1.38], L.mat({ color: 0xa9a79e, roughness: 1 }));
+    L.box([-7.9, 0.62, -2.78], [-7.5, 0.7, -1.48], L.mat({ color: 0xc4c2b9, roughness: 1 }));
+    L.box([-8.13, 0, -2.93], [-8.03, 1.05, -1.33], darkWood);
+  });
+  anchors.bed = L.proxy([-7.1, 0.5, -2.13], [2.0, 0.4, 1.6]);
+  // nightstand with the recorder and a small lamp, on the open (south) side of the bed, 10 cm from the frame
+  tagNew(L, 'bedroom', () => {
+    L.box([-8.1, 0, -1.23], [-7.6, 0.52, -0.78], midWood, { collide: true });
+  });
   const rec = P.makeRecorder(L);
-  rec.position.set(-7.83, 0.537, -2.72);
+  rec.position.set(-7.83, 0.537, -1);
   rec.rotation.y = 0.3;
   L.root.add(rec);
-  anchors.recorder = L.proxy([-7.83, 0.6, -2.72], [0.3, 0.16, 0.3]);
-  L.box([-8.02, 0.52, -2.9], [-7.94, 0.75, -2.82], metal, { shadow: false });
+  anchors.recorder = L.proxy([-7.83, 0.6, -1], [0.3, 0.16, 0.3]);
+  // bedside lamp: one group standing on the nightstand; the Blender model PROP_lamp replaces these parts
+  const lamp = new THREE.Group();
+  lamp.position.set(-7.98, 0.52, -1.14);
+  L.root.add(lamp);
+  P.tagProp(lamp, 'lamp', {});
+  L.box([-0.04, 0, -0.04], [0.04, 0.23, 0.04], metal, { shadow: false, parent: lamp });
   const shade = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.07, 0.11, 0.14, 16, 1, true)), L.mat({ color: 0xd8c9a8, emissive: 0x6b5a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
-  shade.position.set(-7.98, 0.8, -2.86);
-  L.root.add(shade);
+  shade.position.set(0, 0.28, 0);
+  lamp.add(shade);
   // bookshelf with the photo
-  L.box([-3.2, 0, -2.95], [-2.2, 1.6, -2.65], darkWood, { collide: true });
-  for (const y of [0.4, 0.8, 1.2]) L.box([-3.17, y, -2.94], [-2.23, y + 0.025, -2.66], midWood, { shadow: false });
-  for (let i = 0; i < 9; i++) {
-    const w = 0.03 + (i % 3) * 0.01;
-    const x = -3.12 + i * 0.075;
-    L.box([x, 0.025 + 0.4, -2.92], [x + w, 0.025 + 0.4 + 0.22 + (i % 2) * 0.04, -2.72], L.mat({ color: [0x3a2c26, 0x2b3533, 0x4a4436][i % 3], roughness: 0.9 }), { shadow: false });
-  }
+  tagNew(L, 'bedroom', () => {
+    L.box([-3.2, 0, -2.95], [-2.2, 1.6, -2.65], darkWood, { collide: true });
+    for (const y of [0.4, 0.8, 1.2]) L.box([-3.17, y, -2.94], [-2.23, y + 0.025, -2.66], midWood, { shadow: false });
+    for (let i = 0; i < 9; i++) {
+      const w = 0.03 + (i % 3) * 0.01;
+      const x = -3.12 + i * 0.075;
+      L.box([x, 0.025 + 0.4, -2.92], [x + w, 0.025 + 0.4 + 0.22 + (i % 2) * 0.04, -2.72], L.mat({ color: [0x3a2c26, 0x2b3533, 0x4a4436][i % 3], roughness: 0.9 }), { shadow: false });
+    }
+  });
   const photo = P.makePhoto(L);
   photo.position.set(-2.7, 0.92, -2.78);
   photo.rotation.x = -0.12;
   L.root.add(photo);
   anchors.photo = L.proxy([-2.7, 0.92, -2.72], [0.32, 0.26, 0.2]);
   // wardrobe
-  L.box([-1.75, 0, -2.93], [-1.2, 2.0, -1.6], darkWood, { collide: true });
-  L.box([-1.76, 0.1, -2.27], [-1.75, 1.9, -2.25], black, { shadow: false });
+  tagNew(L, 'bedroom', () => {
+    L.box([-1.75, 0, -2.93], [-1.2, 2.0, -1.6], darkWood, { collide: true });
+    L.box([-1.76, 0.1, -2.27], [-1.75, 1.9, -2.25], black, { shadow: false });
+  });
 
   // ---------------------------------------------------------------- lights
   scene.add(new THREE.HemisphereLight(0x5d6967, 0x0d0d0c, 0.32));
@@ -505,7 +591,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // bedroom lamp
   {
     const pl = new THREE.PointLight(0xe0b880, 4, 5, 1.6);
-    pl.position.set(-7.95, 0.95, -2.7);
+    pl.position.set(-7.95, 0.95, -0.98);
     scene.add(pl);
     lights.push({ light: pl, base: 4, level: 1, unstable: false, next: 10, until: 0, dip: 1 });
   }
@@ -533,18 +619,21 @@ export function buildCh01(quality: Quality): Ch01Scene {
   noahTex.colorSpace = THREE.SRGBColorSpace;
   const noahMat = L.mat({ map: noahTex, color: 0x000000, transparent: true, alphaTest: 0.05, roughness: 1, depthWrite: true });
   const noah = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.62, 1.8)), noahMat);
-  noah.position.set(NOAH_SPOT.x, 0.9, NOAH_SPOT.z);
+  noah.position.set(NOAH_SPOT.x, 0.9, NOAH_SPOT.z); // added to the scene, not L.root: widenFlat leaves it
   noah.rotation.y = Math.PI / 2;
   noah.visible = false;
   scene.add(noah);
 
   // ---------------------------------------------------------------- inspect models
   const models: Record<string, THREE.Object3D> = {
-    idcard: P.makeIdCard(L),
+    idcard: P.makeIdCard(L, true),
     phone: P.makePhone(L),
     photo: P.makePhoto(L),
     recorder: P.makeRecorder(L),
   };
+
+  // the flat is 2 m wider than it was first laid out: move / stretch everything west of the split line
+  widenFlat(L, scene, focus);
 
   return {
     L,
@@ -554,6 +643,13 @@ export function buildCh01(quality: Quality): Ch01Scene {
     anchors,
     focus,
     models,
+    fridge,
+    bind: {
+      fridge: (root: THREE.Object3D) => fridge.bindModel(root),
+      // small props: swap the code-built ones in the level and the inspect copies for the Blender models
+      props: (root: THREE.Object3D) => P.swapInProps(L, root, [L.root, ...Object.values(models)]),
+    },
+    transform: (root: THREE.Object3D) => widenTree(root, new WeakSet()),
     noah,
     animate,
     dispose() {
@@ -565,4 +661,77 @@ export function buildCh01(quality: Quality): Ch01Scene {
 
 function sheetGeometryCached(L: LevelBuilder): THREE.BufferGeometry {
   return P.sheetGeometry(L);
+}
+
+
+// ---------------------------------------------------------------- widening the flat
+/*
+ * The flat was laid out 7.1 m wide (x -8.2 .. -1.1) and felt cramped, so it is now 9.1 m (x -10.2 .. -1.1).
+ * Instead of rewriting every coordinate, the level is built as before and then widened once:
+ * anything wholly west of WIDEN_SPLIT moves WIDEN metres west; floors, ceilings and walls that cross the
+ * line are stretched. The line sits between the window and the body, so the corridor, the front door,
+ * the body, the blood trail and the bedroom doorway keep their places.
+ */
+export const WIDEN_SPLIT = -4.5;
+export const WIDEN = 2;
+export const widenX = (x: number): number => (x < WIDEN_SPLIT ? x - WIDEN : x);
+
+const _box = new THREE.Box3();
+const _v = new THREE.Vector3();
+
+function shiftWest(o: THREE.Object3D): void {
+  const d = new THREE.Vector3(-WIDEN, 0, 0);
+  if (o.parent) d.applyMatrix3(new THREE.Matrix3().setFromMatrix4(o.parent.matrixWorld).invert());
+  o.position.add(d);
+  o.updateMatrixWorld(true);
+}
+
+function stretchMesh(m: THREE.Mesh, seen: WeakSet<THREE.BufferGeometry>): void {
+  if (seen.has(m.geometry)) m.geometry = m.geometry.clone(); // shared geometry: give this mesh its own copy
+  seen.add(m.geometry);
+  const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const inv = m.matrixWorld.clone().invert();
+  for (let i = 0; i < pos.count; i++) {
+    _v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+    _v.x = widenX(_v.x);
+    _v.applyMatrix4(inv);
+    pos.setXYZ(i, _v.x, _v.y, _v.z);
+  }
+  pos.needsUpdate = true;
+  m.geometry.computeBoundingBox();
+  m.geometry.computeBoundingSphere();
+}
+
+/** Moves or stretches one subtree. Whole objects move (so hinges and pivots stay with their doors). */
+export function widenTree(o: THREE.Object3D, seen: WeakSet<THREE.BufferGeometry>): void {
+  o.updateMatrixWorld(true);
+  _box.setFromObject(o);
+  if (_box.isEmpty()) {
+    if (o.getWorldPosition(_v).x < WIDEN_SPLIT) shiftWest(o);
+    return;
+  }
+  if (_box.max.x <= WIDEN_SPLIT) return shiftWest(o);
+  if (_box.min.x >= WIDEN_SPLIT) return;
+  // anything under 4 m across that crosses the line (a rug, a table, the body with its sheet and blood,
+  // a whole model group) moves whole by its centre, or stays; only long things (floors, ceilings,
+  // walls, skirting) are stretched. Groups count too: the body model is a group and must never stretch.
+  if (_box.max.x - _box.min.x < 4) {
+    if ((_box.min.x + _box.max.x) / 2 < WIDEN_SPLIT) shiftWest(o);
+    return;
+  }
+  if ((o as THREE.Mesh).isMesh) stretchMesh(o as THREE.Mesh, seen);
+  for (const c of [...o.children]) widenTree(c, seen);
+}
+
+function widenFlat(L: LevelBuilder, scene: THREE.Scene, focus: Record<string, THREE.Vector3>): void {
+  const seen = new WeakSet<THREE.BufferGeometry>();
+  for (const c of [...scene.children]) {
+    if (c === L.root) widenTree(c, seen);
+    else if ((c as THREE.Light).isLight && c.position.x < WIDEN_SPLIT) c.position.x -= WIDEN;
+  }
+  for (const c of L.colliders) {
+    c.minX = widenX(c.minX);
+    c.maxX = widenX(c.maxX);
+  }
+  for (const k of Object.keys(focus)) focus[k].x = widenX(focus[k].x);
 }

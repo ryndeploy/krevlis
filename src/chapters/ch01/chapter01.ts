@@ -7,15 +7,17 @@ import { formatPlayTime, normalizeState, putSave, savesArePersistent, type GameS
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Dialogue, type Line } from '../../game/dialogue';
-import { EvidencePopup } from '../../game/evidencePopup';
 import { Hud } from '../../game/hud';
 import { InspectView } from '../../game/inspect';
+import { PhoneView } from '../../game/phone';
+import { PHONE_CONTENT, PHONE_FOCUS } from './phoneData';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
 import type { Interactable } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
-import { EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, LINES, LOG, OBJECTIVES, OBSERVATIONS } from './data';
+import { EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, LINES, LOG, OBJECTIVES, OBSERVATIONS } from './data';
+import type { FridgeItem } from './props';
 import { loadAssets } from '../../game/assets';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
@@ -25,6 +27,17 @@ type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 const RAY_FAR = 2.3;
 /** How far small props are turned toward the camera when picked up. */
 const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, photo: 0.05 };
+/**
+ * How each evidence item is inspected. 'pickup': lifted to the centre of the screen and turned with the
+ * mouse (small hand-held things: cards, photos, letters, notes, keys). Anything not listed is 'fixed':
+ * the camera turns to it where it lies (cups, furniture, calendar, the recorder on the nightstand).
+ */
+const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' | 'both' }> = {
+  // the card's back carries nothing for the case: front only
+  idcard: { mode: 'pickup', sides: 'front' },
+  // the back has the pencilled "West apartments, winter 2021"
+  photo: { mode: 'pickup', sides: 'both' },
+};
 /** Zoom (camera FOV) when looking at evidence in place; 0 = no zoom, just turn to it. */
 const FOCUS_FOV: Record<string, number> = { body: 46, cups: 0 };
 
@@ -39,9 +52,11 @@ export class Chapter01 implements Layer {
   private hud!: Hud;
   private dialogue!: Dialogue;
   private inspect!: InspectView;
-  private popup!: EvidencePopup;
-  /** Evidence logged during the current inspect, shown as record cards once it closes. */
-  private popupQueue: string[] = [];
+  /** Evidence was logged since the last tag; the top-right "증거기록" tag shows once the view closes. */
+  private evidenceTag = false;
+  private phoneView: PhoneView | null = null;
+  private fridgeOpenedOnce = false;
+  private phoneOpen = false;
   private lastT = 0;
   private ambience: GameAmbience | null = null;
   private st: GameState;
@@ -105,11 +120,12 @@ export class Chapter01 implements Layer {
     const pose = this.st.player;
     if (pose) this.player.place(pose.x, pose.z, pose.yaw, pose.pitch);
     else this.player.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
+    // dev server only: lets a tester jump to a spot from the console (stripped from builds)
+    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this };
 
     this.hud = new Hud(this.stage);
     this.dialogue = new Dialogue(this.hud);
     this.inspect = new InspectView(this.stage, this.cctv, this.player);
-    this.popup = new EvidencePopup(this.stage);
     this.buildInteractables();
 
     document.getElementById('app')!.classList.add('is-playing');
@@ -163,7 +179,7 @@ export class Chapter01 implements Layer {
     this.pause?.close(false, false);
     this.panel?.close(false);
     this.inspect.dispose();
-    this.popup.dispose();
+    this.phoneView?.dispose();
     this.hud.dispose();
     this.endRoot?.remove();
     this.player.dispose();
@@ -222,6 +238,7 @@ export class Chapter01 implements Layer {
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
     this.player.update(dt);
     this.inspect.update(dt);
+    this.world.fridge.update(dt);
     this.updateLights(dt, t);
     for (const f of this.world.animate) f(dt);
     this.updateFocus();
@@ -269,14 +286,21 @@ export class Chapter01 implements Layer {
     for (const ev of EVIDENCE) {
       const hit = A[ev.id];
       if (!hit) continue;
-      add({ id: ev.id, name: ev.name, hit, onUse: () => void this.examineEvidence(ev.id) });
+      // the phone is used in the world (see openPhone), not examined as a card
+      if (ev.id === 'phone') add({ id: 'phone', name: ev.name, hit, onUse: () => void this.openPhone() });
+      else add({ id: ev.id, name: ev.name, hit, onUse: () => void this.examineEvidence(ev.id) });
     }
     for (const id of ['door305', 'door306', 'door308']) {
       add({ id, name: OBSERVATIONS[id].name, hit: A[id], verb: 'check', onUse: () => void this.lockedDoor(id) });
     }
     add({ id: 'stairs', name: OBSERVATIONS.stairs.name, hit: A.stairs, verb: 'check', onUse: () => void this.useStairs() });
-    for (const id of ['window', 'mirror', 'tv', 'fridge', 'bed', 'tub']) {
+    for (const id of ['window', 'mirror', 'tv', 'bed', 'tub']) {
       add({ id, name: OBSERVATIONS[id].name, hit: A[id], onUse: () => void this.observe(id) });
+    }
+    add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, verb: 'check', onUse: () => void this.useFridge() });
+    // food inside the fridge: only reachable while the doors are open (the closed doors block the ray)
+    for (const it of this.world.fridge.items) {
+      add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, onUse: () => void this.inspectFridgeItem(it) });
     }
     // everything solid blocks the ray; decals and tape do not
     this.world.L.root.traverse((o) => {
@@ -433,7 +457,9 @@ export class Chapter01 implements Layer {
     const first = !this.st.examined.includes(id);
     this.markExamined(id);
     if (id === 'body' && first) await this.bodyFlash();
-    const model = this.world.models[id];
+    // inspection style comes from INSPECT_MODE: pickup items get the turnable close-up, the rest are viewed in place
+    const how = INSPECT_MODE[id];
+    const model = how?.mode === 'pickup' ? this.world.models[id] : undefined;
     const fresh = !this.st.evidence.includes(id);
     await this.openInspect({
       kind: 'evidence',
@@ -442,6 +468,7 @@ export class Chapter01 implements Layer {
       body: tr(ev.detail),
       model,
       tilt: TILT[id],
+      flip: how?.sides === 'both',
       focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: FOCUS_FOV[id] ?? 38 },
       action: id === 'recorder' ? (this.st.flags.tape ? null : 'play') : 'collect',
       collected: !fresh,
@@ -453,6 +480,56 @@ export class Chapter01 implements Layer {
     });
   }
 
+  /**
+   * The victim's phone. The camera turns to it and the phone screen takes over;
+   * whatever is found on it goes to the case file when the phone is put away.
+   */
+  private async openPhone(): Promise<void> {
+    if (this.phoneOpen || this.disposed) return;
+    this.phoneOpen = true;
+    this.mode = 'inspect';
+    this.hud.setCrosshair(false);
+    this.focused = null;
+    this.release();
+    this.player.releaseKeys();
+    this.markExamined('phone');
+    this.secureFromPhone('phone');
+    const view = new PhoneView(
+      this.stage,
+      this.player,
+      PHONE_CONTENT,
+      this.st.phone,
+      {
+        unlocked: () => void this.autosave(),
+        changed: () => void this.autosave(),
+        evidence: (id) => this.secureFromPhone(id),
+        hasEvidence: (id) => this.st.evidence.includes(id),
+      },
+      PHONE_FOCUS,
+    );
+    this.phoneView = view;
+    await view.run();
+    this.phoneView = null;
+    this.phoneOpen = false;
+    if (this.disposed) return;
+    this.flushEvidenceTag();
+    this.mode = 'play';
+    this.hud.setCrosshair(true);
+    this.player.releaseKeys();
+    void this.relock();
+  }
+
+  /** Puts an item found on the phone into the case file, once. */
+  private secureFromPhone(id: string): void {
+    if (this.st.evidence.includes(id)) return;
+    this.st.evidence.push(id);
+    audio.pickup();
+    if (LOG[id]) this.addLog(id);
+    this.checkDavid();
+    this.evidenceTag = true;
+    void this.autosave();
+  }
+
   private collect(id: string): void {
     if (this.st.evidence.includes(id)) return;
     this.st.evidence.push(id);
@@ -461,10 +538,10 @@ export class Chapter01 implements Layer {
     this.inspect.markCollected();
     if (LOG[id]) this.addLog(id);
     this.checkDavid();
-    this.popupQueue.push(id);
+    this.evidenceTag = true;
     void this.autosave();
     // the record card replaces the inspect view; the recorder stays open for its tape
-    if (id !== 'recorder') this.inspect.close();
+    if (id !== 'recorder') this.inspect.close(true);
   }
 
   /** Grabs what is on screen right now as the evidence photo (small JPEG). */
@@ -492,20 +569,36 @@ export class Chapter01 implements Layer {
     }
   }
 
-  /** Shows the record card for everything logged during the last inspect. */
-  private async showPopups(): Promise<boolean> {
-    if (!this.popupQueue.length) return false;
-    this.mode = 'panel';
-    this.hud.setCrosshair(false);
-    this.release();
-    this.player.releaseKeys();
-    while (this.popupQueue.length && !this.disposed) {
-      const ev = EVIDENCE_BY_ID.get(this.popupQueue.shift()!);
-      if (!ev) continue;
-      audio.shutter();
-      await this.popup.show(ev, this.st.photos[ev.id]);
+  /** Shows the top-right "증거기록" tag once for anything logged since the last call. */
+  private flushEvidenceTag(): void {
+    if (!this.evidenceTag) return;
+    this.evidenceTag = false;
+    this.hud.notice(t('game.evidenceAdded'), 'evidence');
+  }
+
+  /** Detailed look at one item inside the fridge (inspect panel, no record card). Saved as examined. */
+  private async inspectFridgeItem(it: FridgeItem): Promise<void> {
+    const info = FRIDGE_ITEMS[it.id];
+    this.markExamined(`fridge_${it.id}`);
+    const at = new THREE.Vector3();
+    it.mesh.getWorldPosition(at);
+    await this.openInspect({
+      kind: 'observation',
+      title: tr(info.name),
+      body: tr(info.body),
+      focus: { target: at, fov: 30 },
+    });
+  }
+
+  /** Opens or shuts the fridge doors. The first opening also gives the observation line. */
+  private async useFridge(): Promise<void> {
+    const open = this.world.fridge.toggle();
+    audio.locked();
+    if (open && !this.fridgeOpenedOnce) {
+      this.fridgeOpenedOnce = true;
+      this.markExamined('fridge');
+      await this.say([{ who: 'self', text: OBSERVATIONS.fridge.body }]);
     }
-    return true;
   }
 
   private async observe(id: string): Promise<void> {
@@ -544,8 +637,7 @@ export class Chapter01 implements Layer {
     req.onOpen?.();
     await done;
     if (this.disposed) return;
-    await this.showPopups();
-    if (this.disposed) return;
+    this.flushEvidenceTag();
     this.mode = 'play';
     this.hud.setCrosshair(true);
     this.player.releaseKeys();

@@ -21,6 +21,11 @@ export interface InspectRequest {
   focus?: { target: THREE.Vector3; fov: number };
   /** Starting tilt toward the camera (radians), e.g. ~1.1 for flat things lying down. */
   tilt?: number;
+  /**
+   * true: the object has information on both sides and may be turned all the way over.
+   * false/absent: only the readable face is shown; the mouse tilts it a little for a better look.
+   */
+  flip?: boolean;
   /** What the Interact key does here. */
   action?: 'collect' | 'play' | null;
   collected?: boolean;
@@ -48,7 +53,6 @@ export class InspectView implements Layer {
   private cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.01, 20);
   private holder = new THREE.Group();
   private spin = new THREE.Vector2(0.25, -0.35);
-  private spinVel = new THREE.Vector2();
   private dist = 1;
   private distTarget = 1;
   private dragging = false;
@@ -78,11 +82,12 @@ export class InspectView implements Layer {
     if (!this.req?.model) return;
     if (this.player.locked) {
       if (Math.abs(e.movementX) + Math.abs(e.movementY) >= 200) return;
-      this.spinVel.x += e.movementX * 0.0045;
-      this.spinVel.y += e.movementY * 0.0045;
+      // the object follows the hand directly: no momentum, it stops when the mouse stops
+      this.spin.x += e.movementX * 0.0045;
+      this.spin.y += e.movementY * 0.0045;
     } else if (this.dragging) {
-      this.spinVel.x += (e.clientX - this.lastMouse.x) * 0.006;
-      this.spinVel.y += (e.clientY - this.lastMouse.y) * 0.006;
+      this.spin.x += (e.clientX - this.lastMouse.x) * 0.006;
+      this.spin.y += (e.clientY - this.lastMouse.y) * 0.006;
       this.lastMouse.set(e.clientX, e.clientY);
     }
   };
@@ -104,7 +109,9 @@ export class InspectView implements Layer {
     this.dragging = false;
     if (!this.pressing || e.button !== 0) return;
     this.pressing = false;
-    if (this.pressMoved < CLICK_SLOP) this.act();
+    // a click on the object itself does nothing: recording happens only from the panel button or the E key,
+    // so turning the object can never log evidence by accident
+    if (this.pressMoved < CLICK_SLOP && !this.req?.model) this.act();
   };
   private readonly onWheel = (e: WheelEvent) => {
     if (!this.req?.model) return;
@@ -197,7 +204,6 @@ export class InspectView implements Layer {
       wrap.scale.setScalar(s);
       this.holder.add(wrap);
       this.spin.set(0.35, req.tilt ?? 0.3);
-      this.spinVel.set(0, 0);
       this.dist = 1.6;
       this.distTarget = 0.95;
       window.addEventListener('wheel', this.onWheel, { passive: true });
@@ -267,7 +273,8 @@ export class InspectView implements Layer {
     this.req.onAction?.();
   }
 
-  close(): void {
+  /** `instant`: no fade and no zoom ease, so control returns at once (used after taking an item). */
+  close(instant = false): void {
     if (!this.req || this.closing || this.busyAction) return;
     this.closing = true;
     audio.inspectClose();
@@ -277,8 +284,8 @@ export class InspectView implements Layer {
     window.removeEventListener('mouseup', this.onUp);
     window.removeEventListener('wheel', this.onWheel);
     this.root.classList.remove('is-open');
-    window.setTimeout(() => this.root.remove(), 240);
-    if (this.req.focus) {
+    window.setTimeout(() => this.root.remove(), instant ? 0 : 240);
+    if (this.req.focus && !instant) {
       // keep looking where the camera points now; only the zoom eases back
       this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
       this.focusTo = { yaw: this.player.yaw, pitch: this.player.pitch, fov: settings.get().controls.fov };
@@ -306,10 +313,13 @@ export class InspectView implements Layer {
     const req = this.req;
     if (!req) return;
     if (req.model) {
-      this.spin.x += this.spinVel.x;
-      this.spin.y = THREE.MathUtils.clamp(this.spin.y + this.spinVel.y, -1.2, 1.2);
-      this.spinVel.multiplyScalar(Math.pow(0.0015, dt));
-      if (Math.abs(this.spinVel.x) < 1e-4 && !this.dragging) this.spin.x += dt * 0.12; // idle drift
+      // no automatic turning: spin changes only in the mouse handler
+      if (!req.flip) {
+        // one readable side: keep the face toward the camera, allow only a small tilt
+        const t = req.tilt ?? 0.3;
+        this.spin.x = THREE.MathUtils.clamp(this.spin.x, -0.45, 0.45);
+        this.spin.y = THREE.MathUtils.clamp(this.spin.y, t - 0.4, t + 0.4);
+      }
       this.holder.rotation.set(this.spin.y, this.spin.x, 0, 'XYZ');
       this.dist += (this.distTarget - this.dist) * Math.min(1, dt * 6);
       this.cam.position.set(0.2, 0.06, this.dist);

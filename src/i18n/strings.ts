@@ -134,7 +134,7 @@ export const STRINGS = {
     'game.interact': '조사하기',
     'game.locked': '확인하기',
     'game.clickToLook': '클릭하면 시점을 움직일 수 있습니다',
-    'game.evidenceAdded': '증거 기록됨',
+    'game.evidenceAdded': '증거기록',
     'game.logAdded': '수사 기록 갱신',
     'game.objective': '목표',
     'game.saved': '자동 저장됨',

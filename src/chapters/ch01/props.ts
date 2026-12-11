@@ -552,7 +552,7 @@ export function poolTex(L: LevelBuilder): THREE.CanvasTexture {
  * parallel streaks (cloth, hair, fingers), skips where the weight lifted, and
  * ragged edges. One floor decal covering world x -2.5…0.5, z 2.2…3.9.
  */
-export const DRAG_AREA = { x0: -2.5, x1: 0.5, z0: 2.2, z1: 3.9 };
+export const DRAG_AREA = { x0: -3.0, x1: 1.0, z0: 2.2, z1: 4.6 };
 export function makeDragTrail(L: LevelBuilder): THREE.Mesh {
   const { x0, x1, z0, z1 } = DRAG_AREA;
   const PPM = 640;
@@ -566,7 +566,7 @@ export function makeDragTrail(L: LevelBuilder): THREE.Mesh {
   m.fillStyle = '#fff';
   const P2 = (x: number, z: number) => new THREE.Vector3((x - x0) * PPM, 0, (z - z0) * PPM);
   const path = new THREE.CatmullRomCurve3(
-    [P2(-2.2, 3.12), P2(-1.85, 3.06), P2(-1.45, 2.99), P2(-1.1, 2.96), P2(-0.65, 3.04), P2(-0.15, 3.28), P2(0.32, 3.66)],
+    [P2(-2.7, 3.12), P2(-2.25, 3.09), P2(-1.85, 3.04), P2(-1.45, 2.99), P2(-1.1, 2.96), P2(-0.65, 3.04), P2(-0.15, 3.28), P2(0.32, 3.7), P2(0.62, 4.2)],
     false,
     'centripetal',
   );
@@ -656,11 +656,61 @@ export function makeDragTrail(L: LevelBuilder): THREE.Mesh {
   return mesh;
 }
 
-export function makeIdCard(L: LevelBuilder): THREE.Group {
+/**
+ * Marks a code-built prop group as replaceable by the Blender model PROP_<id> in props_ch01.glb.
+ * skins: canvas textures for that model's SKIN_<key> picture planes. glow: the picture also lights itself.
+ */
+export function tagProp(g: THREE.Group, id: string, skins: Record<string, THREE.Texture>, glow = false): void {
+  g.userData.propId = id;
+  g.userData.skins = skins;
+  g.userData.skinGlow = glow;
+}
+
+/**
+ * Puts the Blender version of every tagged prop under `roots` into place: the code-built children are
+ * hidden, a clone of PROP_<id> is added in their frame, and its SKIN_* planes get the prop's textures.
+ */
+export function swapInProps(L: LevelBuilder, model: THREE.Object3D, roots: THREE.Object3D[]): void {
+  model.visible = false;
+  const tagged: THREE.Group[] = [];
+  for (const r of roots) r.traverse((o) => {
+    if (o.userData.propId) tagged.push(o as THREE.Group);
+  });
+  for (const g of tagged) {
+    const src = model.getObjectByName('PROP_' + g.userData.propId);
+    if (!src) {
+      console.warn('[props] no PROP_' + g.userData.propId + ' in the model');
+      continue;
+    }
+    const clone = src.clone(true);
+    clone.position.set(0, 0, 0);
+    clone.visible = true;
+    const skins = g.userData.skins as Record<string, THREE.Texture>;
+    clone.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.name.startsWith('SKIN_')) return;
+      // Blender suffixes repeated names (.001) and the loader drops the dot: "SKIN_news_front001"
+      const base = skins[m.name.slice(5).replace(/(\.\d+|\d{3})$/, '')];
+      if (!base) return;
+      // glTF planes are UV-mapped with v running down the image, so the canvas is used unflipped
+      const tex = L.track(base.clone());
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      m.material = g.userData.skinGlow
+        ? L.mat({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.2 })
+        : L.mat({ map: tex, roughness: 0.6 });
+    });
+    for (const c of g.children) c.visible = false;
+    g.add(clone);
+  }
+}
+
+/** inHand: the copy lifted in the inspect view, card only (no wallet) so its back can be seen. */
+export function makeIdCard(L: LevelBuilder, inHand = false): THREE.Group {
   const g = new THREE.Group();
   const leather = L.mat({ color: 0x1f1813, roughness: 0.8 });
   const wallet = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.11, 0.012, 0.09)), leather);
-  g.add(wallet);
+  if (!inHand) g.add(wallet);
   const tex = canvasTex(L, 512, 320, (c) => {
     c.fillStyle = '#d9d6cc';
     c.fillRect(0, 0, 512, 320);
@@ -687,9 +737,12 @@ export function makeIdCard(L: LevelBuilder): THREE.Group {
     c.fillText('No. 0417-NC', 200, 280);
   });
   const card = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.086, 0.0015, 0.054)), L.mat({ map: tex, roughness: 0.5 }));
-  card.position.set(0.006, 0.0075, 0.002);
-  card.rotation.y = 0.12;
+  if (!inHand) {
+    card.position.set(0.006, 0.0075, 0.002);
+    card.rotation.y = 0.12;
+  }
   g.add(card);
+  tagProp(g, inHand ? 'idcard_hand' : 'idcard', { idcard_front: tex });
   return g;
 }
 
@@ -697,38 +750,54 @@ export function makePhone(L: LevelBuilder): THREE.Group {
   const g = new THREE.Group();
   const body = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.075, 0.009, 0.155)), L.mat({ color: 0x111314, roughness: 0.35, metalness: 0.4 }));
   g.add(body);
+  // screen: a generic home screen (clock, camera hole, app tiles, dock) as on modern handsets.
+  // It is the wallpaper seen while the phone is on the table; the close-up uses the live UI.
   const tex = canvasTex(L, 360, 740, (c) => {
-    c.fillStyle = '#0b0f10';
+    const grad = c.createLinearGradient(0, 0, 360, 740);
+    grad.addColorStop(0, '#1b4a45');
+    grad.addColorStop(0.55, '#0d1f22');
+    grad.addColorStop(1, '#07100f');
+    c.fillStyle = grad;
     c.fillRect(0, 0, 360, 740);
+    c.fillStyle = '#000';
+    c.beginPath();
+    c.arc(180, 22, 7, 0, Math.PI * 2);
+    c.fill();
     c.fillStyle = '#9fb7b4';
-    c.font = `500 26px ${MONO}`;
-    c.fillText('04:52', 24, 52);
-    c.font = `600 30px ${SERIF}`;
-    c.fillStyle = '#e3e7e5';
-    c.fillText(KO() ? '최근 기록' : 'Recents', 24, 120);
-    const rows = [
-      ['04:10', KO() ? '그레이브힐 경찰서 강력계' : 'Gravehill PD Homicide', KO() ? '발신 · 0초' : 'Outgoing · 0 sec', true],
-      ['어제 23:41', KO() ? '발신자 정보 없음' : 'No caller ID', KO() ? '부재중' : 'Missed', false],
-      ['어제 23:40', KO() ? '발신자 정보 없음' : 'No caller ID', KO() ? '부재중' : 'Missed', false],
-      ['2/12 08:02', KO() ? '제분소 경비실' : 'Mill security desk', KO() ? '수신 · 2분' : 'Incoming · 2 min', false],
-    ] as const;
-    let y = 180;
-    for (const [time, who, kind, hot] of rows) {
-      c.fillStyle = hot ? 'rgba(124,31,31,0.35)' : 'rgba(255,255,255,0.03)';
-      c.fillRect(14, y - 34, 332, 96);
-      c.fillStyle = hot ? '#e9c9c4' : '#c9d2d0';
-      c.font = `500 25px ${SERIF}`;
-      c.fillText(who, 28, y);
-      c.fillStyle = '#7f8c8a';
-      c.font = `400 20px ${MONO}`;
-      c.fillText(`${KO() ? time : time.replace('어제', 'Yest.')}   ${kind}`, 28, y + 36);
-      y += 112;
+    c.font = `500 24px ${MONO}`;
+    c.fillText('04:52', 24, 56);
+    c.fillStyle = 'rgba(255,255,255,0.16)';
+    c.beginPath();
+    c.roundRect(20, 80, 320, 40, 20);
+    c.fill();
+    const tiles = [
+      [0, 0], [1, 0], [2, 0], [3, 0],
+      [0, 1], [1, 1],
+    ];
+    for (const [i, j] of tiles) {
+      const x = 30 + i * 80;
+      const y = 170 + j * 130;
+      c.fillStyle = 'rgba(40,70,68,0.95)';
+      c.beginPath();
+      c.roundRect(x, y, 60, 60, 14);
+      c.fill();
+    }
+    c.fillStyle = 'rgba(255,255,255,0.14)';
+    c.beginPath();
+    c.roundRect(20, 600, 320, 96, 26);
+    c.fill();
+    for (let i = 0; i < 4; i++) {
+      c.fillStyle = 'rgba(40,70,68,0.95)';
+      c.beginPath();
+      c.roundRect(44 + i * 78, 618, 56, 56, 14);
+      c.fill();
     }
   });
   const screen = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.068, 0.142)), L.mat({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.2 }));
   screen.rotation.x = -Math.PI / 2;
   screen.position.y = 0.0047;
   g.add(screen);
+  tagProp(g, 'phone', { phone_screen: tex }, true);
   return g;
 }
 
@@ -796,11 +865,25 @@ export function makePhoto(L: LevelBuilder): THREE.Group {
   const glass = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ color: 0xffffff, transparent: true, opacity: 0.06, roughness: 0.05, metalness: 0.2 }));
   glass.position.z = 0.0075;
   g.add(glass);
+  // back board: the pencil note the evidence text quotes ("West apartments, winter 2021")
+  const noteTex = canvasTex(L, 512, 384, (c) => {
+    c.fillStyle = '#b9ab90';
+    c.fillRect(0, 0, 512, 384);
+    c.fillStyle = '#3b3328';
+    c.font = `italic 400 40px ${SERIF}`;
+    c.fillText(KO() ? '웨스트 공동주택,' : 'West apartments,', 60, 150);
+    c.fillText(KO() ? '2021년 겨울' : 'winter 2021', 60, 210);
+  });
+  const note = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: noteTex, roughness: 0.9 }));
+  note.position.z = -0.0065;
+  note.rotation.y = Math.PI;
+  g.add(note);
   // stand
   const stand = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.03, fh * 0.8, 0.006)), frameMat);
   stand.position.set(0, -0.02, -0.04);
   stand.rotation.x = -0.35;
   g.add(stand);
+  tagProp(g, 'photo', { photo_front: tex, photo_back: noteTex });
   return g;
 }
 
@@ -833,6 +916,7 @@ export function makeCups(L: LevelBuilder): THREE.Group {
   };
   cup(ceramic, false, -0.07, 0.4);
   cup(ceramic2, true, 0.08, 2.2);
+  tagProp(g, 'cups', {});
   return g;
 }
 
@@ -875,6 +959,7 @@ export function makeRecorder(L: LevelBuilder): THREE.Group {
   const grill = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.018, 0.018, 0.002, 20)), L.mat({ color: 0x0b0b0b, roughness: 0.9 }));
   grill.position.set(0.054, 0.0185, 0.03);
   g.add(grill);
+  tagProp(g, 'recorder', { recorder_window: winTex });
   return g;
 }
 
@@ -1025,6 +1110,46 @@ export function makeTape(
   return m;
 }
 
+/** Front page of a folded local paper: masthead, columns of grey text lines, one photo block. Unreadable on purpose. */
+export function newsTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 384, 256, (c) => {
+    c.fillStyle = '#e6e1d3';
+    c.fillRect(0, 0, 384, 256);
+    c.fillStyle = '#1e1e1e';
+    c.font = `700 34px ${SERIF}`;
+    c.fillText(KO() ? '그레이브힐 일보' : 'GRAVEHILL DAILY', 18, 42);
+    c.fillRect(18, 52, 348, 3);
+    c.fillStyle = '#7a776e';
+    c.fillRect(18, 66, 150, 96);
+    c.fillStyle = '#55524b';
+    for (let col = 0; col < 2; col++) {
+      for (let y = 66; y < 240; y += 9) {
+        if (col === 0 && y < 170) continue;
+        const x = col === 0 ? 18 : 186;
+        c.fillRect(x, y, 160 - ((y * 7) % 30), 3);
+      }
+    }
+  });
+}
+
+/** Digital door lock keypad: 3 x 4 number keys, faintly lit, as on Korean flat doors. */
+export function keypadTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 140, 220, (c) => {
+    c.fillStyle = '#0b0d0e';
+    c.fillRect(0, 0, 140, 220);
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+    c.font = `500 22px ${MONO}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    keys.forEach((k, i) => {
+      const x = 28 + (i % 3) * 42;
+      const y = 30 + Math.floor(i / 3) * 50;
+      c.fillStyle = '#9fc4d0';
+      c.fillText(k, x, y);
+    });
+  });
+}
+
 export function plateTex(L: LevelBuilder, text: string): THREE.CanvasTexture {
   return canvasTex(L, 128, 64, (c) => {
     c.fillStyle = '#8c8676';
@@ -1034,4 +1159,172 @@ export function plateTex(L: LevelBuilder, text: string): THREE.CanvasTexture {
     c.textAlign = 'center';
     c.fillText(text, 64, 46);
   });
+}
+
+/** A food item inside the fridge that can be inspected. `id` keys FRIDGE_ITEMS in data.ts. */
+export interface FridgeItem {
+  id: string;
+  mesh: THREE.Mesh;
+}
+
+/** A two-door fridge (freezer above, fridge below). Doors swing open on their hinge side. */
+export interface Fridge {
+  group: THREE.Group;
+  /** Inspectable food inside. Only reachable while the doors are open (the closed doors block the ray). */
+  items: FridgeItem[];
+  /** Interior light: on while the doors are open. */
+  light: THREE.PointLight;
+  /** Switches to the Blender model: drives its DOOR_* hinge nodes and uses its ITEM_* meshes. */
+  bindModel(root: THREE.Object3D): void;
+  /** Opens or closes the doors. Returns true when they are now open. */
+  toggle(): boolean;
+  /** Advances the door swing and the interior light; call every frame. */
+  update(dt: number): void;
+}
+
+// about 69 degrees: the door opens only part way, so it stays visible in the room and clear of the wall
+// About 80 degrees. The doors stay in the room: see the hinge note in makeFridge.
+const FRIDGE_OPEN = 1.4;
+const FRIDGE_SPEED = 3.2;
+
+/*
+ * Layout (game metres). The fridge stands against the west wall with its front facing +x (the room).
+ * The apartment's south wall is at z 7.0 with its inner face near z 6.95, so the body now stops at
+ * z 6.86 to leave a gap. The body runs from FZ0 to FZ1 along z and from BX0 (back) to BX1 (front face).
+ *
+ * Doors sit IN FRONT of the body (x BX1 .. BX1 + DT). Each door hangs on a hinge at its OUTER FRONT
+ * corner (x BX1 + DT, z FZ1). Because the pivot is that corner, every other point of the door only
+ * moves toward -z (away from the wall) and +x (into the room) as it opens. Nothing can enter the wall.
+ */
+const BX0 = -8.13;
+const BX1 = -7.5;
+const FZ0 = 6.3;
+const FZ1 = 6.86;
+const FH = 1.75;
+const DT = 0.05; // door thickness
+const W = 0.025; // carcass wall thickness, the same on both sides
+
+export function makeFridge(L: LevelBuilder): Fridge {
+  const group = new THREE.Group();
+  const white = L.mat({ color: 0x3a3e3d, roughness: 0.35 });
+  const inner = L.mat({ color: 0x6a7478, roughness: 0.6 });
+  const metal = L.mat({ color: 0x8a8f8e, roughness: 0.3, metalness: 0.8 });
+  const shelf = L.mat({ color: 0xa8b2b2, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
+  L.root.add(group);
+
+  // ---- body: separate meshes, open at the front, walls of equal thickness on both sides
+  const b = (min: [number, number, number], max: [number, number, number], m: THREE.Material, parent: THREE.Object3D = group) =>
+    L.box(min, max, m, { parent, shadow: false });
+  b([BX0, 0, FZ0], [BX1, FH, FZ0 + W], white); // side, north
+  b([BX0, 0, FZ1 - W], [BX1, FH, FZ1], white); // side, south
+  b([BX0, 0, FZ0], [BX0 + W, FH, FZ1], inner); // back
+  b([BX0, FH - W, FZ0], [BX1, FH, FZ1], white); // top
+  b([BX0, 0, FZ0], [BX1, 0.06, FZ1], white); // bottom / kick plate
+  b([BX0 + W, 1.18, FZ0 + W], [BX1, 1.22, FZ1 - W], white); // freezer divider
+  // inner lining so the inside reads lighter than the outside
+  b([BX0 + W, 0.06, FZ0 + W], [BX0 + W + 0.005, FH - W, FZ1 - W], inner);
+
+  // shelves and two drawers inside the body (x stays behind the front face)
+  const ix0 = BX0 + W + 0.01;
+  const ix1 = BX1 - 0.08; // leaves room for the door bins when closed
+  const iz0 = FZ0 + W + 0.005;
+  const iz1 = FZ1 - W - 0.005;
+  for (const y of [0.5, 0.82, 1.45]) b([ix0, y, iz0], [ix1, y + 0.015, iz1], shelf);
+  const drawer = (y0: number, y1: number) => {
+    b([ix0, y0, iz0], [ix1, y1, iz1], shelf);
+    b([ix1 - 0.01, y1 - 0.04, iz0 + 0.18], [ix1, y1 - 0.02, iz1 - 0.18], metal); // drawer pull
+  };
+  drawer(0.07, 0.27);
+  drawer(0.28, 0.48);
+
+  // ---- food (inspectable) and a few everyday things (decor)
+  const items: FridgeItem[] = [];
+  const food = (id: string, min: [number, number, number], max: [number, number, number], color: number, rough: number) => {
+    const mesh = b(min, max, L.mat({ color, roughness: rough }));
+    items.push({ id, mesh });
+  };
+  food('milk', [-7.95, 0.515, 6.40], [-7.85, 0.75, 6.49], 0xdfe6ea, 0.5); // milk carton
+  food('eggs', [-7.92, 0.835, 6.40], [-7.64, 0.875, 6.70], 0xc9b99a, 0.7); // egg tray
+  food('cake', [-7.88, 1.465, 6.42], [-7.68, 1.6, 6.62], 0xf2e6dc, 0.6); // half a cake
+  b([-7.88, 1.6, 6.42], [-7.68, 1.625, 6.62], L.mat({ color: 0xc97a8a, roughness: 0.5 })); // icing
+  const deco = (min: [number, number, number], max: [number, number, number], color: number) =>
+    b(min, max, L.mat({ color, roughness: 0.6 }));
+  deco([-7.78, 0.515, 6.55], [-7.62, 0.6, 6.78], 0x8a6f4e); // food container
+  deco([-7.95, 0.835, 6.74], [-7.80, 0.93, 6.82], 0x4e6a5a); // jar
+  deco([-7.98, 1.235, 6.40], [-7.70, 1.33, 6.65], 0x9aa7b0); // frozen pack, freezer
+  deco([-7.98, 0.10, 6.40], [-7.70, 0.20, 6.75], 0x6f8a4a); // vegetables in the drawer
+
+  // interior light, on while the doors are open
+  const light = new THREE.PointLight(0xe8f2f0, 0, 2.2, 2);
+  light.position.set(-7.80, 1.4, 6.58);
+  group.add(light);
+  L.colliders.push({ minX: BX0, maxX: BX1 + DT, minZ: FZ0, maxZ: FZ1 });
+
+  // ---- doors: each a pivot group at its hinge; the door mesh hangs from the pivot
+  const dw = FZ1 - FZ0; // door width
+  const door = (y0: number, y1: number, doorShelf: boolean) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(BX1 + DT, 0, FZ1); // outer front corner on the south side
+    group.add(pivot);
+    // hinge hardware, visible at the corner
+    b([-0.03, y1 - 0.04, -0.03], [0.01, y1 - 0.01, 0.0], metal, pivot);
+    b([-0.03, y0 + 0.01, -0.03], [0.01, y0 + 0.04, 0.0], metal, pivot);
+    // door panel: local x -DT..0 (closed: x BX1..BX1+DT), local z -dw..0
+    b([-DT, y0, -dw], [0, y1, 0], white, pivot);
+    b([-DT - 0.002, y0 + 0.02, -dw + 0.02], [-DT, y1 - 0.02, -0.02], inner, pivot); // gasket / inner face
+    // handle at the free edge (north), on the outside
+    b([0, (y0 + y1) / 2 - 0.2, -dw + 0.04], [0.035, (y0 + y1) / 2 + 0.2, -dw + 0.07], metal, pivot);
+    if (doorShelf) {
+      // bins on the inside of the door (they fit in the gap in front of the shelves when closed)
+      for (const y of [0.35, 0.65, 0.95]) {
+        b([-DT - 0.06, y, -dw + 0.05], [-DT, y + 0.015, -0.05], shelf, pivot);
+        b([-DT - 0.065, y, -dw + 0.05], [-DT - 0.06, y + 0.07, -0.05], shelf, pivot); // bin lip
+      }
+      const bottle = (y: number, z0: number, color: number) =>
+        b([-DT - 0.055, y + 0.015, z0], [-DT - 0.015, y + 0.2, z0 + 0.06], L.mat({ color, roughness: 0.25 }), pivot);
+      bottle(0.35, -0.48, 0x7a4a1c);
+      bottle(0.35, -0.36, 0x2f6b44);
+      bottle(0.65, -0.30, 0xe9e6dc);
+    }
+    return pivot;
+  };
+  let doors: THREE.Object3D[] = [door(1.22, FH, false), door(0.0, 1.18, true)];
+
+  let open = false;
+  let angle = 0;
+  let lightLevel = 0;
+  return {
+    group,
+    items,
+    light,
+    bindModel(root) {
+      const up = root.getObjectByName('DOOR_upper');
+      const low = root.getObjectByName('DOOR_lower');
+      if (up && low) doors = [up, low];
+      else console.warn('[fridge] model has no DOOR_upper / DOOR_lower: doors will not move');
+      for (const it of items) {
+        const m = root.getObjectByName('ITEM_' + it.id);
+        if (m && (m as THREE.Mesh).isMesh) it.mesh = m as THREE.Mesh;
+      }
+      // the light was built with the code fridge, which the model hides: keep it working
+      light.visible = true;
+      for (const d of doors) d.rotation.y = -angle;
+    },
+    toggle() {
+      open = !open;
+      return open;
+    },
+    update(dt) {
+      const target = open ? FRIDGE_OPEN : 0;
+      const step = FRIDGE_SPEED * dt;
+      if (angle !== target) {
+        angle = Math.abs(target - angle) <= step ? target : angle + Math.sign(target - angle) * step;
+        // negative turn: the free edge (north) swings out into the room (+x)
+        for (const d of doors) d.rotation.y = -angle;
+      }
+      const lit = open ? 2.4 : 0;
+      lightLevel += (lit - lightLevel) * Math.min(1, dt * 8);
+      light.intensity = lightLevel;
+    },
+  };
 }

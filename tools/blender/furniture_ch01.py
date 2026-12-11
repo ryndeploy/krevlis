@@ -1,0 +1,766 @@
+"""Chapter 1 furniture, built as bevelled boxes in the game's own coordinates.
+
+Every file here is a PLACEHOLDER: simple shapes standing in until real models
+exist. The game only shows placeholders in dev / artifact / ?debug builds.
+
+Run headless (writes four .glb files into the folder given by --outdir):
+  "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/blender/furniture_ch01.py -- --outdir public/assets/models
+
+Coordinates: game (x, y, z) in metres, Y up. Blender is Z up, so
+  Blender (x, y, z) = game (x, -z, y)
+glTF export with "+Y up" turns it back into game axes. Every piece is placed
+where the code-built box it replaces was (see src/chapters/ch01/scene.ts).
+
+Names: COL_* objects become colliders in the game and are never drawn.
+"""
+import bpy
+import sys
+import math
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUTDIR = argv[argv.index("--outdir") + 1] if "--outdir" in argv else "."
+
+# ------------------------------------------------------------------ materials
+# Albedo kept dark on purpose: the CCTV pass in the game washes out bright surfaces.
+_MATS = {}
+
+
+def mat(name, rgb, rough=0.85, metal=0.0):
+    if name in _MATS:
+        return _MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes.get("Principled BSDF")
+    b.inputs["Base Color"].default_value = (*rgb, 1.0)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    _MATS[name] = m
+    return m
+
+
+WOOD_D = mat("wood_dark", (0.09, 0.06, 0.045), 0.6)
+WOOD_M = mat("wood_mid", (0.17, 0.12, 0.085), 0.65)
+FABRIC = mat("fabric_grey", (0.11, 0.12, 0.12), 0.95)
+FABRIC2 = mat("fabric_dark", (0.07, 0.08, 0.08), 0.95)
+SHEET = mat("bedding", (0.2, 0.21, 0.19), 0.98)
+WHITE = mat("enamel_white", (0.28, 0.29, 0.28), 0.35)
+METAL = mat("metal_brushed", (0.25, 0.26, 0.26), 0.35, 0.9)
+BLACK = mat("black_plastic", (0.02, 0.02, 0.02), 0.5)
+COL_MAT = None
+
+
+def clean():
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    for me in list(bpy.data.meshes):
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
+
+
+def box_mesh(name, mn, mx):
+    """Axis-aligned box from game-space min/max corners, placed in Blender space."""
+    x0, x1 = mn[0], mx[0]
+    y0, y1 = -mx[2], -mn[2]   # game z is -Blender y
+    z0, z1 = mn[1], mx[1]    # game y is Blender z
+    me = bpy.data.meshes.new(name)
+    verts = [
+        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+    ]
+    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    me.from_pydata(verts, [], faces)
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def part(name, mn, mx, m, parent=None, bevel=0.012):
+    """A visible, softly bevelled box."""
+    ob = box_mesh(name, mn, mx)
+    ob.data.materials.append(m)
+    if bevel > 0:
+        mod = ob.modifiers.new("bevel", "BEVEL")
+        mod.width = bevel
+        mod.segments = 2
+        mod.limit_method = "ANGLE"
+    if parent is not None:
+        ob.parent = parent
+    return ob
+
+
+def collider(name, mn, mx, parent=None):
+    """Invisible collision box (COL_ prefix). Exported, read by the game, not drawn."""
+    ob = box_mesh("COL_" + name, mn, mx)
+    ob.hide_render = True
+    if parent is not None:
+        ob.parent = parent
+    return ob
+
+
+def empty(name, game_pos, rot_y=0.0):
+    """Group node at a game-space position, turned about game Y (three.js rotation.y)."""
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = (game_pos[0], -game_pos[2], game_pos[1])
+    e.rotation_euler = (0, 0, rot_y)
+    return e
+
+
+def export(path):
+    bpy.ops.export_scene.gltf(
+        filepath=path,
+        export_format="GLB",
+        use_selection=False,
+        export_yup=True,
+        export_apply=True,
+        export_materials="EXPORT",
+    )
+    print("wrote", path)
+
+
+# ------------------------------------------------------------------ sets
+def bedroom():
+    # bed: frame, mattress, duvet, two pillows, headboard (scene.ts bed block)
+    part("bed_frame", (-8.13, 0.0, -2.93), (-6.10, 0.32, -1.33), WOOD_M)
+    part("bed_mattress", (-8.05, 0.32, -2.88), (-6.15, 0.50, -1.38), SHEET, bevel=0.03)
+    part("bed_duvet", (-7.40, 0.50, -2.88), (-6.15, 0.57, -1.38), FABRIC, bevel=0.03)
+    part("bed_pillow_a", (-7.90, 0.50, -2.73), (-7.50, 0.60, -2.33), WHITE, bevel=0.04)
+    part("bed_pillow_b", (-7.90, 0.50, -2.18), (-7.50, 0.60, -1.78), WHITE, bevel=0.04)
+    part("bed_headboard", (-8.13, 0.0, -2.93), (-8.03, 1.05, -1.33), WOOD_D)
+    collider("bed", (-8.13, 0.0, -2.93), (-6.10, 1.05, -1.33))
+
+    # nightstand, with a drawer front and a handle
+    part("nightstand", (-8.10, 0.0, -1.23), (-7.60, 0.52, -0.78), WOOD_M)
+    part("nightstand_drawer", (-8.07, 0.40, -1.21), (-7.63, 0.50, -0.8), WOOD_D, bevel=0.005)
+    part("nightstand_pull", (-7.59, 0.44, -1.03), (-7.56, 0.47, -0.98), METAL, bevel=0.002)
+    collider("nightstand", (-8.10, 0.0, -1.23), (-7.60, 0.52, -0.78))
+
+    # wardrobe: two doors with a seam and small pulls
+    part("wardrobe", (-1.75, 0.0, -2.93), (-1.20, 2.00, -1.60), WOOD_D)
+    part("wardrobe_seam", (-1.77, 0.02, -2.28), (-1.74, 1.98, -2.25), BLACK, bevel=0.0)
+    part("wardrobe_pull_l", (-1.78, 1.00, -2.35), (-1.74, 1.05, -2.31), METAL, bevel=0.002)
+    part("wardrobe_pull_r", (-1.78, 1.00, -2.22), (-1.74, 1.05, -2.18), METAL, bevel=0.002)
+    collider("wardrobe", (-1.75, 0.0, -2.93), (-1.20, 2.00, -1.60))
+
+    # bookshelf: side panels, three shelves, a row of books
+    part("shelf_body", (-3.20, 0.0, -2.95), (-2.20, 1.60, -2.65), WOOD_D)
+    for i, y in enumerate([0.40, 0.80, 1.20]):
+        part(f"shelf_{i}", (-3.17, y, -2.94), (-2.23, y + 0.025, -2.66), WOOD_M, bevel=0.002)
+    for i in range(9):
+        w = 0.03 + (i % 3) * 0.01
+        x = -3.12 + i * 0.075
+        part(f"book_{i}", (x, 0.425, -2.92), (x + w, 0.425 + 0.22 + (i % 2) * 0.04, -2.72), [FABRIC, FABRIC2, WOOD_M][i % 3], bevel=0.002)
+    collider("bookshelf", (-3.20, 0.0, -2.95), (-2.20, 1.60, -2.65))
+    return "furniture_bedroom.glb"
+
+
+def living():
+    # sofa: base, back, arms, two seat cushions, one cushion on the side
+    part("sofa_base", (-4.40, 0.0, 6.20), (-2.20, 0.42, 6.93), FABRIC)
+    part("sofa_back", (-4.40, 0.42, 6.72), (-2.20, 0.86, 6.93), FABRIC)
+    part("sofa_arm_l", (-4.40, 0.0, 6.20), (-4.22, 0.60, 6.93), FABRIC)
+    part("sofa_arm_r", (-2.38, 0.0, 6.20), (-2.20, 0.60, 6.93), FABRIC)
+    part("sofa_seat_a", (-4.22, 0.42, 6.30), (-3.30, 0.54, 6.72), FABRIC2, bevel=0.03)
+    part("sofa_seat_b", (-3.28, 0.42, 6.30), (-2.38, 0.54, 6.72), FABRIC2, bevel=0.03)
+    part("sofa_side_cushion", (-3.95, 0.42, 6.35), (-3.40, 0.56, 6.70), FABRIC2, bevel=0.04)
+    collider("sofa", (-4.40, 0.0, 6.20), (-2.20, 0.86, 6.93))
+
+    # coffee table: top and four legs
+    part("coffee_top", (-3.80, 0.38, 5.05), (-2.80, 0.42, 5.60), WOOD_M)
+    for i, (x, z) in enumerate([(-3.76, 5.09), (-2.84, 5.09), (-3.76, 5.56), (-2.84, 5.56)]):
+        part(f"coffee_leg_{i}", (x - 0.025, 0.0, z - 0.025), (x + 0.025, 0.38, z + 0.025), WOOD_D, bevel=0.003)
+    collider("coffee", (-3.80, 0.0, 5.05), (-2.80, 0.42, 5.60))
+
+    # TV cabinet with the set on it
+    part("tv_cabinet", (-5.93, 0.0, 1.30), (-5.50, 0.48, 2.35), WOOD_D)
+    part("tv_set", (-5.90, 0.48, 1.55), (-5.48, 0.90, 2.10), BLACK, bevel=0.01)
+    part("tv_screen", (-5.481, 0.52, 1.60), (-5.47, 0.86, 2.05), BLACK, bevel=0.0)
+    collider("tv", (-5.93, 0.0, 1.30), (-5.48, 0.90, 2.35))
+    return "furniture_living.glb"
+
+
+def kitchen():
+    # dining table: top and four legs
+    part("dining_top", (-6.50, 0.72, 4.95), (-5.50, 0.76, 5.75), WOOD_M)
+    for i, (x, z) in enumerate([(-6.45, 5.00), (-5.55, 5.00), (-6.45, 5.70), (-5.55, 5.70)]):
+        part(f"dining_leg_{i}", (x - 0.025, 0.0, z - 0.025), (x + 0.025, 0.72, z + 0.025), WOOD_D, bevel=0.003)
+    collider("dining", (-6.50, 0.0, 4.95), (-5.50, 0.76, 5.75))
+
+    # two chairs, each a group turned to match the code placement
+    for idx, (cx, cz, back, rot) in enumerate([(-6.00, 4.62, -1, 0.15), (-5.85, 6.15, 1, -0.6)]):
+        g = empty(f"chair_{idx}", (cx, 0.0, cz), rot)
+        part(f"chair_{idx}_seat", (-0.21, 0.44, -0.21), (0.21, 0.48, 0.21), WOOD_D, parent=g)
+        part(f"chair_{idx}_back", (-0.21, 0.48, 0.18 * back - 0.02), (0.21, 0.95, 0.18 * back + 0.02), WOOD_D, parent=g)
+        for j, (lx, lz) in enumerate([(-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)]):
+            part(f"chair_{idx}_leg_{j}", (lx - 0.018, 0.0, lz - 0.018), (lx + 0.018, 0.44, lz + 0.018), WOOD_D, parent=g, bevel=0.002)
+        collider(f"chair_{idx}", (-0.22, 0.0, -0.22), (0.22, 0.95, 0.22), parent=g)
+
+    # kitchen counter (kept as-is in code; placed here for the same look).
+    # The fridge is NOT here: it is built in code (props.ts makeFridge) so its doors open.
+    part("counter", (-8.13, 0.0, 4.10), (-7.55, 0.88, 6.25), FABRIC2)
+    part("counter_top", (-8.13, 0.88, 4.10), (-7.50, 0.92, 6.25), METAL, bevel=0.004)
+    collider("counter", (-8.13, 0.0, 4.10), (-7.55, 0.88, 6.25))
+    return "furniture_kitchen.glb"
+
+
+def cyl(name, cx, cy, cz, rx, rz, h, m, verts=28):
+    """Oval cylinder in game space: centre (cx, cz), base at height cy, radii rx (game x) and rz (game z)."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=1.0, depth=h, location=(cx, -cz, cy + h / 2))
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.scale = (rx, rz, 1.0)
+    ob.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+    mod = ob.modifiers.new("bevel", "BEVEL")
+    mod.width = min(rx, rz) * 0.25
+    mod.segments = 2
+    return ob
+
+
+WATER = mat("toilet_water", (0.02, 0.03, 0.03), 0.2)
+
+
+def toilet():
+    """Toilet from the reference photo: cistern on the wall, oval bowl in front, closed seat.
+
+    Placed at the old sink spot, against the SOUTH wall (z 1.09): the cistern is on the wall and the bowl
+    projects north into the room, as in the reference photo. It does not face the tub.
+    """
+    cx = -6.52  # centre line (game x)
+    # floor base under the bowl, from the cistern side out to the bowl
+    part("toilet_pedestal", (cx - 0.13, 0.0, 1.26), (cx + 0.13, 0.22, 1.56), WHITE, bevel=0.03)
+    # bowl: an oval that projects into the room (its long side runs north-south)
+    cyl("toilet_bowl", cx, 0.22, 1.56, 0.17, 0.24, 0.20, WHITE)
+    cyl("toilet_water", cx, 0.40, 1.60, 0.11, 0.15, 0.03, WATER, verts=24)
+    # closed seat ring on top of the bowl, with the dark opening toward the front (north)
+    cyl("toilet_seat", cx, 0.42, 1.56, 0.19, 0.25, 0.025, WHITE)
+    cyl("toilet_seat_hole", cx, 0.445, 1.60, 0.11, 0.15, 0.004, BLACK, verts=24)
+    # back block joining the bowl to the cistern, so the two read as one piece
+    part("toilet_neck", (cx - 0.15, 0.0, 1.26), (cx + 0.15, 0.44, 1.42), WHITE, bevel=0.03)
+    # hinge bumps where the seat meets the cistern
+    cyl("toilet_hinge_a", cx - 0.10, 0.445, 1.33, 0.02, 0.02, 0.03, METAL, verts=12)
+    cyl("toilet_hinge_b", cx + 0.10, 0.445, 1.33, 0.02, 0.02, 0.03, METAL, verts=12)
+    # cistern on the south wall, with a lid and a flush button on top
+    part("toilet_tank", (cx - 0.18, 0.0, 1.10), (cx + 0.18, 0.84, 1.28), WHITE, bevel=0.03)
+    part("toilet_tank_lid", (cx - 0.19, 0.84, 1.09), (cx + 0.19, 0.87, 1.30), WHITE, bevel=0.012)
+    cyl("toilet_button", cx, 0.87, 1.19, 0.03, 0.03, 0.02, METAL, verts=16)
+    collider("toilet", (cx - 0.20, 0.0, 1.09), (cx + 0.20, 0.87, 1.82))
+
+
+BASIN = mat("basin_dark", (0.12, 0.13, 0.13), 0.5)
+
+
+def sink():
+    """Wall-hung rectangular basin under the mirror, with a tall single-lever tap on the wall.
+
+    Generic shape (no brand marks), modelled on the reference photo: a flat white slab with a
+    shallow rectangular basin, a slim chrome tap at the back. Back edge touches the north wall (z 3.51).
+    """
+    cx = -7.05
+    # slab: the basin body, hung from the wall (no floor support)
+    part("sink_slab", (cx - 0.30, 0.74, 3.15), (cx + 0.30, 0.90, 3.51), WHITE, bevel=0.015)
+    # shallow basin: a darker inset on top, with a drain
+    part("sink_basin_well", (cx - 0.22, 0.895, 3.19), (cx + 0.22, 0.905, 3.44), BASIN, bevel=0.0)
+    cyl("sink_drain", cx, 0.91, 3.31, 0.018, 0.018, 0.006, METAL, verts=16)
+    # tap: a tall column on the wall behind the basin, with a spout over the basin and a lever
+    cyl("sink_tap_base", cx, 0.90, 3.47, 0.025, 0.025, 0.02, METAL, verts=16)
+    cyl("sink_tap_stem", cx, 0.92, 3.47, 0.018, 0.018, 0.16, METAL, verts=12)
+    part("sink_spout", (cx - 0.015, 1.06, 3.30), (cx + 0.015, 1.10, 3.47), METAL, bevel=0.008)
+    part("sink_lever", (cx + 0.02, 1.00, 3.42), (cx + 0.05, 1.04, 3.47), METAL, bevel=0.006)
+    collider("sink", (cx - 0.30, 0.0, 3.15), (cx + 0.30, 0.96, 3.51))
+
+
+# ------------------------------------------------------------------ rugs
+# Low-pile rugs: a field, a woven border band, a thin inner line and a fringe on the two short ends.
+# Lifted 2 mm off the floor so the floor never shows through (no z-fighting).
+RUG_FIELD_A = mat("rug_field_a", (0.11, 0.075, 0.06), 0.98)     # faded rust
+RUG_BORDER_A = mat("rug_border_a", (0.05, 0.045, 0.045), 0.98)  # charcoal
+RUG_LINE_A = mat("rug_line_a", (0.2, 0.17, 0.12), 0.98)         # sand
+RUG_FIELD_B = mat("rug_field_b", (0.07, 0.085, 0.085), 0.98)    # slate blue-grey
+RUG_BORDER_B = mat("rug_border_b", (0.13, 0.12, 0.1), 0.98)     # oatmeal
+RUG_LINE_B = mat("rug_line_b", (0.04, 0.05, 0.05), 0.98)
+FRINGE = mat("rug_fringe", (0.22, 0.2, 0.17), 0.95)
+
+
+def rug(name, x0, z0, x1, z1, field, border, line, fringe_along_x):
+    y0, t = 0.002, 0.01
+    b = min(x1 - x0, z1 - z0) * 0.09   # border width
+    part(name + "_field", (x0, y0, z0), (x1, y0 + t, z1), field, bevel=0.004)
+    # border band: four strips, a hair above the field
+    yb = y0 + t
+    for k, (a, c) in enumerate((((x0, z0), (x1, z0 + b)), ((x0, z1 - b), (x1, z1)),
+                                 ((x0, z0 + b), (x0 + b, z1 - b)), ((x1 - b, z0 + b), (x1, z1 - b)))):
+        part(f"{name}_border_{k}", (a[0], yb - 0.0005, a[1]), (c[0], yb + 0.0015, c[1]), border, bevel=0.0)
+    # thin inner line inside the border
+    i0x, i0z, i1x, i1z = x0 + b * 1.6, z0 + b * 1.6, x1 - b * 1.6, z1 - b * 1.6
+    w = 0.012
+    for k, (a, c) in enumerate((((i0x, i0z), (i1x, i0z + w)), ((i0x, i1z - w), (i1x, i1z)),
+                                 ((i0x, i0z), (i0x + w, i1z)), ((i1x - w, i0z), (i1x, i1z)))):
+        part(f"{name}_line_{k}", (a[0], yb - 0.0005, a[1]), (c[0], yb + 0.001, c[1]), line, bevel=0.0)
+    # centre medallion: a flat diamond
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    bpy.ops.mesh.primitive_cylinder_add(vertices=4, radius=min(x1 - x0, z1 - z0) * 0.18, depth=0.0015,
+                                        location=(cx, -cz, yb + 0.0003))
+    med = bpy.context.active_object
+    med.name = name + "_medallion"
+    med.scale = ((x1 - x0) / (z1 - z0), 1.0, 1.0) if (x1 - x0) > (z1 - z0) else (1.0, (z1 - z0) / (x1 - x0), 1.0)
+    med.data.materials.append(line)
+    # fringe: short tassels off the two short ends
+    if fringe_along_x:   # short ends are at x0 and x1
+        n = int((z1 - z0) / 0.03)
+        for end, xa, xb in (("w", x0 - 0.045, x0), ("e", x1, x1 + 0.045)):
+            for i in range(n):
+                z = z0 + 0.015 + i * 0.03
+                part(f"{name}_fringe_{end}_{i}", (xa, y0, z - 0.004), (xb, y0 + 0.003, z + 0.004), FRINGE, bevel=0.0)
+    else:                # short ends are at z0 and z1
+        n = int((x1 - x0) / 0.03)
+        for end, za, zb in (("n", z0 - 0.045, z0), ("s", z1, z1 + 0.045)):
+            for i in range(n):
+                x = x0 + 0.015 + i * 0.03
+                part(f"{name}_fringe_{end}_{i}", (x - 0.004, y0, za), (x + 0.004, y0 + 0.003, zb), FRINGE, bevel=0.0)
+
+
+def extras():
+    """Loose furniture that fills the empty corners. Not replacing any code box."""
+    # living room: rug under the coffee table (armchair and floor lamp removed: they blocked the way and the wall writing)
+    rug("rug_living", -3.80, 4.55, -2.20, 5.95, RUG_FIELD_A, RUG_BORDER_A, RUG_LINE_A, fringe_along_x=False)
+    part("plant_pot", (-1.55, 0.0, 6.20), (-1.20, 0.38, 6.55), WHITE, bevel=0.02)
+    part("plant_leaves", (-1.50, 0.38, 6.22), (-1.25, 0.95, 6.52), WOOD_D, bevel=0.06)
+
+    # bedroom: desk with a stool, rug by the bed
+    part("desk_top", (-3.20, 0.72, -2.20), (-2.30, 0.76, -1.50), WOOD_M)
+    for i, (x, z) in enumerate([(-3.15, -2.15), (-2.35, -2.15), (-3.15, -1.55), (-2.35, -1.55)]):
+        part(f"desk_leg_{i}", (x - 0.025, 0.0, z - 0.025), (x + 0.025, 0.72, z + 0.025), WOOD_D, bevel=0.003)
+    collider("desk", (-3.20, 0.0, -2.20), (-2.30, 0.76, -1.50))
+    part("stool_seat", (-2.95, 0.42, -1.25), (-2.55, 0.46, -0.85), WOOD_M, bevel=0.01)
+    for i, (x, z) in enumerate([(-2.92, -1.22), (-2.58, -1.22), (-2.92, -0.88), (-2.58, -0.88)]):
+        part(f"stool_leg_{i}", (x - 0.02, 0.0, z - 0.02), (x + 0.02, 0.42, z + 0.02), WOOD_D, bevel=0.002)
+    collider("stool", (-2.95, 0.0, -1.25), (-2.55, 0.46, -0.85))
+    rug("rug_bedroom", -6.00, -2.20, -3.90, -0.95, RUG_FIELD_B, RUG_BORDER_B, RUG_LINE_B, fringe_along_x=True)
+
+    # bathroom: the toilet on the square spot by the north wall, and the pedestal sink
+    toilet()
+    sink()
+
+    # kitchen: upper cabinets on the west wall, a microwave on the counter
+    part("upper_cabinet", (-8.13, 1.45, 4.10), (-7.85, 2.00, 6.25), WOOD_M)
+    part("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90), METAL, bevel=0.01)
+    collider("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90))
+    return "furniture_extra.glb"
+
+
+def bath():
+    # bathtub: shell with a rim and a lighter inner floor
+    part("tub_shell", (-8.10, 0.0, 1.10), (-7.35, 0.55, 2.75), WHITE)
+    part("tub_inner", (-8.00, 0.50, 1.20), (-7.45, 0.56, 2.65), METAL, bevel=0.0)
+    collider("tub", (-8.10, 0.0, 1.10), (-7.35, 0.55, 2.75))
+    return "furniture_bath.glb"
+
+
+# ------------------------------------------------------------------ fridge
+# Same layout as the code-built fallback in props.ts makeFridge (game metres):
+# body x -8.13 (back) .. -7.50 (front face), z 6.30 .. 6.86, height 1.75; doors in front, x -7.50 .. -7.45.
+# Each door is an empty named DOOR_* whose ORIGIN IS THE HINGE (outer front corner, south side,
+# game (-7.45, 0, 6.86)). The game turns that node about Y, so the doors swing into the room and
+# never into the wall. Inspectable food is named ITEM_<id> (milk, eggs, cake).
+F_BX0, F_BX1, F_FZ0, F_FZ1, F_FH = -8.13, -7.50, 6.30, 6.86, 1.75
+F_DT, F_W = 0.05, 0.025
+F_SPLIT = (1.18, 1.22)  # freezer divider: lower door top / upper door bottom
+
+SHELL = mat("fridge_shell", (0.2, 0.21, 0.21), 0.3, 0.15)
+LINER = mat("fridge_liner", (0.36, 0.39, 0.4), 0.55)
+GLASS = mat("fridge_glass", (0.45, 0.5, 0.5), 0.08)
+GASKET = mat("fridge_gasket", (0.05, 0.05, 0.05), 0.8)
+CLEAR = mat("bin_clear", (0.4, 0.45, 0.46), 0.15)
+
+
+def hang(ob, parent):
+    """Parent while keeping the world position, so a door part pivots about its hinge."""
+    ob.parent = parent
+    ob.matrix_parent_inverse = parent.matrix_world.inverted()
+    return ob
+
+
+def fridge():
+    bpy.context.view_layer.update()
+    W = F_W
+    # carcass: separate side walls of equal thickness, back, top, base; the front is open
+    part("fridge_side_n", (F_BX0, 0.06, F_FZ0), (F_BX1, F_FH, F_FZ0 + W), SHELL, bevel=0.006)
+    part("fridge_side_s", (F_BX0, 0.06, F_FZ1 - W), (F_BX1, F_FH, F_FZ1), SHELL, bevel=0.006)
+    part("fridge_back", (F_BX0, 0.06, F_FZ0), (F_BX0 + W, F_FH, F_FZ1), SHELL, bevel=0.004)
+    part("fridge_top", (F_BX0, F_FH - W, F_FZ0), (F_BX1, F_FH, F_FZ1), SHELL, bevel=0.008)
+    part("fridge_base", (F_BX0 + 0.03, 0.0, F_FZ0 + 0.02), (F_BX1 - 0.02, 0.06, F_FZ1 - 0.02), BLACK, bevel=0.004)
+    part("fridge_kick_vent", (F_BX1 - 0.025, 0.015, F_FZ0 + 0.08), (F_BX1 - 0.015, 0.05, F_FZ1 - 0.08), METAL, bevel=0.0)
+    part("fridge_divider", (F_BX0 + W, F_SPLIT[0], F_FZ0 + W), (F_BX1, F_SPLIT[1], F_FZ1 - W), SHELL, bevel=0.004)
+    # inner liner (lighter than the outside), one panel per inner face
+    ix0, ix1 = F_BX0 + W, F_BX1 - 0.005
+    iz0, iz1 = F_FZ0 + W, F_FZ1 - W
+    part("liner_back", (ix0, 0.06, iz0), (ix0 + 0.006, F_FH - W, iz1), LINER, bevel=0.0)
+    part("liner_n", (ix0, 0.06, iz0), (ix1, F_FH - W, iz0 + 0.004), LINER, bevel=0.0)
+    part("liner_s", (ix0, 0.06, iz1 - 0.004), (ix1, F_FH - W, iz1), LINER, bevel=0.0)
+    part("liner_floor", (ix0, 0.06, iz0), (ix1, 0.07, iz1), LINER, bevel=0.0)
+
+    # glass shelves with a front trim, behind the door bins
+    sx0, sx1 = ix0 + 0.01, F_BX1 - 0.08
+    for i, y in enumerate((0.5, 0.82, 1.45)):
+        part(f"shelf_{i}", (sx0, y, iz0 + 0.005), (sx1, y + 0.008, iz1 - 0.005), GLASS, bevel=0.0)
+        part(f"shelf_trim_{i}", (sx1 - 0.012, y - 0.004, iz0 + 0.005), (sx1, y + 0.016, iz1 - 0.005), METAL, bevel=0.002)
+    # two crisper drawers: clear tub with a solid front and a pull lip
+    for i, (y0, y1) in enumerate(((0.075, 0.27), (0.285, 0.48))):
+        part(f"crisper_{i}", (sx0, y0, iz0 + 0.01), (sx1 - 0.015, y1, iz1 - 0.01), CLEAR, bevel=0.006)
+        part(f"crisper_front_{i}", (sx1 - 0.015, y0, iz0 + 0.01), (sx1, y1, iz1 - 0.01), CLEAR, bevel=0.004)
+        part(f"crisper_pull_{i}", (sx1, y1 - 0.035, iz0 + 0.17), (sx1 + 0.01, y1 - 0.015, iz1 - 0.17), METAL, bevel=0.003)
+
+    # food: inspectable items (ITEM_*) and everyday things
+    milk = part("ITEM_milk", (-7.95, 0.508, 6.40), (-7.86, 0.72, 6.49), mat("milk_carton", (0.55, 0.57, 0.58), 0.55), bevel=0.003)
+    # gable top of the carton
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.064, radius2=0.0, depth=0.04, location=(-7.905, -6.445, 0.74))
+    roof = bpy.context.active_object
+    roof.name = "milk_gable"
+    roof.rotation_euler = (0, 0, math.pi / 4)
+    roof.scale = (1.0, 1.0, 1.0)
+    roof.data.materials.append(mat("milk_carton", (0.55, 0.57, 0.58), 0.55))
+    roof.parent = milk
+    roof.matrix_parent_inverse = milk.matrix_world.inverted()
+    tray = part("ITEM_eggs", (-7.92, 0.828, 6.40), (-7.66, 0.85, 6.70), mat("egg_tray", (0.33, 0.29, 0.22), 0.9), bevel=0.003)
+    egg_m = mat("egg_shell", (0.6, 0.55, 0.47), 0.6)
+    for r in range(2):
+        for c in range(5):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.022,
+                                                 location=(-7.885 + r * 0.06 + 0.04, -(6.43 + c * 0.055), 0.872))
+            e = bpy.context.active_object
+            e.name = f"egg_{r}_{c}"
+            e.scale = (1.0, 1.0, 1.3)
+            e.data.materials.append(egg_m)
+            bpy.ops.object.shade_smooth()
+            e.parent = tray
+            e.matrix_parent_inverse = tray.matrix_world.inverted()
+    # half a round cake on a plate: a half-cylinder of sponge with pink icing on top
+    plate = cyl("cake_plate", -7.78, 1.458, 6.52, 0.11, 0.11, 0.008, WHITE)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.09, depth=0.09, location=(-7.78, -6.52, 1.511))
+    cake = bpy.context.active_object
+    cake.name = "ITEM_cake"
+    cake.data.materials.append(mat("sponge", (0.55, 0.48, 0.4), 0.8))
+    bisect = cake.modifiers.new("half", "BOOLEAN")
+    cutter = box_mesh("cake_cut", (-7.70, 1.40, 6.40), (-7.60, 1.70, 6.70))  # removes the half nearest the door
+    bisect.object = cutter
+    bisect.operation = "DIFFERENCE"
+    cutter.hide_render = True
+    bpy.context.view_layer.objects.active = cake
+    bpy.ops.object.modifier_apply(modifier="half")
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    icing = cyl("cake_icing", -7.78, 1.556, 6.52, 0.091, 0.091, 0.012, mat("icing", (0.45, 0.2, 0.25), 0.5), verts=32)
+    ic = icing.modifiers.new("half", "BOOLEAN")
+    cutter = box_mesh("icing_cut", (-7.70, 1.40, 6.40), (-7.60, 1.70, 6.70))
+    ic.object = cutter
+    ic.operation = "DIFFERENCE"
+    bpy.context.view_layer.objects.active = icing
+    bpy.ops.object.modifier_apply(modifier="half")
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    hang(icing, cake)
+    plate.name = "cake_plate"
+    # everyday things
+    part("food_container", (-7.79, 0.508, 6.56), (-7.63, 0.59, 6.78), mat("container", (0.3, 0.24, 0.17), 0.6), bevel=0.01)
+    part("food_container_lid", (-7.795, 0.59, 6.555), (-7.625, 0.605, 6.785), mat("lid_blue", (0.1, 0.16, 0.22), 0.5), bevel=0.004)
+    cyl("jar", -7.88, 0.828, 6.78, 0.035, 0.035, 0.1, mat("jar_glass", (0.17, 0.23, 0.2), 0.15))
+    cyl("jar_lid", -7.88, 0.928, 6.78, 0.037, 0.037, 0.015, METAL)
+    part("frozen_pack", (-7.98, 1.23, 6.40), (-7.72, 1.30, 6.64), mat("frozen_bag", (0.3, 0.34, 0.38), 0.4), bevel=0.02)
+    for i, (x, z) in enumerate(((-7.92, 6.45), (-7.82, 6.55), (-7.90, 6.66), (-7.78, 6.70))):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.045, location=(x, -z, 0.13))
+        v = bpy.context.active_object
+        v.name = f"veg_{i}"
+        v.data.materials.append(mat("veg_green", (0.18, 0.26, 0.1), 0.7))
+        bpy.ops.object.shade_smooth()
+
+    collider("fridge", (F_BX0, 0.0, F_FZ0), (F_BX1 + F_DT, F_FH, F_FZ1))
+
+    # doors: the hinge empties are the pivots
+    dw = F_FZ1 - F_FZ0
+    hx, hz = F_BX1 + F_DT, F_FZ1
+
+    def door(name, y0, y1, bins):
+        pivot = empty(name, (hx, 0.0, hz))
+        bpy.context.view_layer.update()
+        hang(part(name + "_panel", (F_BX1, y0, F_FZ0), (hx, y1, F_FZ1), SHELL, bevel=0.01), pivot)
+        hang(part(name + "_gasket", (F_BX1 - 0.006, y0 + 0.015, F_FZ0 + 0.015), (F_BX1, y1 - 0.015, F_FZ1 - 0.015), GASKET, bevel=0.003), pivot)
+        hang(part(name + "_inner", (F_BX1 - 0.008, y0 + 0.04, F_FZ0 + 0.04), (F_BX1 - 0.006, y1 - 0.04, F_FZ1 - 0.04), LINER, bevel=0.0), pivot)
+        # vertical bar handle on the free (north) edge, standing off the door on two posts
+        mid = (y0 + y1) / 2
+        hl = min(0.22, (y1 - y0) / 2 - 0.08)
+        hang(part(name + "_handle", (hx + 0.025, mid - hl, F_FZ0 + 0.045), (hx + 0.04, mid + hl, F_FZ0 + 0.065), METAL, bevel=0.005), pivot)
+        for k, yy in enumerate((mid - hl + 0.02, mid + hl - 0.04)):
+            hang(part(f"{name}_post_{k}", (hx, yy, F_FZ0 + 0.048), (hx + 0.025, yy + 0.02, F_FZ0 + 0.062), METAL, bevel=0.003), pivot)
+        # hinge covers on the south corner, top and bottom of the door
+        for k, yy in enumerate((y1 - 0.04, y0 + 0.01)):
+            hang(part(f"{name}_hinge_{k}", (hx - 0.03, yy, hz - 0.03), (hx + 0.008, yy + 0.03, hz + 0.004), METAL, bevel=0.004), pivot)
+        if bins:
+            # door bins with a front lip, and bottles standing in them
+            for k, y in enumerate((0.35, 0.65, 0.95)):
+                hang(part(f"{name}_bin_{k}", (F_BX1 - 0.07, y, F_FZ0 + 0.05), (F_BX1 - 0.008, y + 0.012, F_FZ1 - 0.05), CLEAR, bevel=0.003), pivot)
+                hang(part(f"{name}_lip_{k}", (F_BX1 - 0.075, y, F_FZ0 + 0.05), (F_BX1 - 0.068, y + 0.07, F_FZ1 - 0.05), CLEAR, bevel=0.002), pivot)
+            for k, (y, z, rgb) in enumerate(((0.362, 6.42, (0.25, 0.14, 0.05)), (0.362, 6.52, (0.09, 0.22, 0.13)), (0.662, 6.58, (0.55, 0.54, 0.5)))):
+                b = cyl(f"{name}_bottle_{k}", F_BX1 - 0.038, y, z, 0.022, 0.022, 0.2, mat(f"bottle_{k}", rgb, 0.2), verts=16)
+                hang(b, pivot)
+        return pivot
+
+    door("DOOR_upper", F_SPLIT[1], F_FH, False)
+    door("DOOR_lower", 0.0, F_SPLIT[0], True)
+    return "fridge_ch01.glb"
+
+
+# ------------------------------------------------------------------ interior doors and the entryway
+# walnut tones that sit with the bed, desk and nightstand (WOOD_M / WOOD_D)
+DOOR_LEAF = mat("door_leaf", (0.13, 0.09, 0.065), 0.5)
+CASING = mat("door_casing", (0.09, 0.065, 0.048), 0.55)
+SHOE_BLACK = mat("shoe_leather", (0.03, 0.025, 0.02), 0.45)
+SHOE_GREY = mat("sneaker_grey", (0.18, 0.18, 0.17), 0.85)
+SOLE = mat("rubber_sole", (0.25, 0.24, 0.22), 0.9)
+
+
+def casing_x(name, x, z0, z1, h):
+    """Door frame trim on both faces of a wall running along x=const (opening z0..z1)."""
+    for side, dx in (("a", -0.07), ("b", 0.07)):
+        part(f"{name}_jamb0_{side}", (x + dx - 0.012, 0.0, z0 - 0.06), (x + dx + 0.012, h + 0.06, z0), CASING, bevel=0.004)
+        part(f"{name}_jamb1_{side}", (x + dx - 0.012, 0.0, z1), (x + dx + 0.012, h + 0.06, z1 + 0.06), CASING, bevel=0.004)
+        part(f"{name}_head_{side}", (x + dx - 0.012, h, z0 - 0.06), (x + dx + 0.012, h + 0.06, z1 + 0.06), CASING, bevel=0.004)
+
+
+def casing_z(name, z, x0, x1, h):
+    """Door frame trim on both faces of a wall running along z=const (opening x0..x1)."""
+    for side, dz in (("a", -0.07), ("b", 0.07)):
+        part(f"{name}_jamb0_{side}", (x0 - 0.06, 0.0, z + dz - 0.012), (x0, h + 0.06, z + dz + 0.012), CASING, bevel=0.004)
+        part(f"{name}_jamb1_{side}", (x1, 0.0, z + dz - 0.012), (x1 + 0.06, h + 0.06, z + dz + 0.012), CASING, bevel=0.004)
+        part(f"{name}_head_{side}", (x0 - 0.06, h, z + dz - 0.012), (x1 + 0.06, h + 0.06, z + dz + 0.012), CASING, bevel=0.004)
+
+
+def lever(name, x, y, z, along_x):
+    """Lever handle: round rose and a short bar, on both faces of the leaf."""
+    for k, off in enumerate((-0.035, 0.035)):
+        if along_x:   # leaf lies in an x-y plane (thin in z)
+            cyl(f"{name}_rose_{k}", x, y - 0.03, z + off, 0.028, 0.008, 0.06, METAL, verts=16)
+            part(f"{name}_bar_{k}", (x - 0.11, y - 0.008, z + off * 1.4 - 0.008), (x, y + 0.008, z + off * 1.4 + 0.008), METAL, bevel=0.004)
+        else:         # leaf lies in a z-y plane (thin in x)
+            cyl(f"{name}_rose_{k}", x + off, y - 0.03, z, 0.008, 0.028, 0.06, METAL, verts=16)
+            part(f"{name}_bar_{k}", (x + off * 1.4 - 0.008, y - 0.008, z), (x + off * 1.4 + 0.008, y + 0.008, z + 0.11), METAL, bevel=0.004)
+
+
+def shoe(name, x, z, ang, m, length=0.28):
+    """One shoe: sole, upper and a lower toe, turned about game Y by ang."""
+    root = empty(name, (x, 0.0, z))
+    bpy.context.view_layer.update()
+    hl = length / 2
+    hang(part(name + "_sole", (x - 0.05, 0.0, z - hl), (x + 0.05, 0.025, z + hl), SOLE, bevel=0.01), root)
+    hang(part(name + "_upper", (x - 0.045, 0.025, z - hl + 0.02), (x + 0.045, 0.1, z + 0.02), m, bevel=0.03), root)
+    hang(part(name + "_toe", (x - 0.043, 0.025, z + 0.02), (x + 0.043, 0.065, z + hl - 0.005), m, bevel=0.025), root)
+    # parts were hung while the empty was unturned; turning it now turns the whole shoe about its centre
+    root.rotation_euler = (0, 0, ang)
+    return root
+
+
+def doors():
+    # bedroom door: opening x -3.4 .. -2.5 in the wall z 1.0; hinged on the west jamb, opened 90 degrees
+    # into the bedroom so the leaf stands along x = -3.4 (z 1.0 -> 0.12), clear of the walkway
+    casing_z("bed_casing", 1.0, -3.4, -2.5, 2.05)
+    part("bed_door_leaf", (-3.395, 0.01, 0.12), (-3.355, 2.03, 0.98), DOOR_LEAF, bevel=0.006)
+    part("bed_door_panel_a", (-3.40, 0.25, 0.22), (-3.395, 0.95, 0.88), CASING, bevel=0.0)
+    part("bed_door_panel_b", (-3.40, 1.1, 0.22), (-3.395, 1.9, 0.88), CASING, bevel=0.0)
+    lever("bed_door_lever", -3.375, 1.0, 0.2, False)
+    for k, y in enumerate((0.2, 1.8)):
+        part(f"bed_door_hinge_{k}", (-3.40, y, 0.975), (-3.35, y + 0.09, 0.995), METAL, bevel=0.002)
+    collider("bed_door", (-3.40, 0.0, 0.12), (-3.35, 2.03, 0.98))
+
+    # bathroom door: opening z 2.5 .. 3.3 in the wall x -6.0; hinged on the south jamb and opened 90 degrees
+    # OUT into the living room, so it takes no room inside the small bathroom. The leaf stands along
+    # z = 2.5 (x -6.0 -> -5.22), flat against nothing in the living room's walkway.
+    casing_x("bath_casing", -6.0, 2.5, 3.3, 2.05)
+    part("bath_door_leaf", (-5.98, 0.01, 2.505), (-5.22, 2.03, 2.545), DOOR_LEAF, bevel=0.006)
+    part("bath_door_panel", (-5.88, 0.25, 2.545), (-5.32, 1.9, 2.55), CASING, bevel=0.0)
+    # frosted strip near the top, as on many bathroom doors
+    part("bath_door_glass", (-5.8, 1.55, 2.50), (-5.4, 1.85, 2.552), GLASS, bevel=0.0)
+    lever("bath_door_lever", -5.18, 1.0, 2.525, True)
+    for k, y in enumerate((0.2, 1.8)):
+        part(f"bath_door_hinge_{k}", (-6.0, y, 2.50), (-5.975, y + 0.09, 2.55), METAL, bevel=0.002)
+    collider("bath_door", (-6.0, 0.0, 2.50), (-5.22, 2.03, 2.55))
+
+    # entryway: shoe cabinet against the east wall, south of the open front door, and shoes by the door
+    part("shoe_cabinet", (-1.55, 0.06, 3.65), (-1.20, 1.0, 4.6), WOOD_M, bevel=0.008)
+    part("shoe_cabinet_plinth", (-1.52, 0.0, 3.68), (-1.22, 0.06, 4.57), BLACK, bevel=0.0)
+    part("shoe_cabinet_top", (-1.57, 1.0, 3.63), (-1.19, 1.03, 4.62), WOOD_D, bevel=0.004)
+    for k, (z0, z1) in enumerate(((3.67, 4.12), (4.13, 4.58))):
+        part(f"shoe_cabinet_door_{k}", (-1.56, 0.08, z0), (-1.55, 0.98, z1), WOOD_D, bevel=0.003)
+        zz = z1 - 0.06 if k == 0 else z0 + 0.04
+        part(f"shoe_cabinet_knob_{k}", (-1.575, 0.5, zz), (-1.56, 0.6, zz + 0.02), METAL, bevel=0.003)
+    # vent slots in the cabinet doors
+    for k, z0 in enumerate((3.75, 4.21)):
+        for j in range(4):
+            part(f"shoe_cabinet_vent_{k}_{j}", (-1.562, 0.8 + j * 0.03, z0), (-1.558, 0.81 + j * 0.03, z0 + 0.29), BLACK, bevel=0.0)
+    collider("shoe_cabinet", (-1.57, 0.0, 3.63), (-1.19, 1.03, 4.62))
+    # the victim's shoes on the floor just north of the doorway, toes to the wall, clear of the blood trail
+    for k, (x, z, a, m) in enumerate(((-1.42, 2.22, 0.05, SHOE_BLACK), (-1.42, 2.36, -0.04, SHOE_BLACK),
+                                      (-1.75, 2.10, 0.5, SHOE_GREY), (-1.80, 2.24, 0.42, SHOE_GREY))):
+        shoe(f"shoe_{k}", x, z, a + math.pi / 2, m)
+    return "furniture_doors.glb"
+
+
+# ------------------------------------------------------------------ small props (evidence and dressing)
+# Each prop is built AT THE ORIGIN under an empty PROP_<id>, in the prop's own game-space frame (the same
+# frame the code-built version in props.ts uses). The game clones PROP_<id> into the code prop's group, so
+# position and turn come from the game. Faces that carry a picture or text are separate planes named
+# SKIN_<key>; the game paints them with its own canvas textures (so the text stays bilingual).
+PLASTIC = mat("plastic_dark", (0.03, 0.035, 0.035), 0.5)
+CERAMIC = mat("ceramic_white", (0.55, 0.54, 0.5), 0.3)
+CERAMIC2 = mat("ceramic_teal", (0.16, 0.2, 0.2), 0.3)
+COFFEE = mat("coffee", (0.03, 0.015, 0.01), 0.1)
+STAIN = mat("coffee_ring", (0.06, 0.035, 0.02), 0.6)
+LEATHER = mat("wallet_leather", (0.035, 0.025, 0.018), 0.75)
+FRAME = mat("frame_wood", (0.05, 0.035, 0.025), 0.65)
+SHADE = mat("lamp_shade", (0.45, 0.4, 0.3), 0.9)
+PAPER = mat("newsprint", (0.5, 0.48, 0.42), 1.0)
+SKIN_MAT = mat("skin_slot", (0.5, 0.5, 0.5), 0.6)
+
+
+def skin(name, centre, w, h, facing, parent):
+    """Picture plane (w x h) at a game-space centre. facing: 'up' (+y), 'front' (+z) or 'back' (-z)."""
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(centre[0], -centre[2], centre[1]))
+    ob = bpy.context.active_object
+    ob.name = "SKIN_" + name
+    ob.scale = (w, h, 1.0)
+    if facing == "front":
+        ob.rotation_euler = (math.pi / 2, 0, 0)
+    elif facing == "back":
+        ob.rotation_euler = (math.pi / 2, 0, math.pi)
+    ob.data.materials.append(SKIN_MAT)
+    return hang(ob, parent)
+
+
+def prop_root(pid):
+    e = empty("PROP_" + pid, (0.0, 0.0, 0.0))
+    bpy.context.view_layer.update()
+    return e
+
+
+def props():
+    # --- portable cassette recorder (0.15 x 0.035 x 0.095), keys on the right, window on the left
+    r = prop_root("recorder")
+    hang(part("rec_body", (-0.075, -0.0175, -0.0475), (0.075, 0.0175, 0.0475), PLASTIC, bevel=0.006), r)
+    hang(part("rec_window_bezel", (-0.064, 0.0172, -0.032), (0.034, 0.0185, 0.032), BLACK, bevel=0.002), r)
+    skin("recorder_window", (-0.015, 0.0187, 0.0), 0.09, 0.056, "up", r)
+    for i in range(4):
+        x = 0.045 + (i % 2) * 0.018
+        z = -0.03 + (i // 2) * 0.025
+        km = mat("rec_key_red", (0.25, 0.03, 0.03), 0.5) if i == 1 else METAL
+        hang(part(f"rec_key_{i}", (x - 0.007, 0.0165, z - 0.011), (x + 0.007, 0.0235, z + 0.011), km, bevel=0.0015), r)
+    hang(cyl("rec_speaker", 0.054, 0.0168, 0.03, 0.018, 0.018, 0.003, BLACK, verts=24), r)
+    for k in range(5):   # speaker slots
+        hang(part(f"rec_slot_{k}", (0.042, 0.0196, 0.022 + k * 0.004), (0.066, 0.0199, 0.0235 + k * 0.004), PLASTIC, bevel=0.0), r)
+    hang(part("rec_mic", (-0.075, 0.004, -0.006), (-0.078, 0.012, 0.006), METAL, bevel=0.0008), r)
+    hang(part("rec_strap_lug", (0.07, -0.006, -0.05), (0.078, 0.006, -0.042), METAL, bevel=0.001), r)
+
+    # --- two mugs on the table: an empty pale one with a dried ring, a dark one still half full
+    c = prop_root("cups")
+    for name, m, full, x, rot in (("cup_a", CERAMIC, False, -0.07, 0.4), ("cup_b", CERAMIC2, True, 0.08, 2.2)):
+        e = empty(name, (x, 0.0, 0.0))
+        e.parent = c
+        bpy.context.view_layer.update()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.042, depth=0.095, location=(x, 0, 0.0475))
+        wall = bpy.context.active_object
+        wall.name = name + "_wall"
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for f in wall.data.polygons:   # open the top so the mug is a vessel
+            f.select = f.normal.z > 0.9
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.delete(type="FACE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        sol = wall.modifiers.new("wall", "SOLIDIFY")
+        sol.thickness = 0.004
+        wall.data.materials.append(m)
+        bpy.ops.object.shade_smooth()
+        hang(wall, e)
+        if full:
+            hang(cyl(name + "_coffee", x, 0.07, 0.0, 0.038, 0.038, 0.002, COFFEE, verts=32), e)
+        else:
+            hang(cyl(name + "_ring", x, 0.0045, 0.0, 0.036, 0.036, 0.0015, STAIN, verts=32), e)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.024, minor_radius=0.0055, location=(x + 0.046, 0, 0.05),
+                                         rotation=(math.pi / 2, 0, 0), major_segments=20, minor_segments=8)
+        hd = bpy.context.active_object
+        hd.name = name + "_handle"
+        hd.data.materials.append(m)
+        bpy.ops.object.shade_smooth()
+        hang(hd, e)
+        e.rotation_euler = (0, 0, rot)
+
+    # --- phone lying face up (0.075 x 0.009 x 0.155)
+    p = prop_root("phone")
+    hang(part("phone_body", (-0.0375, -0.0045, -0.0775), (0.0375, 0.0045, 0.0775), mat("phone_frame", (0.02, 0.022, 0.024), 0.3, 0.5), bevel=0.006), p)
+    hang(part("phone_glass", (-0.036, 0.0044, -0.076), (0.036, 0.0047, 0.076), BLACK, bevel=0.002), p)
+    skin("phone_screen", (0.0, 0.0049, 0.0), 0.068, 0.142, "up", p)
+    hang(part("phone_cam_bump", (-0.03, -0.0058, -0.07), (-0.012, -0.0045, -0.045), BLACK, bevel=0.003), p)
+    for k, y0 in enumerate((0.03, 0.05)):   # volume / power keys on the side
+        hang(part(f"phone_key_{k}", (0.0375, -0.0015, -y0), (0.039, 0.0015, -y0 + 0.014), METAL, bevel=0.0005), p)
+
+    # --- ID card in a leather wallet, and the card alone (the hand-held copy)
+    w = prop_root("idcard")
+    hang(part("wallet", (-0.055, -0.006, -0.045), (0.055, 0.006, 0.045), LEATHER, bevel=0.004), w)
+    hang(part("wallet_stitch", (-0.052, 0.0058, -0.042), (0.052, 0.0062, 0.042), mat("stitch", (0.08, 0.06, 0.04), 0.9), bevel=0.0), w)
+    card = empty("idcard_card", (0.006, 0.0075, 0.002), 0.12)
+    card.parent = w
+    bpy.context.view_layer.update()
+    hang(part("card_body", (0.006 - 0.043, 0.0075 - 0.00075, 0.002 - 0.027), (0.006 + 0.043, 0.0075 + 0.00075, 0.002 + 0.027), mat("card_pvc", (0.45, 0.44, 0.4), 0.5), bevel=0.0006), card)
+    skin("idcard_front", (0.006, 0.0083, 0.002), 0.086, 0.054, "up", card)
+    h = prop_root("idcard_hand")
+    hang(part("hcard_body", (-0.043, -0.00075, -0.027), (0.043, 0.00075, 0.027), mat("card_pvc", (0.45, 0.44, 0.4), 0.5), bevel=0.0006), h)
+    skin("idcard_front", (0.0, 0.0008, 0.0), 0.086, 0.054, "up", h)
+
+    # --- standing photo frame facing +z, with a pencilled note on the back board
+    f = prop_root("photo")
+    fw, fh = 0.24, 0.18
+    hang(part("frame_back", (-(fw + 0.03) / 2, -(fh + 0.03) / 2, -0.006), ((fw + 0.03) / 2, (fh + 0.03) / 2, 0.006), FRAME, bevel=0.002), f)
+    for k, (x0, y0, x1, y1) in enumerate((
+        (-(fw + 0.03) / 2, (fh) / 2, (fw + 0.03) / 2, (fh + 0.03) / 2),
+        (-(fw + 0.03) / 2, -(fh + 0.03) / 2, (fw + 0.03) / 2, -(fh) / 2),
+        (-(fw + 0.03) / 2, -(fh) / 2, -(fw) / 2, (fh) / 2),
+        ((fw) / 2, -(fh) / 2, (fw + 0.03) / 2, (fh) / 2),
+    )):
+        hang(part(f"frame_moulding_{k}", (x0, y0, 0.006), (x1, y1, 0.012), FRAME, bevel=0.003), f)
+    skin("photo_front", (0.0, 0.0, 0.0065), fw, fh, "front", f)
+    skin("photo_back", (0.0, 0.0, -0.0065), fw, fh, "back", f)
+    st = part("frame_stand", (-0.015, -0.092, -0.043), (0.015, 0.052, -0.037), FRAME, bevel=0.002)
+    hang(st, f)
+
+    # --- bedside lamp: round base, thin stem, fabric shade (built around its foot at the origin)
+    l = prop_root("lamp")
+    hang(cyl("lamp_base", 0.0, 0.0, 0.0, 0.06, 0.06, 0.02, METAL, verts=32), l)
+    hang(cyl("lamp_stem", 0.0, 0.02, 0.0, 0.008, 0.008, 0.2, METAL, verts=16), l)
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.11, radius2=0.07, depth=0.14, end_fill_type="NOTHING", location=(0, 0, 0.28))
+    shade = bpy.context.active_object
+    shade.name = "lamp_shade"
+    shade.data.materials.append(SHADE)
+    sol = shade.modifiers.new("cloth", "SOLIDIFY")
+    sol.thickness = 0.003
+    bpy.ops.object.shade_smooth()
+    hang(shade, l)
+    hang(cyl("lamp_bulb", 0.0, 0.2, 0.0, 0.022, 0.022, 0.05, mat("bulb", (0.9, 0.85, 0.7), 0.2), verts=16), l)
+
+    # --- three days of folded newspapers, stacked a little askew
+    n = prop_root("news")
+    for k, (x, z, y, r_, shade_rgb) in enumerate(((0.0, -0.03, 0.0, 0.12, (0.4, 0.38, 0.33)),
+                                                   (-0.02, 0.04, 0.022, -0.2, (0.46, 0.44, 0.38)),
+                                                   (0.02, 0.0, 0.044, 0.35, (0.52, 0.5, 0.44)))):
+        e = empty(f"news_{k}", (x, 0.0, z))
+        e.parent = n
+        bpy.context.view_layer.update()
+        hang(part(f"news_{k}_fold", (x - 0.15, y, z - 0.1), (x + 0.15, y + 0.02, z + 0.1), mat(f"newsprint_{k}", shade_rgb, 1.0), bevel=0.006), e)
+        skin(f"news_front_{k}", (x, y + 0.0205, z), 0.29, 0.19, "up", e).name = "SKIN_news_front"
+        e.rotation_euler = (0, 0, r_ + math.pi / 2)
+    return "props_ch01.glb"
+
+
+SETS = [bedroom, living, kitchen, bath, extras, fridge, doors, props]
+
+for build in SETS:
+    clean()
+    fname = build()
+    export(OUTDIR.rstrip("/\\") + "/" + fname)
