@@ -64,12 +64,17 @@ export function tagFallback(tag: string, obj: THREE.Object3D | null, collider?: 
 }
 
 /**
- * Final assets always load. Placeholders load only in `npm run dev` or when
- * the URL has ?debug, so the live site never shows unfinished models.
+ * Final assets always load. Placeholders load only in `npm run dev`, in the
+ * claude.ai artifact (a private preview, where ?debug can't be passed in), or
+ * when the URL has ?debug — so the live site never shows unfinished models.
  */
+function previewBuild(): boolean {
+  return import.meta.env.DEV || import.meta.env.MODE === 'artifact' || new URLSearchParams(location.search).has('debug');
+}
+
 export function shouldUseAsset(def: AssetDef): boolean {
   if (!def.placeholder) return true;
-  return import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
+  return previewBuild();
 }
 
 export async function loadAssets(defs: AssetDef[], t: AssetTargets): Promise<AssetReport[]> {
@@ -174,7 +179,7 @@ function markPlaceholder(m: THREE.Mesh): void {
 }
 
 function showNotice(lines: string[]): void {
-  if (!import.meta.env.DEV && !location.search.includes('debug')) return;
+  if (!previewBuild()) return;
   const el = document.createElement('div');
   el.style.cssText =
     'position:fixed;left:8px;bottom:8px;z-index:9999;max-width:60vw;padding:6px 10px;font:12px monospace;color:#ffb3b3;background:rgba(40,0,0,.85);border:1px solid #a33;pointer-events:none;white-space:pre-wrap';
