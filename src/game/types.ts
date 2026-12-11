@@ -8,6 +8,8 @@ export interface Collider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Set when an external 3D asset may replace this code-built collider. */
+  fallbackFor?: string;
 }
 
 /** A floor region with its own footstep sound. */

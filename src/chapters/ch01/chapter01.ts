@@ -16,7 +16,9 @@ import { tr, type Tx } from '../../game/text';
 import type { Interactable } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, LINES, LOG, OBJECTIVES, OBSERVATIONS } from './data';
-import { buildCh01, NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
+import { loadAssets } from '../../game/assets';
+import { CH01_ASSETS } from './assets';
+import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
@@ -81,6 +83,8 @@ export class Chapter01 implements Layer {
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
     this.world = buildCh01(quality);
+    // Blender models; a missing/broken file keeps the code-built stand-in
+    await loadAssets(CH01_ASSETS, this.world);
     const r = this.cctv.renderer;
     r.shadowMap.enabled = quality !== 'low';
     r.shadowMap.type = THREE.PCFShadowMap;

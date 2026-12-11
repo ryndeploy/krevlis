@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import FIGURE_STAND from '../../assets/figure/stand.png';
+import { tagFallback } from '../../game/assets';
 import { LevelBuilder } from '../../game/level';
 import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
@@ -325,7 +326,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(-2.15, 0.003, 3.12);
     L.root.add(pool);
-    L.colliders.push({ minX: -4.0, maxX: -2.15, minZ: 2.78, maxZ: 3.5 });
+    const bodyCol = { minX: -4.0, maxX: -2.15, minZ: 2.78, maxZ: 3.5 };
+    L.colliders.push(bodyCol);
+    // code-built stand-ins, hidden once victim_body.glb loads
+    tagFallback('body', sheet, bodyCol);
+    tagFallback('body', pool);
     anchors.body = L.proxy([-3.1, 0.2, 3.15], [2.0, 0.45, 0.9]);
     focus.body = new THREE.Vector3(-2.35, 0.15, 3.15);
     // the wallet, and the forensic markers

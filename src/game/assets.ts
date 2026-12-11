@@ -1,0 +1,182 @@
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { LevelBuilder } from './level';
+import type { Collider } from './types';
+
+/**
+ * External 3D assets made in Blender and exported as .glb.
+ *
+ * Files live in `public/assets/models/`. Object names inside a file wire it
+ * into the game without code:
+ *   COL_*            → floor-plan collider (its XZ bounds), never rendered
+ *   INSPECT_<id>     → moves/resizes the existing ray proxy `anchors[id]`
+ *   CAM_<id>         → the point the inspect camera looks at (`focus[id]`)
+ * Everything else is rendered.
+ *
+ * When a file is missing or fails, the code-built stand-in stays in place and
+ * the failure is reported (console + a small on-screen notice).
+ */
+export interface AssetDef {
+  id: string;
+  /** File name under assets/models/. */
+  file: string;
+  position?: [number, number, number];
+  rotationY?: number;
+  scale?: number;
+  /**
+   * true = this file is still a temporary stand-in, not the final asset.
+   * Placeholders are tinted and labelled so they are never mistaken for finished work.
+   */
+  placeholder: boolean;
+  /** Tag of the code-built fallback objects/colliders this asset replaces. */
+  replaces?: string;
+}
+
+export interface AssetTargets {
+  L: LevelBuilder;
+  anchors: Record<string, THREE.Object3D>;
+  focus: Record<string, THREE.Vector3>;
+}
+
+export interface AssetReport {
+  id: string;
+  ok: boolean;
+  placeholder: boolean;
+  error?: string;
+}
+
+const MODEL_BASE = './assets/models/';
+
+let loader: GLTFLoader | null = null;
+function getLoader(): GLTFLoader {
+  if (!loader) {
+    loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+  }
+  return loader;
+}
+
+/** Marks code-built objects and colliders as the fallback for an asset tag. */
+export function tagFallback(tag: string, obj: THREE.Object3D | null, collider?: Collider): void {
+  if (obj) obj.userData.fallbackFor = tag;
+  if (collider) collider.fallbackFor = tag;
+}
+
+/**
+ * Final assets always load. Placeholders load only in `npm run dev` or when
+ * the URL has ?debug, so the live site never shows unfinished models.
+ */
+export function shouldUseAsset(def: AssetDef): boolean {
+  if (!def.placeholder) return true;
+  return import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
+}
+
+export async function loadAssets(defs: AssetDef[], t: AssetTargets): Promise<AssetReport[]> {
+  const reports = await Promise.all(defs.filter(shouldUseAsset).map((d) => loadOne(d, t)));
+  const failed = reports.filter((r) => !r.ok);
+  if (failed.length) showNotice(failed.map((r) => `${r.id}: ${r.error}`));
+  return reports;
+}
+
+async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
+  const url = MODEL_BASE + def.file;
+  let gltf: GLTF;
+  try {
+    gltf = await getLoader().loadAsync(url);
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    console.error(`[assets] ${def.id} (${url}) failed to load — keeping the code-built fallback.`, e);
+    return { id: def.id, ok: false, placeholder: def.placeholder, error };
+  }
+
+  const root = gltf.scene;
+  root.name = `asset:${def.id}`;
+  if (def.position) root.position.set(...def.position);
+  root.rotation.y = def.rotationY ?? 0;
+  root.scale.setScalar(def.scale ?? 1);
+  root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3();
+  const special: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    const name = o.name;
+    if (name.startsWith('COL_')) {
+      box.setFromObject(o);
+      t.L.colliders.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z });
+      special.push(o);
+    } else if (name.startsWith('INSPECT_')) {
+      const proxy = t.anchors[name.slice(8)];
+      if (proxy) {
+        box.setFromObject(o);
+        // the proxy is a unit-free box mesh: resize it to the Blender volume
+        const size = box.getSize(new THREE.Vector3());
+        const geo = (proxy as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        geo?.computeBoundingBox();
+        const base = geo?.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(1, 1, 1);
+        proxy.scale.set(size.x / base.x, size.y / base.y, size.z / base.z);
+        box.getCenter(proxy.position);
+      } else console.warn(`[assets] ${def.id}: ${name} names no known interactable.`);
+      special.push(o);
+    } else if (name.startsWith('CAM_')) {
+      const p = o.getWorldPosition(new THREE.Vector3());
+      const key = name.slice(4);
+      if (t.focus[key]) t.focus[key].copy(p);
+      else t.focus[key] = p;
+      special.push(o);
+    } else if ((o as THREE.Mesh).isMesh) {
+      const m = o as THREE.Mesh;
+      m.castShadow = t.L.castShadows;
+      m.receiveShadow = true;
+      track(m, t.L);
+      if (def.placeholder) markPlaceholder(m);
+    }
+  });
+  for (const o of special) o.removeFromParent();
+
+  // hand over from the code-built stand-in
+  if (def.replaces) {
+    const tag = def.replaces;
+    t.L.root.traverse((o) => {
+      if (o.userData.fallbackFor === tag) o.visible = false;
+    });
+    for (let i = t.L.colliders.length - 1; i >= 0; i--) if (t.L.colliders[i].fallbackFor === tag) t.L.colliders.splice(i, 1);
+  }
+
+  if (gltf.animations.length) {
+    root.userData.mixer = new THREE.AnimationMixer(root);
+    root.userData.clips = gltf.animations;
+  }
+  t.L.root.add(root);
+  return { id: def.id, ok: true, placeholder: def.placeholder };
+}
+
+function track(m: THREE.Mesh, L: LevelBuilder): void {
+  L.track(m.geometry);
+  const mats = Array.isArray(m.material) ? m.material : [m.material];
+  for (const mat of mats) {
+    L.track(mat);
+    for (const v of Object.values(mat)) if (v instanceof THREE.Texture) L.track(v);
+  }
+}
+
+/** Placeholders get a magenta rim so nobody mistakes them for final art. */
+function markPlaceholder(m: THREE.Mesh): void {
+  const mats = Array.isArray(m.material) ? m.material : [m.material];
+  for (const mat of mats) {
+    if ('emissive' in mat) {
+      (mat as THREE.MeshStandardMaterial).emissive.setHex(0x40002a);
+    }
+  }
+  m.userData.placeholder = true;
+}
+
+function showNotice(lines: string[]): void {
+  if (!import.meta.env.DEV && !location.search.includes('debug')) return;
+  const el = document.createElement('div');
+  el.style.cssText =
+    'position:fixed;left:8px;bottom:8px;z-index:9999;max-width:60vw;padding:6px 10px;font:12px monospace;color:#ffb3b3;background:rgba(40,0,0,.85);border:1px solid #a33;pointer-events:none;white-space:pre-wrap';
+  el.textContent = `3D asset load failed (fallback in use):\n${lines.join('\n')}`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 12000);
+}
