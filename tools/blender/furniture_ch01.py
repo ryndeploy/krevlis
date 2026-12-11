@@ -120,6 +120,9 @@ def export(path):
 
 
 # ------------------------------------------------------------------ sets
+SCREEN = mat("tv_screen", (0.01, 0.012, 0.014), 0.08)
+
+
 def bedroom():
     # bed: frame, mattress, duvet, two pillows, headboard (scene.ts bed block)
     part("bed_frame", (-8.13, 0.0, -2.93), (-6.10, 0.32, -1.33), WOOD_M)
@@ -173,10 +176,22 @@ def living():
     collider("coffee", (-3.80, 0.0, 5.05), (-2.80, 0.42, 5.60))
 
     # TV cabinet with the set on it
-    part("tv_cabinet", (-5.93, 0.0, 1.30), (-5.50, 0.48, 2.35), WOOD_D)
-    part("tv_set", (-5.90, 0.48, 1.55), (-5.48, 0.90, 2.10), BLACK, bevel=0.01)
-    part("tv_screen", (-5.481, 0.52, 1.60), (-5.47, 0.86, 2.05), BLACK, bevel=0.0)
-    collider("tv", (-5.93, 0.0, 1.30), (-5.48, 0.90, 2.35))
+    # long low console flush against the bathroom wall (x -6.06), on short legs, two doors and an open shelf
+    part("tv_cabinet", (-6.06, 0.10, 1.15), (-5.66, 0.46, 2.45), WOOD_D, bevel=0.006)
+    for i, (x, z) in enumerate([(-6.02, 1.19), (-5.70, 1.19), (-6.02, 2.41), (-5.70, 2.41)]):
+        part(f"tv_cabinet_leg_{i}", (x - 0.02, 0.0, z - 0.02), (x + 0.02, 0.10, z + 0.02), METAL, bevel=0.0)
+    part("tv_cabinet_shelf", (-5.98, 0.16, 1.62), (-5.655, 0.40, 1.98), BLACK, bevel=0.0)  # open middle shelf
+    for k, (z0, z1) in enumerate([(1.18, 1.60), (2.00, 2.42)]):
+        part(f"tv_cabinet_door_{k}", (-5.665, 0.13, z0), (-5.655, 0.43, z1), WOOD_M, bevel=0.003)
+        zz = z1 - 0.06 if k == 0 else z0 + 0.04
+        part(f"tv_cabinet_pull_{k}", (-5.655, 0.26, zz), (-5.645, 0.30, zz + 0.02), METAL, bevel=0.0)
+    part("tv_settop", (-5.95, 0.24, 1.68), (-5.70, 0.30, 1.92), BLACK, bevel=0.004)          # set-top box on the shelf
+    # flat-panel TV on a centre stand, screen facing east into the living room
+    part("tv_stand_foot", (-5.98, 0.46, 1.62), (-5.78, 0.475, 1.98), BLACK, bevel=0.004)
+    part("tv_stand_neck", (-5.92, 0.475, 1.76), (-5.88, 0.58, 1.84), BLACK, bevel=0.0)
+    part("tv_set", (-5.93, 0.56, 1.20), (-5.88, 1.20, 2.40), BLACK, bevel=0.006)
+    part("tv_screen", (-5.881, 0.585, 1.23), (-5.875, 1.175, 2.37), SCREEN, bevel=0.0)
+    collider("tv", (-6.06, 0.0, 1.15), (-5.645, 1.20, 2.45))
     return "furniture_living.glb"
 
 

@@ -405,11 +405,10 @@ export function buildCh01(quality: Quality): Ch01Scene {
   anchors.fridge = L.proxy([-7.6, 1.0, 6.6], [0.4, 1.6, 0.6]);
   // TV on a low cabinet against the bathroom wall
   tagNew(L, 'living', () => {
-    L.box([-5.93, 0, 1.3], [-5.5, 0.48, 2.35], darkWood, { collide: true });
-    L.box([-5.9, 0.48, 1.55], [-5.48, 0.9, 2.1], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
-    L.box([-5.481, 0.52, 1.6], [-5.47, 0.86, 2.05], L.mat({ color: 0x0b0e0e, roughness: 0.1, metalness: 0.2 }), { shadow: false });
+    L.box([-6.06, 0, 1.15], [-5.66, 0.46, 2.45], darkWood, { collide: true });
+    L.box([-5.93, 0.56, 1.2], [-5.88, 1.2, 2.4], L.mat({ color: 0x1b1c1b, roughness: 0.5 }));
   });
-  anchors.tv = L.proxy([-5.6, 0.7, 1.82], [0.4, 0.5, 0.7]);
+  anchors.tv = L.proxy([-5.8, 0.85, 1.8], [0.3, 0.7, 1.25]);
   // calendar on the wall beside the front door
   {
     const cal = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.32, 0.43)), L.mat({ map: P.calendarTex(L), roughness: 0.8 }));
