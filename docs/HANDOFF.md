@@ -78,7 +78,7 @@ git pull
 ## 6. claude.ai 아티팩트 (타이틀 화면/게임 미리보기)
 
 - 아티팩트는 세션이 아니라 **사용자 계정**에 붙어 있음 → 새 세션에서도 그대로 이어서 갱신 가능.
-- slug: `261cc44c-a409-4a9c-8892-ebf470d4b753` (마지막 버전 1796982433-5418, https://claude.ai/artifact/5hxvJmbFw9BZ2iQJvAhquU)
+- slug: `261cc44c-a409-4a9c-8892-ebf470d4b753` (마지막 버전 1796983045-cbd7, https://claude.ai/artifact/5hxvJmbFw9BZ2iQJvAhquU)
 - **GitHub에 올릴 때마다 아티팩트도 같이 갱신** (사용자 요청).
 - 아티팩트 서버는 `.glb`를 받지 않고, 페이지는 자기 파일만 fetch 가능(data:/blob: fetch 차단). → `build:artifact`가 모델을 `assets/models/<이름>.glb.json`(`{"glb": base64}`)으로 감싸고, 로더가 직접 받아 메모리에서 풀어 parse함. 텍스처는 `<img>`(TextureLoader)로 읽음. 임시 모델도 아티팩트에서는 표시됨. 게시는 `dist-artifact` 파일 그대로(README.md 제외 가능), 공개 상태라 shared_live "public" 필요.
 - 2026-12-11 새 아티팩트로 옮김. 옛 slug `a4824cab-…`는 사용자가 삭제 예정 — 쓰지 말 것.

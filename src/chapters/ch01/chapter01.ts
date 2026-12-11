@@ -539,16 +539,18 @@ export class Chapter01 implements Layer {
     this.mode = 'inspect';
     this.hud.setCrosshair(false);
     this.focused = null;
+    // show the cursor so the panel's buttons can be clicked (click/drag on the view still work unlocked)
+    this.release();
     const done = this.inspect.open(req);
     req.onOpen?.();
     await done;
     if (this.disposed) return;
-    const shown = await this.showPopups();
+    await this.showPopups();
     if (this.disposed) return;
     this.mode = 'play';
     this.hud.setCrosshair(true);
     this.player.releaseKeys();
-    if (shown) void this.relock();
+    void this.relock();
   }
 
   private addLog(id: string, notify = true): void {

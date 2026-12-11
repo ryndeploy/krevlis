@@ -153,7 +153,7 @@ export const STRINGS = {
     'inspect.play': 'E 재생',
     'inspect.playing': '재생 중',
     'inspect.rotate': '마우스 회전 · 휠 확대',
-    'inspect.close': 'ESC 닫기',
+    'inspect.close': '닫기',
 
     'case.title': '수사 파일',
     'case.sub': '사건번호 0214-K — 웨스트 공동주택 307호',
@@ -388,7 +388,7 @@ export const STRINGS = {
     'inspect.play': 'E Play',
     'inspect.playing': 'Playing',
     'inspect.rotate': 'MOUSE Rotate · WHEEL Zoom',
-    'inspect.close': 'ESC Close',
+    'inspect.close': 'Close',
 
     'case.title': 'Case File',
     'case.sub': 'Case 0214-K — West Tenements, Apt. 307',
