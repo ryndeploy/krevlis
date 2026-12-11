@@ -18,7 +18,7 @@ export interface InspectRequest {
   /** Rotate-able object shown on its own (cloned, normalised). */
   model?: THREE.Object3D;
   /** Or: turn the player's view to this world point and narrow the lens. */
-  focus?: { target: THREE.Vector3; fov: number };
+  focus?: { target: THREE.Vector3; fov: number; /** Lean in until the camera is this far from the target. */ dist?: number };
   /** Starting tilt toward the camera (radians), e.g. ~1.1 for flat things lying down. */
   tilt?: number;
   /** What the Interact key does here. */
@@ -58,6 +58,10 @@ export class InspectView implements Layer {
   private focusFrom = { yaw: 0, pitch: 0, fov: 75 };
   private focusTo = { yaw: 0, pitch: 0, fov: 40 };
   private focusT = 0;
+  /** Lean-in offset added to the player's camera while focused. */
+  private offset = new THREE.Vector3();
+  private offsetFrom = new THREE.Vector3();
+  private offsetTo = new THREE.Vector3();
   private closing = false;
   private busyAction = false;
   private pressing = false;
@@ -203,7 +207,14 @@ export class InspectView implements Layer {
       window.addEventListener('wheel', this.onWheel, { passive: true });
     } else if (req.focus) {
       const eye = this.player.camera.position;
-      const d = req.focus.target.clone().sub(eye);
+      const d0 = req.focus.target.clone().sub(eye);
+      const lean = new THREE.Vector3();
+      const want = req.focus.dist;
+      if (want && d0.length() > want) lean.copy(d0).multiplyScalar(1 - want / d0.length());
+      this.offset.set(0, 0, 0);
+      this.offsetFrom.set(0, 0, 0);
+      this.offsetTo.copy(lean);
+      const d = d0.clone().sub(lean);
       const yaw = Math.atan2(-d.x, -d.z);
       const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
       // turn the shorter way round
@@ -283,7 +294,9 @@ export class InspectView implements Layer {
       this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
       this.focusTo = { yaw: this.player.yaw, pitch: this.player.pitch, fov: settings.get().controls.fov };
       this.focusT = 0;
-      window.setTimeout(() => this.finish(), 380);
+      this.offsetFrom.copy(this.offset);
+      this.offsetTo.set(0, 0, 0);
+      window.setTimeout(() => this.finish(), this.offsetFrom.lengthSq() > 0 ? 560 : 380);
     } else {
       this.finish();
     }
@@ -295,6 +308,7 @@ export class InspectView implements Layer {
       this.holder.clear();
     }
     this.req = null;
+    this.offset.set(0, 0, 0);
     this.player.refreshFov();
     const r = this.resolveClose;
     this.resolveClose = null;
@@ -315,7 +329,11 @@ export class InspectView implements Layer {
       this.cam.position.set(0.2, 0.06, this.dist);
       this.cam.lookAt(0.2, 0, 0);
     }
-    if (req.focus || this.closing) this.stepFocus(dt);
+    if (req.focus || this.closing) {
+      this.stepFocus(dt);
+      // the player's own update has just put the camera back at eye height
+      if (req.focus) this.player.camera.position.add(this.offset);
+    }
   }
 
   private stepFocus(dt: number): void {
@@ -327,6 +345,7 @@ export class InspectView implements Layer {
     this.player.yaw = a.yaw + (b.yaw - a.yaw) * k;
     this.player.pitch = a.pitch + (b.pitch - a.pitch) * k;
     this.player.camera.fov = a.fov + (b.fov - a.fov) * k;
+    this.offset.lerpVectors(this.offsetFrom, this.offsetTo, k);
     this.player.camera.updateProjectionMatrix();
     this.player.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
   }
