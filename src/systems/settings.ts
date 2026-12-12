@@ -57,6 +57,8 @@ export interface Settings {
     sensitivity: number;
     /** Set once the old default sensitivity (5) was moved to the new one. */
     sensDefault10?: boolean;
+    /** Set once the phone key moved from P to R (closer to the movement keys). */
+    phoneKeyR?: boolean;
     invertY: boolean;
     fov: number;
     keys: Record<GameAction, string>;
@@ -74,6 +76,7 @@ export function defaultSettings(): Settings {
     controls: {
       sensitivity: 10,
       sensDefault10: true,
+      phoneKeyR: true,
       invertY: false,
       fov: 75,
       keys: {
@@ -90,7 +93,7 @@ export function defaultSettings(): Settings {
         caseBoard: 'Tab',
         notebook: 'KeyJ',
         inventory: 'KeyI',
-        phone: 'KeyP',
+        phone: 'KeyR', // near WASD (was P)
       },
     },
     language: lang,
@@ -143,7 +146,8 @@ class SettingsStore {
         controls: {
           ...defaults.controls,
           ...parsed.controls,
-          keys: { ...defaults.controls.keys, ...parsed.controls?.keys },
+          keys: movePhoneKey(parsed.controls, { ...defaults.controls.keys, ...parsed.controls?.keys }),
+          phoneKeyR: true,
           // the default went from 5 to 10: someone still on the old default gets the new one, once
           ...(!parsed.controls?.sensDefault10 ? { sensitivity: parsed.controls?.sensitivity === 5 || parsed.controls?.sensitivity === undefined ? 10 : parsed.controls.sensitivity, sensDefault10: true } : {}),
         },
@@ -166,6 +170,13 @@ class SettingsStore {
 export const settings = new SettingsStore();
 
 /** Human-readable label for a KeyboardEvent.code. */
+/** The phone key moved from P to R: someone still on P gets R, once, unless R already does something else. */
+function movePhoneKey(old: Partial<Settings['controls']> | undefined, keys: Record<GameAction, string>): Record<GameAction, string> {
+  if (old?.phoneKeyR || keys.phone !== 'KeyP') return keys;
+  if (Object.entries(keys).some(([a, k]) => a !== 'phone' && k === 'KeyR')) return keys;
+  return { ...keys, phone: 'KeyR' };
+}
+
 export function keyLabel(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);

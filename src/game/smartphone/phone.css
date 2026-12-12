@@ -49,15 +49,13 @@
   right: 3%;
   top: 6%;
 }
-/* Aaron holds his phone in his right hand: low on the right, upright (never tilted), a slight breath */
+/* Aaron holds his phone in his right hand: low on the right, upright (never tilted), held still so text never moves */
 .sp-device--hand {
   /* low on the right, the nav keys still on screen; subtitles stay readable to its left */
   height: 84%;
   right: 2.5%;
   bottom: 3%;
-  animation:
-    sp-raise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    sp-sway 6s ease-in-out 0.4s infinite;
+  animation: sp-raise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes sp-raise {
   from {
@@ -65,15 +63,6 @@
   }
   to {
     transform: translateY(0);
-  }
-}
-@keyframes sp-sway {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
   }
 }
 /* glass glare */
@@ -1969,6 +1958,8 @@ button.sp-row:hover {
   justify-content: center;
   align-items: baseline;
   gap: 4px;
+  /* every digit the same width: the centred clock must not shift as the seconds tick */
+  font-variant-numeric: tabular-nums;
 }
 .sp-agenda-time small {
   font-size: 13px;

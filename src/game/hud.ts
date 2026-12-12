@@ -67,6 +67,7 @@ export class Hud {
     const tool = (cls: string, icon: string, label: string) => {
       const b = h('button', { class: `g-tool ${cls}`, type: 'button' }) as HTMLButtonElement;
       b.innerHTML = icon;
+      b.prepend(h('span', { class: 'g-tool-key' })); // the key, always shown above the icon
       b.append(h('span', { class: 'g-tool-name', i18n: label }), h('span', { class: 'g-tool-tip' }));
       return b;
     };
@@ -159,6 +160,7 @@ export class Hud {
     const keys = settings.get().controls.keys;
     const tip = (b: HTMLElement, name: string, key: string) => {
       b.querySelector('.g-tool-tip')!.textContent = `${t(name as 'hud.phone')} · ${keyLabel(key)}`;
+      b.querySelector('.g-tool-key')!.textContent = keyLabel(key);
       b.setAttribute('aria-label', `${t(name as 'hud.phone')} (${keyLabel(key)})`);
     };
     tip(this.dockInv, 'hud.inventory', keys.inventory);
