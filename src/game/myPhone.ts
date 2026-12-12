@@ -29,6 +29,10 @@ export class CallCard {
   private tick = 0;
   private resolveRing: ((r: RingResult) => void) | null = null;
   private ringTimeout = 0;
+  /** When the ring runs out (performance.now ms), so a pause can hold the rest of it. */
+  private ringEndsAt = 0;
+  /** performance.now when the game paused; 0 while running. */
+  private pausedAt = 0;
   /** E while ringing: take the phone out (the chapter opens it on the incoming-call screen). */
   onOpen: (() => void) | null = null;
   /** Called when the player ends the call while on the line. */
@@ -58,15 +62,37 @@ export class CallCard {
     requestAnimationFrame(() => this.root?.classList.add('is-on'));
     return new Promise((res) => {
       this.resolveRing = res;
-      this.ringTimeout = window.setTimeout(() => this.finishRing('missed'), RING_SECONDS * 1000);
+      this.armRing(RING_SECONDS * 1000);
     });
   }
 
   /** The phone was taken out while ringing: give the player the full ring to choose on it. */
   extendRing(): void {
     if (this.state !== 'ringing') return;
+    this.armRing(RING_SECONDS * 1000);
+  }
+
+  private armRing(ms: number): void {
     clearTimeout(this.ringTimeout);
-    this.ringTimeout = window.setTimeout(() => this.finishRing('missed'), RING_SECONDS * 1000);
+    this.ringEndsAt = performance.now() + ms;
+    this.ringTimeout = this.pausedAt ? 0 : window.setTimeout(() => this.finishRing('missed'), ms);
+  }
+
+  /** The game paused: the ring stops counting down and the call timer stands still. */
+  pause(): void {
+    if (this.pausedAt) return;
+    this.pausedAt = performance.now();
+    clearTimeout(this.ringTimeout);
+    this.ringTimeout = 0;
+  }
+
+  /** The game runs again: the ring and the call timer carry on from where they stood. */
+  resume(): void {
+    if (!this.pausedAt) return;
+    const gap = performance.now() - this.pausedAt;
+    this.pausedAt = 0;
+    this.started += gap;
+    if (this.state === 'ringing') this.armRing(Math.max(500, this.ringEndsAt + gap - performance.now()));
   }
 
   /** Answered on the phone. */
@@ -109,7 +135,7 @@ export class CallCard {
     requestAnimationFrame(() => this.root?.classList.add('is-on'));
     this.started = performance.now();
     this.tick = window.setInterval(() => {
-      if (!this.timerEl) return;
+      if (!this.timerEl || this.pausedAt) return;
       const s = Math.floor((performance.now() - this.started) / 1000);
       this.timerEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }, 250);
@@ -117,7 +143,7 @@ export class CallCard {
 
   /** Seconds since connect(). */
   get seconds(): number {
-    return this.state === 'line' ? Math.round((performance.now() - this.started) / 1000) : 0;
+    return this.state === 'line' ? Math.round(((this.pausedAt || performance.now()) - this.started) / 1000) : 0;
   }
 
   private endByPlayer(): void {

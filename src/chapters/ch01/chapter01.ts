@@ -1,6 +1,6 @@
 import { loadFingerFont } from '../../render/fingerBlood';
 import * as THREE from 'three';
-import { h, input, sleep, type Layer } from '../../core/stage';
+import { h, input, type Layer } from '../../core/stage';
 import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
@@ -69,6 +69,12 @@ export class Chapter01 implements Layer {
   private fridgeOpenedOnce = false;
   private phoneOpen = false;
   private lastT = 0;
+  /** Game time in seconds: it stands still while the game is paused (events, lights and timers run on it). */
+  private gameTime = 0;
+  /** Waits on game time (see wait()); resolved in frame(). */
+  private waiters: { at: number; done: () => void }[] = [];
+  /** Stops the phone's buzz while it rings; held so a pause can silence it. */
+  private stopRingBuzz: (() => void) | null = null;
   private ambience: GameAmbience | null = null;
   private st: GameState;
   private mode: Mode = 'play';
@@ -96,6 +102,7 @@ export class Chapter01 implements Layer {
   private call!: CallCard;
   /** Run after the open panel closes (an item used from the inventory that opens something else). */
   private afterPanel: (() => void) | null = null;
+  /** Bumped to call off a pending retry of David's call. */
   private davidRetry = 0;
   private endRoot: HTMLElement | null = null;
   private unsubSettings: () => void = () => {};
@@ -197,7 +204,7 @@ export class Chapter01 implements Layer {
       this.st.flags.arrived = true;
       this.addLog('arrive', false);
       this.queue(async () => {
-        await sleep(1800);
+        await this.wait(1800);
         await this.radio('arrival');
       });
     }
@@ -221,7 +228,7 @@ export class Chapter01 implements Layer {
     this.phoneView?.dispose();
     this.myPhone?.dispose();
     this.call.dispose();
-    clearTimeout(this.davidRetry);
+    this.davidRetry++;
     this.hud.dispose();
     this.endRoot?.remove();
     this.player.dispose();
@@ -274,9 +281,21 @@ export class Chapter01 implements Layer {
 
   // ================================================================ frame
 
-  private frame(dt: number, t: number): void {
+  private frame(dt: number, _t: number): void {
+    // paused, the whole game stands still: no time, no events, no lights or animation; the last picture stays
+    if (this.mode === 'pause') {
+      this.cctv.render(this.world.scene, this.player.camera, this.gameTime, 0);
+      return;
+    }
+    this.gameTime += dt;
+    const t = this.gameTime;
     this.lastT = t;
-    if (this.mode !== 'pause' && this.mode !== 'end') this.playTime += dt;
+    if (this.waiters.length) {
+      const due = this.waiters.filter((w) => w.at <= t);
+      this.waiters = this.waiters.filter((w) => w.at > t);
+      due.forEach((w) => w.done());
+    }
+    if (this.mode !== 'end') this.playTime += dt;
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
     const dock = this.mode === 'play' && !this.dialogue.busy ? (this.hasItem('my_phone') ? 2 : 1) : 0;
     if (dock !== this.dockState) {
@@ -603,11 +622,18 @@ export class Chapter01 implements Layer {
   private async phoneCall(who: string, lines: Line[]): Promise<CallStatus> {
     const c = this.caller(who);
     if (!c || !this.hasItem('my_phone')) return 'missed';
-    const stopBuzz = audio.phoneVibration();
+    this.stopRingBuzz = audio.phoneVibration();
     const ring = this.call.ring(c);
     this.showRingOnPhone();
+    // the phone comes up at once on its incoming-call screen, answered or declined there with the mouse;
+    // the card over the game is only for when the phone cannot come out (another screen is open)
+    const autoOpened = !this.myPhone && (this.mode === 'play' || this.mode === 'event');
+    if (autoOpened) void this.openMyPhone();
     const rang = await ring;
-    stopBuzz();
+    this.stopRingBuzz?.();
+    this.stopRingBuzz = null;
+    // declined or missed: the phone that came up for the call goes back in the pocket
+    if (rang !== 'answered' && autoOpened && this.myPhone) this.myPhone.close();
     this.myPhone?.os?.clearCall();
     if (this.disposed) return 'missed';
     if (rang !== 'answered') {
@@ -755,17 +781,29 @@ export class Chapter01 implements Layer {
     return this.st.radio.filter((r) => RADIO[r.id]).map((r) => ({ at: r.at, lines: RADIO[r.id].map((l) => ({ name: l.name, text: l.text })) }));
   }
 
+  /** Waits `ms` of game time: a pause holds it. */
+  private wait(ms: number): Promise<void> {
+    return new Promise((done) => this.waiters.push({ at: this.gameTime + ms / 1000, done }));
+  }
+
   private openPause(): void {
     if (this.pause && !this.pause.isClosed) return;
     const prev = this.mode;
     this.mode = 'pause';
     this.hud.setCrosshair(false);
     this.release();
+    this.player.releaseKeys();
     this.dialogue.pause(); // radio and spoken lines stop with the game
+    this.call.pause(); // a ringing phone stops counting down, a call's timer stands still
+    this.stopRingBuzz?.();
+    this.ambience?.duck(0.25, 0.3);
     audio.select();
     this.pause = new PauseMenu(this.stage, {
       resume: () => {
         this.pause = null;
+        this.ambience?.duck(1, 0.4);
+        this.call.resume();
+        if (this.call.state === 'ringing' && this.stopRingBuzz) this.stopRingBuzz = audio.phoneVibration();
         this.dialogue.resume();
         this.mode = prev === 'event' ? 'event' : 'play';
         this.hud.setCrosshair(true);
@@ -880,7 +918,7 @@ export class Chapter01 implements Layer {
     if (LOG[id]) this.addLog(id);
     if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     if (id === 'body') this.queue(async () => {
-      await sleep(9000);
+      await this.wait(9000);
       await this.radio('witness');
     });
     this.checkDavid();
@@ -1129,10 +1167,10 @@ export class Chapter01 implements Layer {
     audio.stinger(1);
     this.cctv.glitch(1.4, 520);
     this.cctv.setDimNow(0.35);
-    await sleep(160);
+    await this.wait(160);
     this.cctv.setDim(1);
     audio.glitch(1);
-    await sleep(420);
+    await this.wait(420);
     this.cctv.glitch(0.9, 260);
     this.mode = 'play';
     void this.say(LINES.bodyFlash).then(() => this.ambience?.setTension(0.35));
@@ -1145,23 +1183,24 @@ export class Chapter01 implements Layer {
    */
   private async davidCall(mode: 'in' | 'retry' | 'out' = 'in'): Promise<void> {
     if (this.st.flags.david || this.disposed) return;
-    clearTimeout(this.davidRetry);
+    this.davidRetry++;
     const lines = this.st.flags.tape ? LINES.davidCallAfterTape : LINES.davidCall;
     let res: CallStatus;
     if (mode === 'out') {
       audio.phoneVibration()();
-      await sleep(1600);
+      await this.wait(1600);
       res = await this.talk('david', lines, true);
     } else {
-      await sleep(mode === 'in' ? 2200 : 400);
+      await this.wait(mode === 'in' ? 2200 : 400);
       res = await this.phoneCall('david', lines);
     }
     if (this.disposed) return;
     if (res !== 'answered' && res !== 'outgoing') {
       // he will try again; meanwhile the history offers to call him back
-      this.davidRetry = window.setTimeout(() => {
-        if (!this.disposed && !this.st.flags.david) this.queue(() => this.davidCall('retry'));
-      }, 45000);
+      const token = ++this.davidRetry;
+      void this.wait(45000).then(() => {
+        if (token === this.davidRetry && !this.disposed && !this.st.flags.david) this.queue(() => this.davidCall('retry'));
+      });
       return;
     }
     this.st.flags.david = true;
@@ -1192,9 +1231,9 @@ export class Chapter01 implements Layer {
 
   private async noahCue(): Promise<void> {
     if (this.st.flags.noahDone) return;
-    await sleep(2500);
+    await this.wait(2500);
     audio.drip();
-    await sleep(900);
+    await this.wait(900);
     audio.drip();
     await this.say(LINES.soundCue);
     this.setObjective();
@@ -1211,20 +1250,20 @@ export class Chapter01 implements Layer {
     this.sceneLevelTarget = 0.22;
     this.cctv.glitch(0.8, 240);
     audio.zap(1);
-    await sleep(500);
+    await this.wait(500);
     this.world.noah.visible = true;
     // face him toward the player
     audio.stinger(0.8);
-    await sleep(1200);
+    await this.wait(1200);
     await this.say(LINES.noah);
     // gone between one flicker and the next
     this.sceneLevelTarget = 0;
     this.sceneLevel = 0.02;
     this.cctv.glitch(1.3, 360);
     audio.glitch(1);
-    await sleep(380);
+    await this.wait(380);
     this.world.noah.visible = false;
-    await sleep(500);
+    await this.wait(500);
     this.sceneLevelTarget = 1;
     this.ambience?.duck(1, 3);
     this.ambience?.setTension(0.2);
@@ -1256,7 +1295,7 @@ export class Chapter01 implements Layer {
     this.ambience?.stop(2.5);
     this.ambience = null;
     audio.step('concrete', 0.7);
-    await sleep(1400);
+    await this.wait(1400);
     await this.writeSave('auto', true, 'end');
     const pr = this.progress();
     this.endRoot = h('div', { class: 'ch-end' }, [

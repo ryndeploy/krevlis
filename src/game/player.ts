@@ -21,7 +21,13 @@ const LOOK_BASE = 0.0021;
  */
 const MAX_MOUSE_STEP = 300;
 /** Ignore mouse input this long after the lock engages (its first event is the cursor jump). */
-const LOCK_SETTLE_MS = 80;
+/**
+ * After the lock is (re)granted the browser sends the cursor's jump to the centre as mouse movement,
+ * sometimes well after the grant (e.g. back from the phone, where the cursor was on the answer button):
+ * movement in this window, and the first few events, are dropped so the view does not snap.
+ */
+const LOCK_SETTLE_MS = 250;
+const LOCK_SKIP_MOVES = 2;
 /** Radians per second for arrow-key look. */
 const KEY_LOOK = 1.9;
 
@@ -85,6 +91,8 @@ export class Player {
     if (e.button === 0) this.dragging = false;
   };
   private settleUntil = 0;
+  /** Mouse moves still to drop after the lock was granted. */
+  private skipMoves = 0;
   private lockedAt = 0;
   /**
    * Set once the page has shown that pointer lock does not hold here (granted and
@@ -96,6 +104,7 @@ export class Player {
     if (this.locked) {
       this.lockedAt = performance.now();
       this.settleUntil = this.lockedAt + LOCK_SETTLE_MS;
+      this.skipMoves = LOCK_SKIP_MOVES;
     }
   };
 
@@ -167,6 +176,10 @@ export class Player {
     if (!this.enabled) return;
     if (this.locked) {
       if (performance.now() < this.settleUntil) return;
+      if (this.skipMoves > 0) {
+        this.skipMoves--;
+        return;
+      }
     } else if (!this.dragging || !(e.buttons & 1)) return;
     if (Math.abs(e.movementX) > MAX_MOUSE_STEP || Math.abs(e.movementY) > MAX_MOUSE_STEP) return;
     const c = settings.get().controls;

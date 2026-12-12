@@ -551,7 +551,7 @@ function browserApp(c: AppCtx, which: 'internet' | 'chrome'): HTMLElement {
       }
       e.stopPropagation();
     });
-    if (focus) requestAnimationFrame(() => f.focus());
+    if (focus) requestAnimationFrame(() => f.focus({ preventScroll: true }));
     return h('div', { class: 'sp-urlbar' }, [h('span', { class: 'sp-url-ic', html: ICONS.search }), f]);
   };
   const pageById = (id: string) => b.pages.find((p) => p.id === id);

@@ -628,7 +628,7 @@ export class Smartphone implements Layer {
     this.callLayer = el;
     if (el) {
       this.screen.parentElement?.append(el);
-      requestAnimationFrame(() => el.querySelector<HTMLElement>('button')?.focus());
+      requestAnimationFrame(() => el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }));
     }
   }
 
