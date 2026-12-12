@@ -304,6 +304,31 @@ FRINGE = mat("rug_fringe", (0.22, 0.2, 0.17), 0.95)
 
 
 def rug(name, x0, z0, x1, z1, field, border, line, fringe_along_x):
+    """One rug, exported as ONE mesh object named `name` (field, border, line, medallion and fringe joined).
+    As loose parts the game merged each part with the same material elsewhere (the other rug's fringe),
+    so moving the room apart could split a rug; joined, it always moves and draws as one piece."""
+    before = set(bpy.data.objects)
+    _rug_parts(name, x0, z0, x1, z1, field, border, line, fringe_along_x)
+    parts = [o for o in bpy.data.objects if o not in before and o.type == "MESH"]
+    field_ob = bpy.data.objects[name + "_field"]
+    # bake each part's own modifiers first: a join keeps only the active object's, which would bevel everything
+    for o in parts:
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        for mod in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = field_ob
+    bpy.ops.object.join()
+    field_ob.name = name
+    field_ob.data.name = name
+    return field_ob
+
+
+def _rug_parts(name, x0, z0, x1, z1, field, border, line, fringe_along_x):
     y0, t = 0.002, 0.01
     b = min(x1 - x0, z1 - z0) * 0.09   # border width
     part(name + "_field", (x0, y0, z0), (x1, y0 + t, z1), field, bevel=0.004)
