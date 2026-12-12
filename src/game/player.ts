@@ -76,6 +76,9 @@ export class Player {
    */
   private dragging = false;
   private readonly onDown = (e: MouseEvent) => {
+    // inside an embedding page (the artifact view) keys only reach the game once
+    // its own window has focus: take it on any click on the game
+    if (e.target instanceof Node && this.lockTarget.contains(e.target)) window.focus();
     if (e.button === 0 && !this.locked && e.target instanceof Node && this.lockTarget.contains(e.target)) this.dragging = true;
   };
   private readonly onUp = (e: MouseEvent) => {
