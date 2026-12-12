@@ -1112,6 +1112,69 @@ class AudioEngine {
     this.cleanup(n, hp, g);
   }
 
+  private keyVoice: GainNode | null = null;
+
+  /**
+   * Phone keypad, synthesized clean (no noise, no radio): a dry fingertip tick for
+   * a digit, a lighter one for delete, a low click to back out, a two-note chime
+   * on unlock, two short low tones on a wrong code. One voice at a time: a new
+   * press fades the last one out in 6 ms, so fast typing never stacks or clips.
+   * Each digit varies pitch and level by a few percent so it is not mechanical.
+   */
+  phoneKey(kind: 'digit' | 'del' | 'back' | 'ok' | 'error'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (this.keyVoice) {
+      const g = this.keyVoice.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + 0.006);
+    }
+    const out = ctx.createGain();
+    out.connect(this.buses.sfx);
+    this.keyVoice = out;
+    const tone = (type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t + at);
+      o.frequency.exponentialRampToValueAtTime(f1, t + at + dur);
+      const g = ctx.createGain();
+      this.env(g, t + at, 0.0015, peak, dur);
+      o.connect(g).connect(out);
+      o.start(t + at);
+      o.stop(t + at + dur + 0.02);
+      this.cleanup(o, g);
+    };
+    const v = 1 + (Math.random() - 0.5) * 0.06;
+    const lv = 0.9 + Math.random() * 0.2;
+    switch (kind) {
+      case 'digit': // the tick of the glass, and a short body under it
+        tone('sine', 2400 * v, 1500 * v, 0, 0.018, 0.09 * lv);
+        tone('triangle', 1150 * v, 900 * v, 0, 0.032, 0.05 * lv);
+        break;
+      case 'del':
+        tone('sine', 1650 * v, 1100 * v, 0, 0.02, 0.07 * lv);
+        tone('triangle', 760 * v, 620 * v, 0, 0.03, 0.035 * lv);
+        break;
+      case 'back':
+        tone('triangle', 520, 360, 0, 0.05, 0.08);
+        break;
+      case 'ok':
+        tone('sine', 880, 880, 0, 0.08, 0.06);
+        tone('sine', 1318.5, 1318.5, 0.08, 0.14, 0.06);
+        break;
+      case 'error':
+        tone('triangle', 311, 294, 0, 0.07, 0.08);
+        tone('triangle', 311, 294, 0.11, 0.09, 0.08);
+        break;
+    }
+    window.setTimeout(() => {
+      if (this.keyVoice === out) this.keyVoice = null;
+      out.disconnect();
+    }, 450);
+  }
+
   /** Light tube crackle for in-game flickers (no title ambience needed). */
   zap(strength = 1): void {
     const ctx = this.ctx;

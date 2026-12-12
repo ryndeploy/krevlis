@@ -435,7 +435,15 @@ export class Smartphone implements Layer {
       h('div', { class: 'sp-lock-msg', text: tr(this.lockMsg ?? UI.lock) }),
       dots,
       h('div', { class: 'sp-keypad' }, keys),
-      h('button', { class: 'sp-putdown', type: 'button', text: tr(UI.put), onclick: () => this.hooks.close() }),
+      h('button', {
+        class: 'sp-putdown',
+        type: 'button',
+        text: tr(UI.put),
+        onclick: () => {
+          audio.phoneKey('back');
+          this.hooks.close();
+        },
+      }),
     ]);
   }
 
@@ -444,13 +452,14 @@ export class Smartphone implements Layer {
     if (k === 'del') this.code = this.code.slice(0, -1);
     else if (this.code.length < 4) this.code += k;
     else return;
-    audio.select();
+    audio.phoneKey(k === 'del' ? 'del' : 'digit'); // a keypad click, never the CCTV crackle of menu select
     this.lockMsg = null;
     this.draw();
     if (this.code.length < 4) return;
     this.busy = true;
     if (this.code === this.spec.passcode) {
       this.state.unlocked = true;
+      audio.phoneKey('ok');
       this.hooks.unlocked?.();
       this.hooks.changed();
       this.after(350, () => {
@@ -460,7 +469,7 @@ export class Smartphone implements Layer {
       });
       return;
     }
-    audio.back();
+    audio.phoneKey('error');
     this.lockMsg = UI.wrong;
     this.draw();
     this.after(700, () => {
