@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { frameSize } from '../../../core/stage';
 import { t } from '../../../i18n';
+import { blob, loadFingerFont, paintFingerLine } from '../../../render/fingerBlood';
 import { everyFrame, loadImg, rng, nextFrameAdd, type ShotCtx } from './assets';
 
 const MW = 1600; // blood map size (16:9)
@@ -25,69 +26,15 @@ export function prepareBloodWall(): Promise<BloodMap> {
  */
 async function buildMap(): Promise<BloodMap> {
   const text = t('op.wall');
-  const family = '"Nanum Pen Script", "Noto Serif KR", cursive';
-  try {
-    await Promise.race([document.fonts.load(`160px ${family}`, text), new Promise((r) => setTimeout(r, 2500))]);
-  } catch {
-    /* fall back to whatever font is there */
-  }
+  await loadFingerFont(text);
   const r = rng(1985);
   const dens = canvas2d();
   const wet = canvas2d();
   const d = dens.getContext('2d')!;
   const w = wet.getContext('2d')!;
-  for (const g of [d, w]) {
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    g.textBaseline = 'alphabetic';
-  }
-
-  // fit the line to ~80% of the width
-  let size = 190;
-  d.font = `${size}px ${family}`;
-  const glyphs = [...text];
-  const advance = (ch: string) => d.measureText(ch).width * 1.04;
-  const total = glyphs.reduce((s, ch) => s + advance(ch), 0);
-  size *= Math.min(1.25, (MW * 0.8) / total);
-  d.font = w.font = `${size}px ${family}`;
-  let x = (MW - glyphs.reduce((s, ch) => s + advance(ch), 0)) / 2;
   const base = MH * 0.56;
-  const boxes: { cx: number; x0: number; x1: number }[] = [];
-
-  glyphs.forEach((ch, i) => {
-    const adv = advance(ch);
-    if (ch.trim()) {
-      const by = base + (r() - 0.5) * 16 + i * 1.6; // the line sags slightly to the right
-      const rot = ((r() - 0.5) * 7 * Math.PI) / 180;
-      const sc = 0.94 + r() * 0.14;
-      const press = 0.72 + r() * 0.28; // how much blood was on the finger
-      const lw = size * (0.03 + r() * 0.03); // a fingertip, not a brush
-      const wetness = Math.min(1, 0.15 + (i / glyphs.length) * 0.95 + (r() - 0.5) * 0.3); // later words still wet
-      const draw = (g: CanvasRenderingContext2D, a: number, ox = 0, oy = 0, lwk = 1) => {
-        g.save();
-        g.translate(x + adv / 2 + ox, by + oy);
-        g.rotate(rot);
-        g.scale(sc, sc);
-        g.globalAlpha = a;
-        g.lineWidth = lw * lwk;
-        g.strokeText(ch, -adv / 2, 0);
-        g.fillText(ch, -adv / 2, 0);
-        g.restore();
-      };
-      d.fillStyle = d.strokeStyle = '#fff';
-      w.fillStyle = w.strokeStyle = '#fff';
-      // drag smear: the finger keeps moving right and slightly down
-      for (let k = 6; k >= 1; k--) draw(d, 0.05 * press, k * 3.2, k * 1.3, 1.25);
-      draw(d, press);
-      // thinner second pass where the finger ran dry
-      if (r() < 0.5) draw(d, 0.35, (r() - 0.5) * 4, (r() - 0.5) * 4, 0.45);
-      draw(w, wetness);
-      // fingertip press at the start of the glyph
-      blob(d, x + adv * 0.2, by - size * (0.35 + r() * 0.3), size * 0.06, press * 0.7, r);
-      boxes.push({ cx: x + adv / 2, x0: x, x1: x + adv });
-    } else boxes.push({ cx: x + adv / 2, x0: x, x1: x + adv });
-    x += adv;
-  });
+  const { size, glyphs } = paintFingerLine(d, { text, width: MW, baseY: base, fill: 0.8, r, wet: w });
+  const x = glyphs[glyphs.length - 1]?.x1 ?? MW * 0.9;
 
   // a hand that steadied itself on the wall after the last word, then slid down
   const hx = Math.min(MW - 140, x + size * 0.35);
@@ -134,15 +81,6 @@ function canvas2d(): HTMLCanvasElement {
   return c;
 }
 
-function blob(g: CanvasRenderingContext2D, x: number, y: number, rad: number, a: number, r: () => number): void {
-  g.save();
-  g.globalAlpha = a;
-  g.fillStyle = '#fff';
-  g.beginPath();
-  g.ellipse(x, y, rad * (0.8 + r() * 0.4), rad * (0.8 + r() * 0.5), r() * Math.PI, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-}
 
 
 // ------------------------------------------------------------------ shader

@@ -1,3 +1,4 @@
+import { loadFingerFont } from '../../render/fingerBlood';
 import * as THREE from 'three';
 import { h, input, sleep, type Layer } from '../../core/stage';
 import { applyI18n, t } from '../../i18n';
@@ -115,6 +116,7 @@ export class Chapter01 implements Layer {
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
     await preloadPhoto();
+    await loadFingerFont('그날 일은 그냥 묻어 둬 LEAVE THAT DAY BURIED'); // the wall's handwriting must be ready before the wall is painted
     const t0 = performance.now();
     this.world = buildCh01(quality);
     // Blender models; a missing/broken file keeps the code-built stand-in

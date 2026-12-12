@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import photoUrl from '../../assets/photo/west_tenements_2021.jpg';
 import type { LevelBuilder } from '../../game/level';
 import { getLang } from '../../i18n';
+import { paintFingerLine, strokeFoot } from '../../render/fingerBlood';
 
 /**
  * Procedural props and textures for apartment 307. Every factory registers
@@ -186,103 +187,79 @@ function noiseField(w: number, h: number, cell: number, r: () => number): Float3
 }
 
 /**
- * The sentence on the living room wall, written in blood with a finger, in a
- * hurry: uneven strokes that thin out as the blood runs low, smears where the
- * finger slid, a few drips, spatter, and blood soaked into the wall's grain.
- * The canvas is taller than the words: the top SCRAWL_TEXT_H px hold the line,
- * the rest is wall below it for the runs. Same scale both ways (931 px/m).
- * Returns the material plus the canvas points where runs end, for fresh drips.
+ * The sentence on the living room wall, written in blood with a finger (the same
+ * hand as the opening's wall: see render/fingerBlood.ts): uneven strokes that thin
+ * out as the blood runs low, drag smears, fingertip presses, spatter, and blood
+ * soaked into the wall's grain. Blood too thick for the wall runs down from the
+ * foot of the strokes; the runs grow (see `flow`) once the player first comes
+ * close and looks at the wall. The canvas is taller than the words: the top
+ * SCRAWL_TEXT_H px hold the line, the rest is wall below it for the runs. Same
+ * scale both ways (931 px/m).
  */
 export const SCRAWL_W = 2048;
 export const SCRAWL_H = 1210;
 const SCRAWL_TEXT_H = 512;
-export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardMaterial; runEnds: { x: number; y: number }[] } {
+/** A run's longest reach (canvas px): flow progress is measured against it. */
+const RUN_MAX = 680;
+export interface ScrawlFlow {
+  /** Seconds since the runs began to flow (0 = not yet). */
+  time: { value: number };
+}
+export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardMaterial; flow: ScrawlFlow } {
   const W = SCRAWL_W;
   const H = SCRAWL_H;
   const TH = SCRAWL_TEXT_H;
   const r = rng(9);
   const text = KO() ? '그날 일은 그냥 묻어 둬' : 'LEAVE THAT DAY BURIED';
-  const chars = [...text];
-  const glyphs = chars.filter((ch) => ch !== ' ').length;
 
-  // ---- 1. coverage mask, drawn stroke by stroke (white = blood)
+  // ---- 1. coverage mask (white = blood): the words, written with a finger
   const mc = document.createElement('canvas');
   mc.width = W;
   mc.height = H;
-  const m = mc.getContext('2d')!;
-  m.lineJoin = m.lineCap = 'round';
-  const FONT = '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  let size = 190;
-  m.font = `400 ${size}px ${FONT}`;
-  const measure = () => chars.map((ch) => (ch === ' ' ? size * 0.26 : m.measureText(ch).width * 0.97));
-  let widths = measure();
-  let total = widths.reduce((a, b) => a + b, 0);
-  size = Math.min(size, (size * W * 0.93) / total); // fit the line inside the plane
-  m.font = `400 ${size}px ${FONT}`;
-  widths = measure();
-  total = widths.reduce((a, b) => a + b, 0);
-  m.textBaseline = 'middle';
-  m.textAlign = 'center';
-  let x = (W - total) / 2;
-  let g = 0;
-  const ends: { x: number; y: number; t: number }[] = [];
-  chars.forEach((ch, i) => {
-    const cw = widths[i];
-    if (ch === ' ') {
-      x += cw;
-      return;
-    }
-    const t = g / Math.max(1, glyphs - 1); // 0 = first letter (most blood) .. 1 = last
-    g++;
-    const cx = x + cw / 2 + (r() - 0.5) * 10;
-    const cy = TH * 0.44 + (r() - 0.5) * 22 + t * 14 - (x / W) * 20; // drifts as the arm tires
-    const rot = (r() - 0.5) * 0.12 - 0.03;
-    const sc = 0.92 + r() * 0.14;
-    m.save();
-    m.translate(cx, cy);
-    m.rotate(rot);
-    m.scale(sc * (0.95 + r() * 0.1), sc);
-    // the finger: several overlapping passes, heavier at the start, thinner later
-    // a fingertip is ~1.5 cm: thick round strokes over a thin skeleton, uneven pressure
-    m.strokeStyle = m.fillStyle = '#fff';
-    const finger = size * (0.08 - 0.03 * t);
-    for (let p = 0; p < 3; p++) {
-      m.globalAlpha = (0.5 + 0.5 * (1 - t)) * (0.55 + r() * 0.45);
-      m.lineWidth = finger * (0.55 + r() * 0.7);
-      m.strokeText(ch, (r() - 0.5) * finger * 0.5, (r() - 0.5) * finger * 0.5);
-    }
-    m.globalAlpha = 1;
-    m.fillText(ch, 0, 0);
-    m.restore();
-    ends.push({ x: cx, y: cy + size * 0.36 * sc, t });
-    x += cw;
-  });
-  m.globalAlpha = 1;
+  const m = mc.getContext('2d', { willReadFrequently: true })!;
+  const { size, glyphs } = paintFingerLine(m, { text, width: W, baseY: TH * 0.7, fill: 0.92, maxScale: 3, r });
+  const letters = m.getImageData(0, 0, W, H).data; // the words alone, before any run
 
-  // finger slips: smear a couple of letters sideways, fading out
-  for (let k = 0; k < 3; k++) {
-    const e = ends[Math.floor(r() * ends.length)];
-    const sx = e.x - size * 0.3;
-    const sy = e.y - size * (0.2 + r() * 0.5);
-    const len = 30 + r() * 70;
-    for (let s = 1; s < 14; s++) {
-      m.globalAlpha = 0.09 * (1 - s / 14);
-      m.drawImage(mc, sx, sy - 18, size * 0.5, 36, sx + (s / 14) * len, sy - 18 + s * (r() - 0.3), size * 0.5, 36);
-    }
-  }
-  m.globalAlpha = 1;
-  // runs: blood too thick for the wall runs straight down under gravity. Early
-  // letters had the most blood and run longest; a run swells where it paused,
-  // narrows as it empties, and ends in a bead. Some reach well below the line.
-  const runEnds: { x: number; y: number }[] = [];
+  // runs: blood too thick for the wall runs straight down under gravity, each
+  // from the foot of a real stroke. Early letters had the most blood and run
+  // longest; a run swells where it paused, narrows as it empties, ends in a bead.
+  // Every run pixel is also written to the flow map: R = distance down the run
+  // (of RUN_MAX), G = when this run starts (0..1 of the stagger), B = is a run.
+  const flowData = new Uint8ClampedArray(W * H * 4);
+  const mark = (cx: number, cy: number, half: number, prog: number, delay: number) => {
+    const y0 = Math.max(0, Math.round(cy) - 2);
+    const y1 = Math.min(H - 1, Math.round(cy) + 2);
+    const x0 = Math.max(0, Math.round(cx - half - 4));
+    const x1 = Math.min(W - 1, Math.round(cx + half + 4));
+    const pv = Math.min(255, Math.round((prog / RUN_MAX) * 255));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const k = (y * W + x) * 4;
+        if (letters[k + 3] > 100) continue; // never hide the letters themselves
+        if (flowData[k + 2] && flowData[k] <= pv) continue; // keep the earliest run there
+        flowData[k] = pv;
+        flowData[k + 1] = Math.round(delay * 255);
+        flowData[k + 2] = 255;
+      }
+  };
   m.fillStyle = '#fff';
-  for (const e of ends) {
-    const n = Math.floor((1 - e.t) * 3.6 + r() * 2.2);
+  for (const gl of glyphs) {
+    const n = Math.floor((1 - gl.t) * 3.4 + r() * 2.2);
+    const yMin = Math.round(gl.by - size * 0.8);
+    const yMax = Math.min(H - 1, Math.round(gl.by + size * 0.3));
     for (let k = 0; k < n; k++) {
-      let dx = e.x + (r() - 0.5) * size * 0.6;
-      const dy = e.y - size * (0.05 + r() * 0.25);
-      const w0 = (8 + r() * 10) * (1 - 0.4 * e.t) * (k === 0 ? 1.3 : 1);
-      const len = Math.min(H - dy - 24, (110 + r() * 640) * (1 - e.t * 0.5));
+      // a column of this glyph that has a stroke in it
+      let dx = 0;
+      let foot = -1;
+      for (let tries = 0; tries < 10 && foot < 0; tries++) {
+        dx = gl.x0 + (gl.x1 - gl.x0) * (0.15 + r() * 0.7);
+        foot = strokeFoot(letters, W, dx, yMin, yMax);
+      }
+      if (foot < 0) continue;
+      const dy = foot - 3;
+      const delay = Math.min(1, gl.t * 0.55 + r() * 0.45);
+      const w0 = (7 + r() * 8) * (1 - 0.4 * gl.t) * (k === 0 ? 1.25 : 1);
+      const len = Math.min(H - dy - 30, (90 + r() * 560) * (1 - gl.t * 0.5), RUN_MAX - 24);
       const pause = r() * len;
       const ph = r() * 6;
       let w = w0;
@@ -293,15 +270,18 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
         m.beginPath();
         m.ellipse(dx, dy + s2, w / 2, 1.4, 0, 0, Math.PI * 2);
         m.fill();
+        mark(dx, dy + s2, w / 2, s2, delay);
         dx += (r() - 0.5) * 0.45;
       }
       m.globalAlpha = 0.95;
+      const by = dy + len + w * 0.35;
       m.beginPath();
-      m.ellipse(dx, dy + len + w * 0.35, w * 0.85, w * 1.15, 0, 0, Math.PI * 2);
+      m.ellipse(dx, by, w * 0.85, w * 1.15, 0, 0, Math.PI * 2);
       m.fill();
-      if (len > 140) runEnds.push({ x: dx, y: dy + len });
+      for (let yy = -w * 1.2; yy <= w * 1.2; yy += 1.5) mark(dx, by + yy, w * 0.9, len + 6, delay);
     }
   }
+  m.globalAlpha = 1;
   // spatter and stray finger marks around the words
   for (let k = 0; k < 70; k++) {
     const px = W * 0.08 + r() * W * 0.84;
@@ -417,62 +397,36 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
     transparent: true,
     depthWrite: false,
   });
-  runEnds.sort((a, b) => b.y - a.y);
-  return { material, runEnds };
-}
 
-/**
- * Still-wet blood creeping down from the end of a run, very slowly, then
- * stopping as it dries; after a while another bead starts. Each drip is a thin
- * plane whose texture slides down (a bead with its trail above it), so the
- * bead keeps its shape instead of stretching.
- */
-export function makeFreshDrips(L: LevelBuilder, at: THREE.Vector3[]): { group: THREE.Group; update: (dt: number) => void } {
-  const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = 'rgb(112,15,10)';
-  // v 0..0.25 (canvas bottom) stays empty; bead at ~0.3; trail up to the top
-  const beadY = 256 * 0.7;
-  for (let y = 0; y < beadY; y++) {
-    const w = 3.2 + 1.2 * (y / beadY);
-    g.globalAlpha = 0.85;
-    g.fillRect(16 - w, y, w * 2, 1);
-  }
-  g.globalAlpha = 1;
-  g.beginPath();
-  g.ellipse(16, beadY, 6.5, 9, 0, 0, Math.PI * 2);
-  g.fill();
-  const base = L.track(new THREE.CanvasTexture(c));
-  base.colorSpace = THREE.SRGBColorSpace;
-  base.wrapS = base.wrapT = THREE.ClampToEdgeWrapping;
-  const group = new THREE.Group();
-  const drips = at.map((p, i) => {
-    const len = 0.16 + (i % 3) * 0.05;
-    const geo = L.track(new THREE.PlaneGeometry(0.016, len));
-    geo.translate(0, -len / 2, 0);
-    const map = L.track(base.clone());
-    map.needsUpdate = true;
-    const mat = L.mat({ map, transparent: true, depthWrite: false, roughness: 0.22, metalness: 0 });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.copy(p);
-    mesh.userData.noRay = true;
-    group.add(mesh);
-    return { map, mat, t: -i * 9 - 3, dur: 38 + i * 11 };
-  });
-  const update = (dt: number) => {
-    for (const d of drips) {
-      d.t += dt;
-      const k = Math.max(0, d.t) / d.dur;
-      // creeps, slowing as it thickens and dries; holds; fades; starts over
-      const ease = 1 - (1 - Math.min(1, k)) ** 2.2;
-      d.map.offset.y = -0.75 + 0.75 * ease;
-      d.mat.opacity = k < 1.6 ? 1 : Math.max(0, 1 - (k - 1.6) * 4);
-      if (k > 1.9) d.t = -6 - Math.random() * 14;
-    }
+  // ---- 3. the runs grow downward: a creep that slows as the blood thickens
+  const flowTex = L.track(new THREE.DataTexture(flowData, W, H));
+  flowTex.flipY = true;
+  flowTex.magFilter = flowTex.minFilter = THREE.NearestFilter;
+  flowTex.generateMipmaps = false;
+  flowTex.needsUpdate = true;
+  const time = { value: 0 };
+  material.customProgramCacheKey = () => 'scrawl-flow';
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uFlowMap = { value: flowTex };
+    sh.uniforms.uFlowT = time;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uFlowMap;\nuniform float uFlowT;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        {
+          vec4 fl = texture2D(uFlowMap, vMapUv);
+          if (fl.b > 0.5) {
+            float tt = max(0.0, uFlowT - fl.g * 9.0);          // runs start over ~9 s
+            float head = 1.0 - exp(-tt / 7.0);                  // fast at first, then creeping
+            float lead = smoothstep(head - 0.05, head, fl.r);  // the wet leading edge
+            diffuseColor.rgb *= mix(1.0, 1.35, lead);
+            diffuseColor.a *= 1.0 - smoothstep(head - 0.004, head + 0.002, fl.r);
+          }
+        }`,
+      );
   };
-  return { group, update };
+  return { material, flow: { time } };
 }
 
 // ---------------------------------------------------------------- props

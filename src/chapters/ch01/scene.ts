@@ -426,20 +426,34 @@ export function buildCh01(quality: Quality): Ch01Scene {
   {
     // the words sit in the top 0.55 m, as before; the plane runs on down the wall
     // so the blood can run with it
-    const { material, runEnds } = P.scrawlMaterial(L);
+    const { material, flow } = P.scrawlMaterial(L);
     const top = 1.62 + 0.275;
     const ppm = P.SCRAWL_W / 2.2;
     const h = P.SCRAWL_H / ppm;
     const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, h)), material);
     w.position.set(-4.75, top - h / 2, 1.08);
     w.userData.noRay = true;
+    w.userData.flow = flow;
     L.root.add(w);
-    const fresh = P.makeFreshDrips(
-      L,
-      runEnds.slice(0, 3).map((e) => new THREE.Vector3(-4.75 - 1.1 + e.x / ppm, top - e.y / ppm + 0.012, 1.083)),
-    );
-    L.root.add(fresh.group);
-    animate.push(fresh.update);
+    // the blood starts to run the first time the wall is in view from close by,
+    // so the player sees it run down under the words
+    const words = new THREE.Vector3(); // world position: the room is widened after it is built
+    const camPos = new THREE.Vector3();
+    const camDir = new THREE.Vector3();
+    let flowing = false;
+    w.onBeforeRender = (_r, _s, camera) => {
+      if (flowing) return;
+      w.getWorldPosition(words);
+      words.y = 1.6;
+      camera.getWorldPosition(camPos);
+      camera.getWorldDirection(camDir);
+      const to = words.clone().sub(camPos);
+      const dist = to.length();
+      if (dist < 4.2 && camDir.dot(to.divideScalar(dist)) > 0.75) flowing = true;
+    };
+    animate.push((dt) => {
+      if (flowing) flow.time.value += dt;
+    });
     anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
     focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
   }
