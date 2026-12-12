@@ -44,16 +44,16 @@
   display: flex;
   flex-direction: column;
 }
+/* the victim's phone, held up from the table: on the right like Aaron's own (2026-12-12), subtitles to its left */
 .sp-device--table {
-  left: 50%;
+  right: 3%;
   top: 6%;
-  transform: translateX(-50%);
 }
 /* Aaron holds his phone in his right hand: low on the right, upright (never tilted), a slight breath */
 .sp-device--hand {
   /* low on the right, the nav keys still on screen; subtitles stay readable to its left */
   height: 84%;
-  right: 7%;
+  right: 2.5%;
   bottom: 3%;
   animation:
     sp-raise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both,
