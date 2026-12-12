@@ -1,8 +1,7 @@
 /**
- * The whole game (3D view + UI) fills the window, whatever its shape. The UI is authored for a
- * 1920×1080 stage and scaled uniformly so that stage always fits; the stage itself is then widened (or
- * made taller) to the window's shape, so anything anchored to an edge sits at the real screen edge and
- * nothing is cut off or stretched. The 3D view keeps the 16:9 width of view on narrow windows (cctv.ts).
+ * The game picture is always 16:9: the largest 16:9 rectangle that fits the container (#app), centred.
+ * The 3D view and the 1920×1080 UI stage both sit on that rectangle, so framing and UI placement are the
+ * same on every screen; whatever the container has beyond it is left outside the game: no letterbox element, nothing drawn there.
  */
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
@@ -13,12 +12,27 @@ export const DESIGN_ASPECT = DESIGN_W / DESIGN_H;
  *  frame the two can differ, and the game must fill exactly the area it was given. */
 let host: HTMLElement | null = null;
 
-/** Size of the game view in CSS pixels: the container's box. */
-export function frameSize(): { w: number; h: number } {
+/** The container's box in CSS pixels. */
+function hostSize(): { w: number; h: number } {
   const r = host?.getBoundingClientRect();
   const w = r && r.width > 0 ? r.width : window.innerWidth;
   const h = r && r.height > 0 ? r.height : window.innerHeight;
-  return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+  return { w: Math.max(1, w), h: Math.max(1, h) };
+}
+
+/** The 16:9 picture inside the container: size and offset in CSS pixels. */
+export function frameRect(): { x: number; y: number; w: number; h: number } {
+  const c = hostSize();
+  // exact 16:9 in (possibly fractional) CSS pixels: rounding either side would bend the ratio
+  const w = Math.max(16, Math.min(c.w, c.h * DESIGN_ASPECT));
+  const h = w / DESIGN_ASPECT;
+  return { x: Math.max(0, (c.w - w) / 2), y: Math.max(0, (c.h - h) / 2), w, h };
+}
+
+/** Size of the game picture in CSS pixels (always 16:9, see frameRect). */
+export function frameSize(): { w: number; h: number } {
+  const { w, h } = frameRect();
+  return { w, h };
 }
 
 /** Fired on window when the container changed size (the renderer and cameras follow it). */
@@ -28,14 +42,18 @@ export function initStage(app: HTMLElement): void {
   host = app;
   let last = '';
   const fit = () => {
-    const { w, h } = frameSize();
+    const { x, y, w, h } = frameRect();
     const scale = Math.min(w / DESIGN_W, h / DESIGN_H);
     const root = document.documentElement.style;
     root.setProperty('--ui-scale', String(scale));
-    // the stage in design pixels: 1920×1080 at least, grown on the long side to match the window
+    root.setProperty('--frame-x', `${x}px`);
+    root.setProperty('--frame-y', `${y}px`);
+    root.setProperty('--frame-w', `${w}px`);
+    root.setProperty('--frame-h', `${h}px`);
+    // the stage in design pixels: 1920×1080 (the picture is 16:9, so this is exact up to rounding)
     root.setProperty('--stage-w', `${w / scale}px`);
     root.setProperty('--stage-h', `${h / scale}px`);
-    const key = `${w}x${h}`;
+    const key = `${x},${y},${w}x${h}`;
     if (key !== last) {
       last = key;
       window.dispatchEvent(new Event(STAGE_RESIZE));
