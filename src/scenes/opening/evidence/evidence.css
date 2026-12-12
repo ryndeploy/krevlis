@@ -1,0 +1,702 @@
+/* Opening evidence shots: tape, dossier, blood wall. All sizes are 1920×1080 stage pixels. */
+
+.ev-shot {
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.ev-shot.is-on {
+  opacity: 1;
+}
+.ev-shot.is-out {
+  opacity: 0;
+  transition-duration: 0.7s;
+}
+
+/* ---------------------------------------------------------------- shared film layers */
+.ev-grain,
+.ev-dust {
+  position: absolute;
+  inset: -40px;
+  pointer-events: none;
+}
+.ev-grain {
+  background-size: 256px 256px;
+  mix-blend-mode: overlay;
+  opacity: 0.34;
+  animation: ev-grain 0.42s steps(6) infinite;
+}
+@keyframes ev-grain {
+  0% { background-position: 0 0; }
+  17% { background-position: -91px 37px; }
+  33% { background-position: 53px -71px; }
+  50% { background-position: -23px 113px; }
+  67% { background-position: 131px 19px; }
+  83% { background-position: -61px -97px; }
+}
+.ev-dust {
+  inset: 0;
+  background-size: 100% 100%;
+  opacity: 0.55;
+  animation: ev-dust 2.6s steps(3) infinite;
+}
+@keyframes ev-dust {
+  0% { transform: none; opacity: 0.55; }
+  33% { transform: scale(-1, 1); opacity: 0.42; }
+  66% { transform: scale(1, -1); opacity: 0.6; }
+}
+
+/* ---------------------------------------------------------------- paper & ink */
+.ev-paper {
+  position: absolute;
+  background-color: #b9b2a0;
+  background-size: 140% auto;
+  color: #1d1c1a;
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.45),
+    0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.ev-typed {
+  font-family: var(--type-kr);
+  white-space: pre-wrap;
+}
+html:lang(en) .ev-typed {
+  font-family: var(--type);
+}
+.ev-typed > span {
+  position: relative;
+}
+.ev-typing .ev-tr-text .ev-typed > span:not(.on) {
+  visibility: hidden;
+}
+.ev-rule {
+  height: 0;
+  border-top: 1.5px solid rgba(30, 28, 25, 0.55);
+  margin: 14px 0;
+}
+.ev-line {
+  font-size: 18px;
+  line-height: 1.75;
+  white-space: nowrap;
+}
+.ev-doc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+}
+.ev-doc-no {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+.ev-hand {
+  font-family: var(--hand);
+  line-height: 1.05;
+  clip-path: inset(-20% -5% -20% -5%);
+  transition: clip-path 0.9s cubic-bezier(0.5, 0, 0.4, 1);
+}
+.ev-hand.is-hidden {
+  clip-path: inset(-20% 105% -20% -5%);
+}
+.ev-hand-pen {
+  color: rgba(26, 34, 58, 0.9);
+}
+.ev-hand-red {
+  color: rgba(142, 28, 28, 0.92);
+}
+.ev-hand-pencil {
+  color: rgba(52, 52, 50, 0.78);
+}
+
+.ev-underlined {
+  position: relative;
+}
+.ev-underline {
+  position: absolute;
+  left: -4%;
+  width: 108%;
+  bottom: -9px;
+  height: 12px;
+  overflow: visible;
+  pointer-events: none;
+}
+.ev-underline path {
+  fill: none;
+  stroke: rgba(150, 26, 26, 0.88);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.55s cubic-bezier(0.6, 0, 0.3, 1);
+}
+.ev-underline:not(.is-hidden) path {
+  stroke-dashoffset: 0;
+}
+.ev-underline path + path {
+  transition-delay: 0.32s;
+}
+
+.ev-strike {
+  position: relative;
+  opacity: 0.85;
+}
+.ev-strike::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 52%;
+  border-top: 2px solid rgba(26, 24, 22, 0.85);
+  border-bottom: 1.5px solid rgba(26, 24, 22, 0.7);
+  height: 3px;
+  transform: scaleX(0) rotate(-1.5deg);
+  transform-origin: left center;
+  transition: transform 0.25s steps(5);
+}
+.ev-strike.is-struck::after {
+  transform: scaleX(1) rotate(-1.5deg);
+}
+
+.ev-redact {
+  display: inline-block;
+  height: 0.95em;
+  vertical-align: -0.12em;
+  background: #0c0c0c;
+  border-radius: var(--rl, 1px) var(--rr, 2px) var(--rr, 2px) var(--rl, 1px);
+  box-shadow:
+    -2px 0 0 -0.5px #0c0c0c,
+    3px 1px 0 -1px #111;
+  opacity: 0.93;
+}
+
+/* ---------------------------------------------------------------- prints */
+.ev-print {
+  position: relative;
+  padding: 10px 10px 12px;
+  background: #d9d4c7;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 14px 30px rgba(0, 0, 0, 0.55);
+}
+.ev-photo {
+  position: relative;
+  overflow: hidden;
+  background: #444845;
+}
+.ev-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: saturate(0.55) contrast(1.05) brightness(0.86) sepia(0.12);
+}
+.ev-photo.is-missing {
+  aspect-ratio: 4 / 3;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0 6px, transparent 6px 12px),
+    #4a4e4b;
+  display: grid;
+  place-items: center;
+}
+.ev-missing {
+  font-family: var(--type-kr);
+  font-size: 16px;
+  letter-spacing: 0.2em;
+  color: rgba(220, 220, 210, 0.6);
+  border: 1.5px solid rgba(220, 220, 210, 0.4);
+  padding: 4px 10px;
+}
+.ev-print-polaroid {
+  padding: 12px 12px 46px;
+  background: #e1ddd2;
+}
+.ev-print-id {
+  padding: 8px;
+}
+.ev-print-old {
+  padding: 0;
+  background: transparent;
+  filter: sepia(0.25);
+}
+.ev-print-old .ev-photo img {
+  filter: saturate(0.7) contrast(0.95) brightness(0.88);
+}
+.ev-print-cctv {
+  padding: 6px;
+  background: #cfcabd;
+}
+.ev-print-cctv .ev-photo img {
+  filter: saturate(0.2) contrast(1.12) brightness(0.9);
+}
+.ev-cctv-ts {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: rgba(235, 240, 232, 0.85);
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+}
+.ev-tag {
+  position: absolute;
+  right: -14px;
+  bottom: -16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 9px 5px;
+  background: #e9e1b0;
+  border: 1px solid rgba(60, 50, 20, 0.5);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+  transform: rotate(-4deg);
+  color: #2a2418;
+}
+.ev-tag-k {
+  font-family: var(--type);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+.ev-tag-no {
+  font-family: var(--hand);
+  font-size: 28px;
+  line-height: 1;
+  color: rgba(26, 34, 58, 0.95);
+}
+.ev-clip {
+  position: absolute;
+  top: -22px;
+  left: 28px;
+  width: 26px;
+  height: 64px;
+  border: 3px solid rgba(170, 176, 172, 0.95);
+  border-radius: 13px;
+  box-shadow: 1px 2px 2px rgba(0, 0, 0, 0.5);
+}
+.ev-tape-strip {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 96px;
+  height: 28px;
+  margin-left: -48px;
+  background: rgba(225, 222, 205, 0.38);
+  border-left: 1px dashed rgba(255, 255, 255, 0.25);
+  border-right: 1px dashed rgba(255, 255, 255, 0.25);
+  transform: rotate(-3deg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.ev-postit {
+  position: absolute;
+  padding: 14px 12px 18px;
+  min-height: 110px;
+  background: linear-gradient(170deg, #cfc37a, #b9ad63);
+  box-shadow:
+    0 2px 2px rgba(0, 0, 0, 0.35),
+    0 12px 18px rgba(0, 0, 0, 0.4);
+  font-size: 30px;
+}
+
+/* ---------------------------------------------------------------- tape shot */
+.op-tape {
+  background: #050606;
+}
+.ev-tape-cam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background-color: #1a1e1d;
+  background-size: 1920px 1080px;
+  transform-origin: 100% 52%;
+  transition: transform 6.5s cubic-bezier(0.35, 0, 0.2, 1);
+  filter: saturate(0.62) contrast(1.06) brightness(0.82);
+}
+.op-tape.is-push .ev-tape-cam {
+  transform: scale(1.2);
+}
+.ev-tape-cam::after {
+  /* overhead lamp falloff + vignette */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 70% 75% at 46% 42%, transparent 35%, rgba(0, 0, 0, 0.62) 100%);
+  pointer-events: none;
+}
+.ev-hub {
+  position: absolute;
+  border-radius: 50%;
+  background-size: 1920px 1080px;
+  background-repeat: no-repeat;
+}
+.ev-tape-label {
+  position: absolute;
+  left: 400px;
+  top: 196px;
+  width: 1100px;
+  font-family: var(--hand);
+  color: rgba(22, 24, 34, 0.82);
+  transform: rotate(-0.6deg);
+  filter: blur(0.3px);
+}
+.ev-tl-1 {
+  display: flex;
+  gap: 48px;
+  align-items: baseline;
+  font-size: 68px;
+  line-height: 1;
+}
+.ev-tl-no {
+  font-size: 96px;
+  letter-spacing: 0.02em;
+}
+.ev-tl-2 {
+  margin-top: 14px;
+  font-size: 40px;
+  color: rgba(22, 24, 34, 0.7);
+}
+
+.ev-wave-panel {
+  position: absolute;
+  left: 90px;
+  bottom: 56px;
+  width: 1080px;
+  padding: 14px 20px 16px;
+  background: rgba(8, 11, 11, 0.86);
+  border: 1px solid rgba(120, 150, 146, 0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  transform: translateY(30px);
+  opacity: 0;
+  transition:
+    opacity 0.8s ease 0.3s,
+    transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s;
+}
+.op-tape.is-on .ev-wave-panel {
+  opacity: 1;
+  transform: none;
+}
+.ev-wave-head {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: rgba(170, 190, 186, 0.75);
+  margin-bottom: 8px;
+}
+.ev-wave-play {
+  color: rgba(190, 60, 52, 0.95);
+  animation: blink 1s steps(1) infinite;
+}
+.ev-wave-clock {
+  margin-left: auto;
+  color: rgba(205, 220, 216, 0.92);
+}
+.ev-wave {
+  display: block;
+  width: 1040px;
+  height: 120px;
+}
+
+.ev-transcript {
+  left: 1296px;
+  top: 96px;
+  width: 580px;
+  height: 820px;
+  padding: 40px 40px;
+  background-position: 40% 30%;
+  transform: translate(820px, -40px) rotate(9deg);
+  transition: transform 1.5s cubic-bezier(0.2, 0.75, 0.2, 1);
+  filter: brightness(0.82) saturate(0.7);
+}
+.op-tape.is-push .ev-transcript {
+  transform: rotate(1.8deg);
+}
+.ev-tr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 28px;
+  letter-spacing: 0.3em;
+}
+.ev-tr-docno {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+.ev-tr-meta {
+  margin-top: 22px;
+  font-size: 17px;
+  line-height: 1.8;
+}
+.ev-tr-row {
+  display: flex;
+  gap: 16px;
+  font-size: 22px;
+  white-space: nowrap;
+  line-height: 2.1;
+}
+.ev-tr-time {
+  font-family: var(--mono);
+  font-size: 15px;
+  color: rgba(30, 28, 25, 0.6);
+  padding-top: 0.55em;
+  flex: none;
+}
+.ev-note-a,
+.ev-note-b {
+  position: absolute;
+  font-size: 42px;
+}
+.ev-note-a {
+  left: 120px;
+  top: 470px;
+  transform: rotate(-4deg);
+}
+.ev-note-a::before {
+  /* a circle drawn round the note */
+  content: '';
+  position: absolute;
+  inset: -10px -18px -6px -16px;
+  border: 2px solid rgba(26, 34, 58, 0.6);
+  border-radius: 48% 52% 46% 54%;
+  transform: rotate(2deg);
+}
+.ev-note-b {
+  left: 230px;
+  top: 600px;
+  transform: rotate(3deg);
+}
+
+/* ---------------------------------------------------------------- dossier */
+.op-files {
+  background: #050606;
+}
+.ev-desk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background-color: #2a2621;
+  background-size: 1920px 1080px;
+  transform-origin: 50% 48%;
+  animation: ev-push 15s linear both;
+}
+@keyframes ev-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+.ev-desk.is-thud {
+  animation:
+    ev-push 15s linear both,
+    ev-thud 0.32s ease-out 1;
+}
+@keyframes ev-thud {
+  0% { translate: 0 0; }
+  30% { translate: 0 5px; }
+  65% { translate: 0 -2px; }
+  100% { translate: 0 0; }
+}
+.ev-folder-label {
+  position: absolute;
+  left: 150px;
+  top: 44px;
+  padding: 10px 18px;
+  font-size: 19px;
+  line-height: 1.6;
+  letter-spacing: 0.06em;
+  color: #1e1d1a;
+  background: #cdc6b2;
+  transform: rotate(-0.8deg);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.ev-piece {
+  position: absolute;
+  opacity: 0;
+  transform: translate(0, -46px) rotate(calc(var(--r, 0deg) + 4deg)) scale(1.07);
+  transition:
+    opacity 0.25s ease,
+    transform 0.55s cubic-bezier(0.25, 0.9, 0.3, 1.05);
+  will-change: transform;
+}
+.ev-piece.is-on {
+  opacity: 1;
+  transform: rotate(var(--r, 0deg));
+}
+.ev-report {
+  padding: 30px 32px 34px;
+  min-height: 440px;
+}
+.ev-statement {
+  padding: 30px 32px 30px;
+  min-height: 420px;
+  filter: brightness(0.92);
+}
+.ev-slip {
+  padding: 16px 22px;
+  min-height: 120px;
+  filter: brightness(0.86) sepia(0.15);
+}
+.ev-card {
+  padding: 18px 22px 22px;
+  min-height: 210px;
+  background:
+    linear-gradient(transparent 39px, rgba(140, 60, 60, 0.45) 39px 41px, transparent 41px),
+    repeating-linear-gradient(transparent 0 31px, rgba(70, 90, 120, 0.25) 31px 32px),
+    #cbc5b4;
+  color: #1d1c1a;
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.45),
+    0 16px 34px rgba(0, 0, 0, 0.5);
+}
+.ev-card .ev-line {
+  font-size: 17px;
+  line-height: 32px;
+}
+.ev-card-no {
+  float: right;
+}
+.ev-card-note {
+  margin-top: 6px;
+  font-size: 34px;
+  transform: rotate(-3deg);
+}
+.ev-notebook {
+  padding: 34px 26px 30px 54px;
+  background:
+    linear-gradient(90deg, transparent 38px, rgba(160, 60, 60, 0.5) 38px 40px, transparent 40px),
+    repeating-linear-gradient(transparent 0 41px, rgba(70, 100, 140, 0.32) 41px 42px),
+    #c8c2ae;
+  clip-path: polygon(0 1%, 7% 0, 14% 1.5%, 23% 0.3%, 31% 1.8%, 40% 0.4%, 52% 1.6%, 61% 0, 72% 1.2%, 83% 0.2%, 92% 1.7%, 100% 0.5%, 100% 100%, 0 100%);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5);
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+}
+.ev-nb-l {
+  font-size: 34px;
+  line-height: 42px;
+  white-space: nowrap;
+}
+.ev-nb-l .ev-redact {
+  height: 0.7em;
+}
+.ev-nb-date {
+  font-size: 28px;
+  line-height: 42px;
+  text-align: right;
+}
+.ev-nb-red {
+  margin-top: 8px;
+}
+.ev-st-margin {
+  position: absolute;
+  right: 22px;
+  top: 250px;
+  font-size: 32px;
+  transform: rotate(-8deg);
+}
+.ev-slip-note {
+  font-size: 32px;
+  margin-top: 2px;
+}
+.ev-pi-1 {
+  font-size: 30px;
+}
+
+.ev-stamp-slot {
+  position: absolute;
+  pointer-events: none;
+}
+.ev-stamp-slot canvas,
+.ev-big-stamp canvas {
+  display: block;
+  mix-blend-mode: multiply;
+}
+.ev-slot-1 {
+  right: 26px;
+  top: 74px;
+  transform: rotate(-9deg);
+}
+.ev-slot-2 {
+  right: 34px;
+  bottom: 26px;
+  transform: rotate(6deg);
+}
+.ev-slot-3 {
+  right: 10px;
+  top: 8px;
+  transform: rotate(-5deg) scale(0.8);
+}
+
+.ev-strings {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(1px 3px 2px rgba(0, 0, 0, 0.55));
+}
+.ev-strings path {
+  fill: none;
+  stroke: rgba(132, 22, 24, 0.9);
+  stroke-width: 2.4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.6s cubic-bezier(0.5, 0, 0.3, 1);
+}
+.ev-strings path.is-on {
+  stroke-dashoffset: 0;
+}
+.ev-pin {
+  fill: #6e1414;
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 1.5;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.ev-pin.is-on {
+  opacity: 1;
+}
+
+.ev-big-stamp {
+  position: absolute;
+  left: 960px;
+  top: 560px;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(-7deg) scale(1.22);
+  transition:
+    transform 0.13s cubic-bezier(0.6, 0, 1, 1),
+    opacity 0.06s linear;
+}
+.ev-big-stamp.is-on {
+  opacity: 0.95;
+  transform: translate(-50%, -50%) rotate(-7deg) scale(1);
+}
+
+.ev-grade {
+  /* cold grade over warm paper: grey-teal shadows, dark corners */
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 72% 70% at 50% 48%, transparent 40%, rgba(0, 0, 0, 0.7) 100%),
+    linear-gradient(rgba(40, 70, 72, 0.32), rgba(40, 70, 72, 0.32));
+  mix-blend-mode: multiply;
+}
+.op-files .ev-desk {
+  filter: saturate(0.58) brightness(0.8) contrast(1.04);
+}
+
+/* ---------------------------------------------------------------- blood wall */
+.op-wall {
+  background: #000;
+}
+.ev-wall-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}

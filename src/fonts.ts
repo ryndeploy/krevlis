@@ -6,3 +6,7 @@ import '@fontsource/cormorant-garamond/500.css';
 import '@fontsource/noto-serif-kr/300.css';
 import '@fontsource/noto-serif-kr/500.css';
 import '@fontsource/ibm-plex-mono/400.css';
+// opening documents: typewriter (Latin + Korean monospace) and a handwriting pen
+import '@fontsource/special-elite/400.css';
+import '@fontsource/nanum-gothic-coding/400.css';
+import '@fontsource/nanum-pen-script/400.css';

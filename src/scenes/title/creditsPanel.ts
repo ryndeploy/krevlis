@@ -16,6 +16,8 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
       'Cormorant Garamond — Christian Thalmann, SIL OFL 1.1',
       'Noto Serif KR — Google, Adobe, SIL OFL 1.1',
       'IBM Plex Mono — IBM, SIL OFL 1.1',
+      'Special Elite — Astigmatic, Apache License 2.0',
+      'Nanum Gothic Coding · Nanum Pen Script — NAVER, SIL OFL 1.1',
     ],
   },
   {
@@ -28,8 +30,12 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
     role: { ko: '배경 · 텍스처', en: 'Environment · Textures' },
     names:
       lang === 'ko'
-        ? ['텍스처 — 절차적 생성', '인물 실루엣 — AI 생성 이미지(Canva) 기반 가공']
-        : ['Textures — procedurally generated', 'Figure silhouettes — processed from AI-generated images (Canva)'],
+        ? ['텍스처 — 절차적 생성', '인물 실루엣 — AI 생성 이미지(Canva) 기반 가공', '오프닝 증거 사진 · 종이 · 벽 — AI 생성 이미지(GPT 이미지) 기반 가공 · 실존 인물 아님']
+        : [
+            'Textures — procedurally generated',
+            'Figure silhouettes — processed from AI-generated images (Canva)',
+            'Opening evidence photos · paper · wall — processed from AI-generated images (GPT Image); no real persons',
+          ],
   },
 ];
 

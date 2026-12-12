@@ -1,8 +1,12 @@
 import { h, input, sleep, type Layer } from '../../core/stage';
-import { applyI18n, t, type StringKey } from '../../i18n';
+import { applyI18n, t } from '../../i18n';
 import type { Background, FigurePose } from '../../render/background';
 import { audio } from '../../systems/audio';
 import { buildLogo } from '../../ui/logo';
+import { preloadOpeningImages, type ShotCtx } from './evidence/assets';
+import { bloodWallShot, prepareBloodWall } from './evidence/bloodWall';
+import { dossierShot } from './evidence/dossier';
+import { tapeShot } from './evidence/tapeShot';
 
 /**
  * Opening cinematic, rendered in real time (three.js corridor + DOM layers +
@@ -10,10 +14,10 @@ import { buildLogo } from '../../ui/logo';
  *
  *  0–8s    phone call at 4:12 a.m.            (black)
  *  8–20s   CCTV corridor, a figure vanishes   (3D, cctv camera)
- *  20–35s  case file: the five victims        (DOM over dimmed 3D)
- *  35–45s  tape recorder playback             (black)
+ *  20–35s  case dossier: the five victims    (photos and papers on a case folder)
+ *  35–45s  the cassette, waveform, transcript (evidence table)
  *  45–55s  the figure jumps closer at each dropped frame (3D, approach)
- *  55–64s  the sentence on the wall           (black)
+ *  55–64s  the sentence on the wall in blood (WebGL shader, torch beam)
  *  64–71s  the mirror                         (black)
  *  71–77s  logo                               (black)
  */
@@ -27,6 +31,17 @@ export class OpeningScene implements Layer {
   private stoppers: (() => void)[] = [];
   private timers: number[] = [];
   private onClick = () => this.requestSkip();
+  /** The timeline as the evidence shots see it. */
+  private shot: ShotCtx = (() => {
+    const self = this;
+    return {
+      until: (sec: number) => self.until(sec),
+      now: () => self.elapsed(),
+      get skipped() {
+        return self.skipped;
+      },
+    };
+  })();
 
   constructor(
     private stage: HTMLElement,
@@ -44,6 +59,9 @@ export class OpeningScene implements Layer {
     input.push(this);
     this.root.addEventListener('click', this.onClick);
     this.startedAt = performance.now();
+    // the evidence shots' photographs and the blood map are prepared while the call plays
+    preloadOpeningImages();
+    void prepareBloodWall();
     try {
       await this.call();
       await this.cctv();
@@ -114,31 +132,9 @@ export class OpeningScene implements Layer {
     await this.until(20);
     if (this.skipped) return;
     this.bg.setDim(0.18);
-    this.black.style.opacity = '0.55';
-    const keys: StringKey[] = ['op.v1', 'op.v2', 'op.v3', 'op.v4', 'op.v5'];
-    const board = h('div', { class: 'op-board' });
-    const layer = this.layer('op-files', [h('div', { class: 'op-files-title', text: t('op.files.title') }), board]);
-    for (let i = 0; i < keys.length; i++) {
-      await this.until(20.6 + i * 2.2);
-      if (this.skipped) return;
-      const card = h('div', { class: 'op-card' }, [
-        h('div', { class: 'op-card-no', text: `0${i + 1}` }),
-        h('div', { class: 'op-card-text', text: t(keys[i]) }),
-        h('div', { class: 'op-card-note', text: t('op.note') }),
-      ]);
-      card.style.setProperty('--r', `${[-2.2, 1.6, -0.8, 2.4, -1.4][i]}deg`);
-      board.append(card);
-      requestAnimationFrame(() => card.classList.add('is-on'));
-      audio.move();
-    }
-    await this.until(32.4);
-    if (this.skipped) return;
-    const stamp = h('div', { class: 'op-stamp', text: t('op.stamp') });
-    layer.append(stamp);
-    requestAnimationFrame(() => stamp.classList.add('is-on'));
-    audio.boom();
-    this.bg.glitch(0.7, 200);
-    await this.until(34.8);
+    this.cut(1);
+    const layer = this.layer('op-files ev-shot', []);
+    await dossierShot(this.shot, layer, 20);
     this.cut(1);
     layer.remove();
   }
@@ -146,28 +142,8 @@ export class OpeningScene implements Layer {
   private async tape(): Promise<void> {
     await this.until(35.2);
     if (this.skipped) return;
-    const line = h('div', { class: 'op-sub', text: t('op.tapeLine') });
-    const meter = h('div', { class: 'op-meter' }, Array.from({ length: 16 }, () => h('span')));
-    const layer = this.layer('op-tape', [
-      h('div', { class: 'op-recorder' }, [
-        h('div', { class: 'op-reels' }, [h('div', { class: 'op-reel' }), h('div', { class: 'op-reel' })]),
-        h('div', { class: 'op-tape-window' }),
-        meter,
-      ]),
-      h('div', { class: 'op-tape-label', text: t('op.tapeLabel') }),
-      line,
-    ]);
-    audio.recorder(8.6);
-    const bars = [...meter.children] as HTMLElement[];
-    this.timers.push(
-      window.setInterval(() => {
-        const lvl = Math.random() * 12 + 2;
-        bars.forEach((b, i) => b.classList.toggle('is-on', i < lvl));
-      }, 90),
-    );
-    await this.until(37.6);
-    line.classList.add('is-on');
-    await this.until(44.6);
+    const layer = this.layer('op-tape ev-shot', []);
+    await tapeShot(this.shot, layer, 35.2);
     this.cut(1);
     layer.remove();
   }
@@ -216,18 +192,8 @@ export class OpeningScene implements Layer {
   private async wall(): Promise<void> {
     await this.until(55.6);
     if (this.skipped) return;
-    const text = t('op.wall');
-    const line = h('div', { class: 'op-wall-line' });
-    const layer = this.layer('op-wall', [line]);
-    for (const ch of [...text]) {
-      if (this.skipped) return;
-      const span = h('span', { text: ch === ' ' ? ' ' : ch });
-      line.append(span);
-      requestAnimationFrame(() => span.classList.add('is-on'));
-      if (ch.trim()) audio.footstep(0.12);
-      await sleep(ch === ' ' ? 120 : 210);
-    }
-    await this.until(63.6);
+    const layer = this.layer('op-wall ev-shot', []);
+    await bloodWallShot(this.shot, layer, 55.6, 63.6);
     layer.classList.add('is-out');
   }
 
