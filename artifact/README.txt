@@ -1,1 +1,1 @@
-Published artifact snapshot (https://claude.ai/artifact/TX7JE2Ez6WWss7oH4y35vv), version 1797070170-1199. Same bundle as `npm run build:artifact` from main (see git log for this commit). Not deployed by the Pages workflow.
+Published artifact snapshot (https://claude.ai/artifact/TX7JE2Ez6WWss7oH4y35vv), version 1797070691-6dd5. Same bundle as `npm run build:artifact` from main (see git log for this commit). Not deployed by the Pages workflow.
