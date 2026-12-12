@@ -20,6 +20,9 @@ import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RELATED, START_ITEMS } from './data';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
+import { mergeLevel } from '../../game/mergeLevel';
+import { hideProgress, showProgress } from '../../game/loadProgress';
+import { warmUp } from '../../game/warmUp';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
@@ -107,9 +110,15 @@ export class Chapter01 implements Layer {
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
     await preloadPhoto();
+    const t0 = performance.now();
     this.world = buildCh01(quality);
     // Blender models; a missing/broken file keeps the code-built stand-in
-    await loadAssets(CH01_ASSETS, this.world);
+    await loadAssets(CH01_ASSETS, this.world, (d, n) => showProgress('models', d, n));
+    // static meshes sharing a material become one draw call (doors, the fridge, interactables,
+    // evidence, the body and anything that moves or hides stay separate: see game/mergeLevel.ts)
+    showProgress('merge');
+    const W = this.world;
+    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
     r.shadowMap.enabled = quality !== 'low';
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -124,29 +133,16 @@ export class Chapter01 implements Layer {
     fl.position.set(0.12, -0.12, 0.05);
     fl.target.position.set(0.05, -0.05, -1);
     this.player.camera.add(fl, fl.target);
-    // warm up before the first frame: upload every texture and compile every material now,
-    // so the first time a model comes into view does not stall the game
-    try {
-      const seen = new Set<THREE.Texture>();
-      this.world.scene.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-          for (const v of Object.values(mat)) {
-            if (v instanceof THREE.Texture && !seen.has(v)) { seen.add(v); r.initTexture(v); }
-          }
-        }
-      });
-      await r.compileAsync(this.world.scene, this.player.camera);
-    } catch (e) {
-      console.warn('[warm-up] skipped', e);
-    }
+    // GPU warm-up with progress (textures, then shaders), see game/warmUp.ts
+    await warmUp(this.world.scene, r, this.player.camera);
+    hideProgress();
+    const loadMs = Math.round(performance.now() - t0);
 
     const pose = this.st.player;
     if (pose) this.player.place(pose.x, pose.z, pose.yaw, pose.pitch);
     else this.player.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
     // dev server only: lets a tester jump to a spot from the console (stripped from builds)
-    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this, merge: mergeStats };
+    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this, merge: mergeStats, level: merge, loadMs };
 
     this.hud = new Hud(this.stage);
     this.call = new CallCard(this.stage);
@@ -330,12 +326,17 @@ export class Chapter01 implements Layer {
     for (const it of this.world.fridge.items) {
       add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, onUse: () => void this.inspectFridgeItem(it) });
     }
-    // everything solid blocks the ray; decals and tape do not
+    // everything solid and shown blocks the ray; decals, tape and hidden stand-ins (code-built
+    // fallbacks under a hidden group, e.g. the code fridge once the Blender one loads) do not
+    const shown = (o: THREE.Object3D): boolean => {
+      for (let n: THREE.Object3D | null = o; n; n = n.parent) if (!n.visible) return false;
+      return true;
+    };
     this.world.L.root.traverse((o) => {
       if (!(o as THREE.Mesh).isMesh) return;
       const m = o as THREE.Mesh;
       const mat = m.material as THREE.Material;
-      if (this.byHit.has(m) || (!mat.transparent && m.visible && !m.userData.noRay)) this.rayTargets.push(m);
+      if (this.byHit.has(m) || (!mat.transparent && shown(m) && !m.userData.noRay)) this.rayTargets.push(m);
     });
   }
 
@@ -345,9 +346,27 @@ export class Chapter01 implements Layer {
       this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.player.camera);
       this.raycaster.far = RAY_FAR;
       const hits = this.raycaster.intersectObjects(this.rayTargets, false);
-      for (const hit of hits) {
-        const it = this.byHit.get(hit.object);
+      // a hit on a child mesh counts for the interactable above it (the eggs on the ITEM_eggs tray)
+      const owner = (o: THREE.Object3D): Interactable | undefined => {
+        for (let n: THREE.Object3D | null = o; n; n = n.parent) {
+          const j = this.byHit.get(n);
+          if (j) return j;
+        }
+        return undefined;
+      };
+      for (let i = 0; i < hits.length; i++) {
+        const it = owner(hits[i].object);
         if (it && it.enabled && !it.enabled()) continue;
+        // the fridge's ray box wraps the whole fridge, food included: look past it for a food item,
+        // stopping at the first other solid thing (a closed door, a shelf in front)
+        if (it?.id === 'fridge') {
+          for (const h of hits.slice(i + 1)) {
+            const j = owner(h.object);
+            if (j?.id.startsWith('fridge_')) { found = j; break; }
+            if (!j) break;
+          }
+          if (found) break;
+        }
         if (it) found = it;
         break;
       }

@@ -1,0 +1,102 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/**
+ * Static mesh merging for a whole level (code-built boxes and loaded Blender furniture alike).
+ *
+ * Meshes that share a parent, a material and the same render settings are baked into one mesh in
+ * that parent's space, so the GPU draws them in one call. The look is identical: same material,
+ * same vertices, same place. Run it once, after every model has loaded and before the ray targets
+ * are collected.
+ *
+ * A mesh is left alone (stays its own object) when it, or any node above it up to `root`:
+ * - is hidden (stand-ins replaced by a model, hidden props, characters that appear later);
+ * - carries userData (prop tags, fallback tags, noRay decals, animation mixers, ids; the glTF
+ *   original-name copy in userData.name does not count);
+ * - is named for the game or for something that moves (doors, hinges, drawers, the fridge,
+ *   inspectable ITEM_ / PROP_ / INSPECT_ nodes...);
+ * - is in `keep` (interaction anchors, fridge items, characters, inspect models);
+ * or when the mesh is skinned, has morph targets, several materials, an invisible or transparent
+ * material (decals, blood and tape keep their own draw order), or a non-default render order.
+ */
+const KEEP_NAME = /^(COL_|INSPECT_|CAM_|DOOR_|ITEM_|PROP_|SKIN_|DRAWER_|HINGE_|ANIM_)|door|hinge|leaf|drawer|fridge|handle|lever|lock/i;
+
+export interface MergeReport {
+  meshesBefore: number;
+  meshesAfter: number;
+  groups: number;
+}
+
+/** Dev only: `?nomerge` in the address skips merging, to compare before and after. */
+const NO_MERGE = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nomerge');
+
+export function mergeLevel(
+  root: THREE.Object3D,
+  keep: Iterable<THREE.Object3D>,
+  track: (g: THREE.BufferGeometry) => void,
+): MergeReport {
+  root.updateMatrixWorld(true);
+  const kept = new Set<THREE.Object3D>();
+  for (const k of keep) k.traverse((o) => kept.add(o));
+
+  const blocked = (m: THREE.Object3D): boolean => {
+    for (let n: THREE.Object3D | null = m; n && n !== root; n = n.parent) {
+      if (!n.visible || kept.has(n)) return true;
+      // GLTFLoader copies every node's original name into userData.name: that alone is not a reason
+      if (Object.keys(n.userData).some((k) => k !== 'name')) return true;
+      if (n.name && KEEP_NAME.test(n.name)) return true;
+    }
+    return false;
+  };
+
+  const groups = new Map<string, THREE.Mesh[]>();
+  let before = 0;
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    before++;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.morphTargetInfluences) return;
+    if (Array.isArray(m.material)) return;
+    const mat = m.material;
+    if (!mat.visible || mat.transparent || m.renderOrder !== 0 || !m.parent) return;
+    if (blocked(m)) return;
+    const g = m.geometry;
+    const attrs = Object.keys(g.attributes).sort().join(',');
+    const key = [m.parent.uuid, mat.uuid, m.castShadow, m.receiveShadow, m.frustumCulled, g.index ? 'i' : 'n', attrs, g.morphAttributes && Object.keys(g.morphAttributes).length].join('|');
+    const list = groups.get(key);
+    if (list) list.push(m);
+    else groups.set(key, [m]);
+  });
+
+  let removed = 0;
+  let merges = 0;
+  if (!NO_MERGE) {
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        const g = m.geometry.clone();
+        // keep only what every source shares: groups would split the draw call again
+        g.clearGroups();
+        g.applyMatrix4(m.matrix);
+        return g;
+      });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue; // incompatible attributes: keep the originals
+      merged.computeBoundingSphere();
+      merged.computeBoundingBox();
+      track(merged);
+      const first = list[0];
+      const mesh = new THREE.Mesh(merged, first.material);
+      mesh.name = 'merged';
+      mesh.castShadow = first.castShadow;
+      mesh.receiveShadow = first.receiveShadow;
+      first.parent!.add(mesh);
+      for (const m of list) m.removeFromParent();
+      removed += list.length - 1;
+      merges++;
+    }
+  }
+  return { meshesBefore: before, meshesAfter: before - removed, groups: merges };
+}

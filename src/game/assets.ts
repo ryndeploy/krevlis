@@ -182,8 +182,22 @@ export function shouldUseAsset(def: AssetDef): boolean {
   return previewBuild();
 }
 
-export async function loadAssets(defs: AssetDef[], t: AssetTargets): Promise<AssetReport[]> {
-  const reports = await Promise.all(defs.filter(shouldUseAsset).map((d) => loadOne(d, t)));
+export async function loadAssets(
+  defs: AssetDef[],
+  t: AssetTargets,
+  onProgress?: (done: number, total: number) => void,
+): Promise<AssetReport[]> {
+  const use = defs.filter(shouldUseAsset);
+  let done = 0;
+  onProgress?.(0, use.length);
+  const reports = await Promise.all(
+    use.map((d) =>
+      loadOne(d, t).then((r) => {
+        onProgress?.(++done, use.length);
+        return r;
+      }),
+    ),
+  );
   const failed = reports.filter((r) => !r.ok);
   if (failed.length) showNotice(failed.map((r) => `${r.id}: ${r.error}`));
   return reports;

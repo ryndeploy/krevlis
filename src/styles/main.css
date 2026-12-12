@@ -3055,3 +3055,18 @@ html:lang(ko) .evp-btn {
   border: 1px solid rgba(111, 149, 146, 0.5);
   cursor: pointer;
 }
+
+/* loading progress over the black fade while a chapter starts (see game/loadProgress.ts) */
+#load-progress {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 9vh;
+  z-index: 51;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--dim);
+  pointer-events: none;
+}
