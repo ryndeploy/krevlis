@@ -612,7 +612,7 @@ export class Chapter01 implements Layer {
 
   private logCall(who: string, status: CallStatus, dur: number): void {
     this.st.calls.push({ who, status, at: this.clock(), dur });
-    void this.autosave(true); // quietly: hanging up shows no notice
+    void this.autosave(); // quietly: hanging up shows no notice
   }
 
   /**
@@ -723,13 +723,13 @@ export class Chapter01 implements Layer {
   private phoneHooks(): Omit<PhoneHooks, 'close'> {
     return {
       // reading on the phone saves quietly: only the evidence/log notices show, never a stack of "자동 저장됨"
-      changed: () => void this.autosave(true),
+      changed: () => void this.autosave(),
       clock: () => this.clock(),
       flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
       log: (id) => {
         if (LOG[id] && !this.st.log.includes(id)) {
           this.addLog(id);
-          void this.autosave(true);
+          void this.autosave();
         }
       },
       snapshot: () => this.grabFrame(480, 853),
@@ -819,7 +819,7 @@ export class Chapter01 implements Layer {
         this.hud.setCrosshair(true);
         void this.relock();
       },
-      save: (slot) => this.writeSave(slot, false),
+      save: (slot) => this.writeSave(slot),
       openCase: () => new CaseFile(this.stage, this.caseSource(), 'evidence'),
       openSettings: () => new SettingsPanel(this.stage, (s) => this.cctv.renderSizeFor(s)),
       toTitle: () => {
@@ -886,7 +886,7 @@ export class Chapter01 implements Layer {
         variant: 'table',
         hooks: {
           ...this.phoneHooks(),
-          unlocked: () => void this.autosave(true),
+          unlocked: () => void this.autosave(),
           evidence: (id) => this.secureFromPhone(id),
           hasEvidence: (id) => this.st.evidence.includes(id),
         },
@@ -915,7 +915,7 @@ export class Chapter01 implements Layer {
     if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     this.checkDavid();
     this.evidenceTag = true;
-    void this.autosave(true);
+    void this.autosave();
   }
 
   private collect(id: string): void {
@@ -1306,7 +1306,7 @@ export class Chapter01 implements Layer {
     this.ambience = null;
     audio.step('concrete', 0.7);
     await this.wait(1400);
-    await this.writeSave('auto', true, 'end');
+    await this.writeSave('auto', 'end');
     const pr = this.progress();
     this.endRoot = h('div', { class: 'ch-end' }, [
       h('div', { class: 'ch-end-label', i18n: 'end.label' }),
@@ -1373,18 +1373,16 @@ export class Chapter01 implements Layer {
   }
 
   /** Writes a slot. Returns whether it reached persistent storage. */
-  private async writeSave(slot: SlotId, auto: boolean, scene?: string): Promise<boolean> {
+  private async writeSave(slot: SlotId, scene?: string): Promise<boolean> {
     // a pending David call that has not happened yet is re-derived on load
     const rec = this.buildRecord(slot, scene);
     if (this.st.flags.davidQueued && !this.st.flags.david) rec.state.flags.davidQueued = false;
     await putSave(rec);
     if (slot === 'auto') this.save = rec;
-    if (auto && !this.disposed) this.hud.notice(t('game.saved'), 'save');
     return savesArePersistent();
   }
 
-  /** quiet: write without the "자동 저장됨" notice (saves made while reading the phone). */
-  private async autosave(quiet = false): Promise<void> {
-    await this.writeSave('auto', !quiet);
+  private async autosave(): Promise<void> {
+    await this.writeSave('auto');
   }
 }
