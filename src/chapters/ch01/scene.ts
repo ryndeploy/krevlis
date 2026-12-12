@@ -507,8 +507,48 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // shoes and a coat hook by the door
   L.box([-1.55, 0, 1.25], [-1.3, 0.1, 1.38], black);
   L.box([-1.6, 0, 1.42], [-1.35, 0.1, 1.55], black);
-  L.box([-1.2, 1.65, 4.0], [-1.16, 1.68, 4.4], metal, { shadow: false });
-  L.box([-1.32, 0.9, 4.05], [-1.17, 1.65, 4.35], L.mat({ color: 0x1e2324, roughness: 1 })).userData.noRay = true;
+  // coat hook rail on the wall, and a dark coat hanging from it over the shoe cabinet (top at y 1.03):
+  // a flat coat silhouette (sloped shoulders, collar, a slight flare) instead of a plain slab
+  L.box([-1.2, 1.7, 4.02], [-1.16, 1.72, 4.38], metal, { shadow: false });
+  L.box([-1.2, 1.66, 4.19], [-1.15, 1.71, 4.21], metal, { shadow: false }); // the hook
+  {
+    const coat = new THREE.Shape();
+    // drawn in (z, y) about the hook: z across the wall, y up; hem rests just above the cabinet top
+    coat.moveTo(-0.035, 0);
+    coat.lineTo(0.035, 0);
+    coat.quadraticCurveTo(0.09, -0.03, 0.165, -0.085); // right shoulder
+    coat.quadraticCurveTo(0.19, -0.11, 0.19, -0.2); // shoulder into the sleeve
+    coat.lineTo(0.205, -0.6); // sleeve and side, a little flare
+    coat.quadraticCurveTo(0.1, -0.625, 0, -0.615); // hem, curved
+    coat.quadraticCurveTo(-0.1, -0.625, -0.205, -0.6);
+    coat.lineTo(-0.19, -0.2);
+    coat.quadraticCurveTo(-0.19, -0.11, -0.165, -0.085); // left shoulder
+    coat.quadraticCurveTo(-0.09, -0.03, -0.035, 0);
+    const geo = new THREE.ExtrudeGeometry(coat, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.012, bevelSegments: 3, curveSegments: 8 });
+    geo.rotateY(Math.PI / 2); // shape z -> world z, extrude along x (off the wall)
+    const cloth = L.mat({ color: 0x23292a, roughness: 1 });
+    const m = new THREE.Mesh(L.track(geo), cloth);
+    m.position.set(-1.27, 1.68, 4.2);
+    m.castShadow = L.castShadows;
+    m.userData.noRay = true;
+    L.root.add(m);
+    // collar and the front opening, a shade darker, on the face toward the room
+    const dark = L.mat({ color: 0x15191a, roughness: 1 });
+    const collar = new THREE.Shape();
+    collar.moveTo(-0.07, 0.0);
+    collar.lineTo(0.07, 0.0);
+    collar.lineTo(0.02, -0.16);
+    collar.lineTo(-0.02, -0.16);
+    collar.closePath();
+    const cg = new THREE.ShapeGeometry(collar);
+    cg.rotateY(-Math.PI / 2);
+    const cm = new THREE.Mesh(L.track(cg), dark);
+    cm.position.set(-1.297, 1.665, 4.2);
+    cm.userData.noRay = true;
+    L.root.add(cm);
+    L.box([-1.299, 1.06, 4.193], [-1.294, 1.51, 4.207], dark, { shadow: false }).userData.noRay = true;
+    for (const y of [1.42, 1.3, 1.18]) L.box([-1.304, y - 0.012, 4.214], [-1.294, y + 0.012, 4.238], metal, { shadow: false }).userData.noRay = true; // buttons
+  }
 
   // ---------------------------------------------------------------- bathroom
   tagNew(L, 'bath', () => {

@@ -761,10 +761,12 @@ export class Chapter01 implements Layer {
     this.mode = 'pause';
     this.hud.setCrosshair(false);
     this.release();
+    this.dialogue.pause(); // radio and spoken lines stop with the game
     audio.select();
     this.pause = new PauseMenu(this.stage, {
       resume: () => {
         this.pause = null;
+        this.dialogue.resume();
         this.mode = prev === 'event' ? 'event' : 'play';
         this.hud.setCrosshair(true);
         void this.relock();
@@ -774,6 +776,7 @@ export class Chapter01 implements Layer {
       openSettings: () => new SettingsPanel(this.stage, (s) => this.cctv.renderSizeFor(s)),
       toTitle: () => {
         this.pause = null;
+        this.dialogue.cancel();
         this.onQuit();
       },
     });

@@ -357,7 +357,8 @@ def extras():
     for i, (x, z) in enumerate([(-2.92, -1.22), (-2.58, -1.22), (-2.92, -0.88), (-2.58, -0.88)]):
         part(f"stool_leg_{i}", (x - 0.02, 0.0, z - 0.02), (x + 0.02, 0.42, z + 0.02), WOOD_D, bevel=0.002)
     collider("stool", (-2.95, 0.0, -1.25), (-2.55, 0.46, -0.85))
-    rug("rug_bedroom", -6.00, -2.20, -3.90, -0.95, RUG_FIELD_B, RUG_BORDER_B, RUG_LINE_B, fringe_along_x=True)
+    # wholly west of the widening line (x -4.5, fringe included): a rug across it is split by the merged meshes
+    rug("rug_bedroom", -6.70, -2.20, -4.60, -0.95, RUG_FIELD_B, RUG_BORDER_B, RUG_LINE_B, fringe_along_x=True)
 
     # bathroom: the toilet on the square spot by the north wall, and the pedestal sink
     toilet()
