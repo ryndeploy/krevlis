@@ -204,6 +204,11 @@ const RUN_MAX = 680;
 export interface ScrawlFlow {
   /** Seconds since the runs began to flow (0 = not yet). */
   time: { value: number };
+  /**
+   * How far Aaron sees blood (0 = what the record says: black permanent marker,
+   * no runs; 1 = finger-written blood with runs). Never settled for the player.
+   */
+  seen: { value: number };
 }
 export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardMaterial; flow: ScrawlFlow } {
   const W = SCRAWL_W;
@@ -405,12 +410,14 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
   flowTex.generateMipmaps = false;
   flowTex.needsUpdate = true;
   const time = { value: 0 };
+  const seen = { value: 0 };
   material.customProgramCacheKey = () => 'scrawl-flow';
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uFlowMap = { value: flowTex };
     sh.uniforms.uFlowT = time;
+    sh.uniforms.uSeen = seen;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uFlowMap;\nuniform float uFlowT;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uFlowMap;\nuniform float uFlowT;\nuniform float uSeen;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -422,11 +429,16 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
             float lead = smoothstep(head - 0.05, head, fl.r);  // the wet leading edge
             diffuseColor.rgb *= mix(1.0, 1.35, lead);
             diffuseColor.a *= 1.0 - smoothstep(head - 0.004, head + 0.002, fl.r);
+            diffuseColor.a *= smoothstep(0.35, 0.9, uSeen); // the runs exist only in what Aaron sees
           }
+          // the record's version: flat black-blue marker ink, a little uneven
+          float ink = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          vec3 marker = vec3(0.030, 0.031, 0.038) + ink * 0.05;
+          diffuseColor.rgb = mix(marker, diffuseColor.rgb, uSeen);
         }`,
       );
   };
-  return { material, flow: { time } };
+  return { material, flow: { time, seen } };
 }
 
 // ---------------------------------------------------------------- props

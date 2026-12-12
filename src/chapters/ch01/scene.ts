@@ -435,24 +435,30 @@ export function buildCh01(quality: Quality): Ch01Scene {
     w.userData.noRay = true;
     w.userData.flow = flow;
     L.root.add(w);
-    // the blood starts to run the first time the wall is in view from close by,
-    // so the player sees it run down under the words
+    // Aaron's perception, not the record (E-01 stays "black permanent marker"):
+    // from across the room the words are marker. Close up and looking at them,
+    // they slowly become finger-written blood and dark red runs creep down;
+    // stepping back, they fade back to marker. Slow both ways, never a cut, and
+    // nothing in the game says which one is real.
     const words = new THREE.Vector3(); // world position: the room is widened after it is built
     const camPos = new THREE.Vector3();
     const camDir = new THREE.Vector3();
-    let flowing = false;
+    let near = false;
     w.onBeforeRender = (_r, _s, camera) => {
-      if (flowing) return;
       w.getWorldPosition(words);
       words.y = 1.6;
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
-      const to = words.clone().sub(camPos);
+      const to = words.sub(camPos);
       const dist = to.length();
-      if (dist < 4.2 && camDir.dot(to.divideScalar(dist)) > 0.75) flowing = true;
+      if (dist < 3.4 && camDir.dot(to.divideScalar(dist)) > 0.7) near = true;
+      else if (dist > 4.6) near = false;
     };
     animate.push((dt) => {
-      if (flowing) flow.time.value += dt;
+      const s = flow.seen;
+      s.value = near ? Math.min(1, s.value + dt / 5) : Math.max(0, s.value - dt / 8);
+      // the runs only move while he is seeing them; what has run stays run
+      if (s.value > 0.6) flow.time.value += dt;
     });
     anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
     focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
