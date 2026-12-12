@@ -92,9 +92,9 @@ export class PauseMenu implements Layer {
   }
 }
 
-/** Manual save into slot 1–5 (the autosave slot is the game's own). */
+/** Manual save into slot 1–4 (the autosave slot is the game's own). */
 class SavePanel extends Panel {
-  private slots: SlotId[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
+  private slots: SlotId[] = ['slot1', 'slot2', 'slot3', 'slot4'];
   private records = new Map<SlotId, SaveRecord>();
   private cards: HTMLElement[] = [];
   private index = 0;
