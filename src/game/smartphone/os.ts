@@ -664,7 +664,7 @@ export class Smartphone implements Layer {
 
   /** Dials a number. The game may take the call; otherwise it rings out unanswered. */
   dial(number: string, contactId?: string): void {
-    const who = contactId ? this.contact(contactId) : this.data.contacts.find((c) => c.number === number);
+    const who = contactId ? this.contact(contactId) : this.data.contacts.find((c) => c.number.replace(/\D/g, '') === number.replace(/\D/g, ''));
     if (this.hooks.dial?.(who, number)) return;
     const st = this.state;
     st.dialed = [...(st.dialed ?? []), { who: who?.id ?? number, time: this.hooks.clock() }];

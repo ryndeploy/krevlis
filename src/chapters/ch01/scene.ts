@@ -116,16 +116,14 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const g = new THREE.Group();
     L.box([x - 0.04 * face - 0.02, 0, zc - 0.56], [x - 0.04 * face + 0.02, 2.16, zc + 0.56], frameMat, { parent: g, shadow: false });
     L.box([x - 0.06 * face - 0.025, 0.02, zc - 0.48], [x - 0.06 * face + 0.025, 2.08, zc + 0.48], doorMat, { parent: g, shadow: false });
-    // seen from the corridor: hinge on the right, lever and digital lock on the left (as on 307's door)
+    // seen from the corridor: hinge on the right, lever and a keyed deadbolt above it on the left (as on 307's door)
     const hz = zc - 0.34 * face;
     L.box([x - 0.1 * face - 0.02, 0.98, Math.min(hz, hz - 0.12 * face)], [x - 0.1 * face + 0.02, 1.02, Math.max(hz, hz - 0.12 * face)], metal, { parent: g, shadow: false });
-    const lockMat = L.mat({ color: 0x15181a, roughness: 0.35, metalness: 0.4 });
-    const kz = zc - 0.405 * face;
-    L.box([x - 0.09 * face - 0.01, 1.08, kz - 0.055], [x - 0.09 * face + 0.01, 1.36, kz + 0.055], lockMat, { parent: g, shadow: false });
-    const pad = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.07, 0.11)), L.mat({ map: P.keypadTex(L), emissive: 0xffffff, emissiveMap: P.keypadTex(L), emissiveIntensity: 0.35, roughness: 0.2 }));
-    pad.position.set(x - 0.101 * face, 1.23, kz);
-    pad.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
-    g.add(pad);
+    // keyed deadbolt (US apartments): a round brass rose with the key cylinder, a hand above the lever
+    const bolt = new THREE.Mesh(deadboltGeo(L), brass(L));
+    bolt.rotation.z = Math.PI / 2;
+    bolt.position.set(x - 0.09 * face, 1.2, zc - 0.36 * face);
+    g.add(bolt);
     const plate = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.18, 0.09)), L.mat({ map: P.plateTex(L, label), roughness: 0.6 }));
     plate.position.set(x - 0.09 * face, 1.72, zc);
     plate.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -294,24 +292,28 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // front door: as in Korean flats it opens OUT into the corridor. Seen from the corridor the hinge is on the
   // right (the north jamb) and the lever and digital lock on the left, as on the neighbours' doors. Left
   // standing open about 90 degrees, so the leaf juts into the corridor and its outer face (number plate,
-  // keypad) faces north. The corridor is 2.2 m wide;
+  // deadbolt) faces north. The corridor is 2.2 m wide;
   // the leaf takes 0.94 m of it.
   // Leaf frame: local x 0 (hinge) .. -0.94 (free edge), local +z = outer face (the corridor side when shut).
   {
     const leaf = new THREE.Group();
     L.box([-0.94, 0.01, -0.025], [0, 2.06, 0.025], doorMat, { parent: leaf });
-    // outer face: lever handle, number plate, digital door lock (keypad panel with a lit pad)
+    // outer face: lever handle, number plate, keyed deadbolt above the lever
     L.box([-0.9, 0.98, 0.025], [-0.8, 1.02, 0.06], metal, { parent: leaf });
     const plate307 = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.18, 0.09)), L.mat({ map: P.plateTex(L, '307'), roughness: 0.6 }));
     plate307.position.set(-0.47, 1.72, 0.027);
     leaf.add(plate307);
     const lockMat = L.mat({ color: 0x15181a, roughness: 0.35, metalness: 0.4 });
-    L.box([-0.9, 1.08, 0.025], [-0.79, 1.36, 0.045], lockMat, { parent: leaf }); // keypad housing
-    const pad = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.07, 0.11)), L.mat({ map: P.keypadTex(L), emissive: 0xffffff, emissiveMap: P.keypadTex(L), emissiveIntensity: 0.35, roughness: 0.2 }));
-    pad.position.set(-0.845, 1.23, 0.0455);
-    leaf.add(pad);
-    // inner face: the lock body and an inside lever
-    L.box([-0.91, 0.95, -0.065], [-0.78, 1.35, -0.025], lockMat, { parent: leaf });
+    const outerBolt = new THREE.Mesh(deadboltGeo(L), brass(L));
+    outerBolt.rotation.x = Math.PI / 2;
+    outerBolt.position.set(-0.85, 1.2, 0.035);
+    leaf.add(outerBolt);
+    // inner face: the deadbolt's thumb turn and an inside lever
+    const turn = new THREE.Mesh(deadboltGeo(L), brass(L));
+    turn.rotation.x = Math.PI / 2;
+    turn.position.set(-0.85, 1.2, -0.035);
+    leaf.add(turn);
+    L.box([-0.865, 1.185, -0.06], [-0.835, 1.215, -0.045], lockMat, { parent: leaf }); // thumb turn
     L.box([-0.9, 0.98, -0.06], [-0.8, 1.02, -0.025], metal, { parent: leaf });
     leaf.position.set(-1.1, 0, APT_DOOR_Z[0]);
     leaf.rotation.y = Math.PI + 0.12; // a little past square to the wall
@@ -798,4 +800,12 @@ function widenFlat(L: LevelBuilder, scene: THREE.Scene, focus: Record<string, TH
     c.maxX = widenX(c.maxX);
   }
   for (const k of Object.keys(focus)) focus[k].x = widenX(focus[k].x);
+}
+
+/** A deadbolt rose: a short brass cylinder, axis along local y (turn it to face out of the door). */
+function deadboltGeo(L: LevelBuilder): THREE.BufferGeometry {
+  return L.track(new THREE.CylinderGeometry(0.028, 0.03, 0.02, 20));
+}
+function brass(L: LevelBuilder): THREE.Material {
+  return L.mat({ color: 0x8a7650, roughness: 0.35, metalness: 0.8 });
 }

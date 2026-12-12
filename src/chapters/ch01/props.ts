@@ -1150,24 +1150,6 @@ export function newsTex(L: LevelBuilder): THREE.CanvasTexture {
   });
 }
 
-/** Digital door lock keypad: 3 x 4 number keys, faintly lit, as on Korean flat doors. */
-export function keypadTex(L: LevelBuilder): THREE.CanvasTexture {
-  return canvasTex(L, 140, 220, (c) => {
-    c.fillStyle = '#0b0d0e';
-    c.fillRect(0, 0, 140, 220);
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
-    c.font = `500 22px ${MONO}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    keys.forEach((k, i) => {
-      const x = 28 + (i % 3) * 42;
-      const y = 30 + Math.floor(i / 3) * 50;
-      c.fillStyle = '#9fc4d0';
-      c.fillText(k, x, y);
-    });
-  });
-}
-
 export function plateTex(L: LevelBuilder, text: string): THREE.CanvasTexture {
   return canvasTex(L, 128, 64, (c) => {
     c.fillStyle = '#8c8676';

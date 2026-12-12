@@ -303,13 +303,13 @@ export const CALLERS: Record<string, CallerDef> = {
     id: 'david',
     name: { ko: '데이비드', en: 'David' },
     sub: { ko: '법의학자', en: 'Forensic pathologist' },
-    number: '010-4417-0214',
+    number: '(427) 555-0113',
   },
   dispatch: {
     id: 'dispatch',
     name: { ko: '상황실', en: 'Dispatch' },
     sub: { ko: '그레이브힐 경찰서', en: 'Gravehill PD' },
-    number: '02-555-0112',
+    number: '(427) 555-0116',
   },
 };
 
