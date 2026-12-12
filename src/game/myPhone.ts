@@ -146,6 +146,11 @@ export class CallCard {
     return this.state === 'line' ? Math.round(((this.pausedAt || performance.now()) - this.started) / 1000) : 0;
   }
 
+  /** The player hung up (the end button on the phone's call screen). */
+  end(): void {
+    this.endByPlayer();
+  }
+
   private endByPlayer(): void {
     if (this.state !== 'line') return;
     audio.back();

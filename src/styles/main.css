@@ -3125,3 +3125,9 @@ html:lang(ko) .evp-btn {
   opacity: 0 !important;
   pointer-events: none;
 }
+
+/* while Aaron holds his phone up (right side), subtitles move into the space to its left so none run under it */
+#stage:has(.sp-device--hand) .g-sub {
+  left: 34.5%;
+  max-width: 1180px;
+}

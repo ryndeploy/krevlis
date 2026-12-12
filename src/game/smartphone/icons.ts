@@ -58,6 +58,15 @@ export const ICONS = {
   hash: S('<path d="M9.5 4.5L8 19.5M16 4.5l-1.5 15M5 9h14M4.5 15h14"/>'),
   chevron: S('<path d="M9.5 6l6 6-6 6"/>'),
   trash: S('<path d="M5 7h14M9.5 7V4.8h5V7M7 7l1 12.5h8L17 7"/>'),
+  // in-call screen
+  c_record: S('<rect x="3" y="6.5" width="18" height="11" rx="2.2"/><circle cx="8.6" cy="12" r="2.2"/><circle cx="15.4" cy="12" r="2.2"/><path d="M8.6 14.2h6.8"/>'),
+  c_video: S('<rect x="3.5" y="7" width="11.5" height="10" rx="1.6"/><path d="M15 10.6l5.5-3v8.8l-5.5-3z"/>'),
+  c_bt: S('<path d="M7.5 8l9 8-4.5 4V4l4.5 4-9 8"/>'),
+  c_speaker: S('<path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/><path d="M14.5 9.5c1.3 1.4 1.3 3.6 0 5M17 7.5c2.4 2.5 2.4 6.5 0 9"/>'),
+  c_mute: S('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3M4.5 4.5l15 15"/>'),
+  c_keypad: S('<g fill="currentColor" stroke="none"><circle cx="7" cy="5" r="1.3"/><circle cx="12" cy="5" r="1.3"/><circle cx="17" cy="5" r="1.3"/><circle cx="7" cy="10" r="1.3"/><circle cx="12" cy="10" r="1.3"/><circle cx="17" cy="10" r="1.3"/><circle cx="7" cy="15" r="1.3"/><circle cx="12" cy="15" r="1.3"/><circle cx="17" cy="15" r="1.3"/><circle cx="12" cy="20" r="1.3"/></g>'),
+  c_hangup: S('<path d="M3.2 13.6c4.9-4.4 12.7-4.4 17.6 0l-1.9 2.6-3.6-1.2v-2.4a9.8 9.8 0 0 0-6.6 0V15l-3.6 1.2z" fill="currentColor"/>'),
+  c_answer: S('<path d="M7 3.5c-.9 0-2.5 1.4-2.5 3 0 6.6 6.4 13 13 13 1.6 0 3-1.6 3-2.5l-.2-.6-3.6-1.6-1.8 1.8c-2.4-1-4.4-3-5.4-5.4l1.8-1.8L9.7 3.7z" fill="currentColor"/>'),
 };
 
 export function icon(app: AppId): string {

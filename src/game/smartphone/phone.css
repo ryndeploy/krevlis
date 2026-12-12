@@ -1559,7 +1559,86 @@ button.sp-row:hover {
   flex-direction: column;
   align-items: center;
   padding: 40px 20px 30px;
-  background: linear-gradient(180deg, #142020, #070909);
+  /* like the reference call screen: teal at the top into deep blue, dimmed for the night scene */
+  background: linear-gradient(170deg, #1f6f6f 0%, #23506a 45%, #262f4d 100%);
+}
+/* live call: status on top, name large, a 3 x 2 grid of controls, a round white end button */
+.sp-call--live {
+  padding: 22px 18px 26px;
+}
+.sp-lc-status {
+  font-size: 13px;
+  color: #e6eef0;
+  font-variant-numeric: tabular-nums;
+}
+.sp-lc-name {
+  margin-top: 54px;
+  font-size: 30px;
+  font-weight: 500;
+  text-align: center;
+}
+.sp-lc-sub {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: rgba(230, 238, 240, 0.7);
+  text-align: center;
+}
+.sp-lc-grid {
+  margin-top: auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  row-gap: 26px;
+}
+.sp .sp-lc-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sp-lc-ic {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.sp-lc-ic svg {
+  width: 26px;
+  height: 26px;
+}
+.sp-lc-ctl.is-on .sp-lc-ic {
+  background: rgba(255, 255, 255, 0.9);
+  color: #23506a;
+}
+.sp-lc-ctl.is-off {
+  opacity: 0.4;
+  cursor: default;
+}
+.sp-lc-endrow {
+  margin-top: 34px;
+}
+.sp .sp-lc-end {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: #eceef1;
+  color: #d9433b !important;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.sp-lc-end svg,
+.sp-cbtn svg {
+  width: 34px;
+  height: 34px;
 }
 .sp-call.is-ringing .sp-call-avatar {
   animation: sp-ring 1.2s ease-in-out infinite;
@@ -1606,7 +1685,9 @@ button.sp-row:hover {
   height: 66px;
   border-radius: 50%;
   border: 0;
-  font-size: 12px !important;
+  display: grid;
+  place-items: center;
+  color: #fff;
   cursor: pointer;
 }
 .sp-cbtn--yes {

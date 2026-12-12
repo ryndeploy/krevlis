@@ -58,7 +58,13 @@ const UI = {
   answer: T('받기', 'Answer'),
   decline: T('거절', 'Decline'),
   end: T('종료', 'End'),
-  calling: T('발신 중…', 'Calling…'),
+  calling: T('전화를 거는 중…', 'Calling…'),
+  cRecord: T('녹음', 'Record'),
+  cVideo: T('영상통화', 'Video call'),
+  cBt: T('블루투스', 'Bluetooth'),
+  cSpeaker: T('스피커', 'Speaker'),
+  cMute: T('내 소리 차단', 'Mute'),
+  cKeypad: T('키패드', 'Keypad'),
   noAnswer: T('응답 없음', 'No answer'),
   onCall: T('통화 중', 'On call'),
   hint: T('ESC 뒤로 · H 홈 · 방향키 이동 · ENTER 선택', 'ESC back · H home · arrows move · ENTER select'),
@@ -634,23 +640,55 @@ export class Smartphone implements Layer {
 
   /** The ringing screen. The game resolves the call through the callbacks. */
   showIncoming(who: Contact | undefined, number: string, answer: () => void, decline: () => void): void {
-    const yes = h('button', { class: 'sp-cbtn sp-cbtn--yes', type: 'button', text: tr(UI.answer), onclick: answer });
-    const no = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.decline), onclick: decline });
+    const yes = h('button', { class: 'sp-cbtn sp-cbtn--yes', type: 'button', 'aria-label': tr(UI.answer), html: ICONS.c_answer, onclick: answer });
+    const no = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', 'aria-label': tr(UI.decline), html: ICONS.c_hangup, onclick: decline });
     const el = this.callScreen(who, number, UI.incoming, [no, yes]);
     el.classList.add('is-ringing');
     this.setCall(el);
   }
 
-  /** The in-call screen, with a running timer from `since` (performance.now()). */
-  showInCall(who: Contact | undefined, number: string, since: number, outgoing: boolean, end: () => void): void {
-    const timer = h('div', { class: 'sp-call-timer', text: '00:00' });
-    const btn = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.end), onclick: end });
-    const el = this.callScreen(who, number, outgoing ? T('발신', 'Outgoing') : UI.onCall, [btn], timer);
-    this.setCall(el);
-    this.callTimer = window.setInterval(() => {
-      const s = Math.floor((performance.now() - since) / 1000);
+  /**
+   * The live-call screen, laid out like a real phone's: the status (or the timer) on top, the name large,
+   * a 3 x 2 grid of call controls and a round end button. The controls only light up (no game effect);
+   * video and mute are greyed out as on the reference.
+   */
+  private liveCall(who: Contact | undefined, number: string, status: HTMLElement, end: () => void): HTMLElement {
+    const name = who ? tr(who.name) : number;
+    const ctl = (ic: string, label: Tx, off = false) => {
+      const b = h('button', { class: `sp-lc-ctl${off ? ' is-off' : ''}`, type: 'button', disabled: off || undefined }, [
+        h('span', { class: 'sp-lc-ic', html: ICONS[ic as keyof typeof ICONS] }),
+        h('span', { text: tr(label) }),
+      ]);
+      if (!off) b.addEventListener('click', () => (b.classList.toggle('is-on'), audio.select()));
+      return b;
+    };
+    const hang = h('button', { class: 'sp-lc-end', type: 'button', 'aria-label': tr(UI.end), html: ICONS.c_hangup, onclick: end });
+    return h('div', { class: 'sp-call sp-call--live' }, [
+      status,
+      h('div', { class: 'sp-lc-name', text: name }),
+      h('div', { class: 'sp-lc-sub', text: who ? `${who.sub ? tr(who.sub) + ' · ' : ''}${who.number}` : '' }),
+      h('div', { class: 'sp-lc-grid' }, [
+        ctl('c_record', UI.cRecord),
+        ctl('c_video', UI.cVideo, true),
+        ctl('c_bt', UI.cBt),
+        ctl('c_speaker', UI.cSpeaker),
+        ctl('c_mute', UI.cMute, true),
+        ctl('c_keypad', UI.cKeypad),
+      ]),
+      h('div', { class: 'sp-lc-endrow' }, [hang]),
+    ]);
+  }
+
+  /** The in-call screen. `elapsed` gives the call's seconds (the game's call clock, which a pause holds). */
+  showInCall(who: Contact | undefined, number: string, elapsed: () => number, end: () => void): void {
+    const timer = h('div', { class: 'sp-lc-status', text: '00:00' });
+    this.setCall(this.liveCall(who, number, timer, end));
+    const tick = () => {
+      const s = Math.max(0, Math.floor(elapsed()));
       timer.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    }, 250);
+    };
+    tick();
+    this.callTimer = window.setInterval(tick, 250);
   }
 
   clearCall(): void {
@@ -674,9 +712,8 @@ export class Smartphone implements Layer {
       this.clearCall();
       audio.back();
     };
-    const btn = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.end), onclick: end });
-    const status = h('div', { class: 'sp-call-timer', text: tr(UI.calling) });
-    this.setCall(this.callScreen(who, number, T('발신', 'Outgoing'), [btn], status));
+    const status = h('div', { class: 'sp-lc-status', text: tr(UI.calling) });
+    this.setCall(this.liveCall(who, number, status, end));
     const stop = audio.phoneVibration();
     this.after(5200, () => {
       stop();

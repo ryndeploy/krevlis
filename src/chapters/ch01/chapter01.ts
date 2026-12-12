@@ -612,7 +612,7 @@ export class Chapter01 implements Layer {
 
   private logCall(who: string, status: CallStatus, dur: number): void {
     this.st.calls.push({ who, status, at: this.clock(), dur });
-    void this.autosave();
+    void this.autosave(true); // quietly: hanging up shows no notice
   }
 
   /**
@@ -634,18 +634,18 @@ export class Chapter01 implements Layer {
     this.stopRingBuzz = null;
     // declined or missed: the phone that came up for the call goes back in the pocket
     if (rang !== 'answered' && autoOpened && this.myPhone) this.myPhone.close();
-    this.myPhone?.os?.clearCall();
+    if (rang !== 'answered') this.myPhone?.os?.clearCall();
     if (this.disposed) return 'missed';
     if (rang !== 'answered') {
       this.logCall(who, rang, 0);
       if (rang === 'missed') this.hud.notice(t('call.missed'), 'log');
       return rang;
     }
-    return this.talk(who, lines, false);
+    return this.talk(who, lines, false, autoOpened);
   }
 
   /** The call itself (answered, or dialled out). */
-  private async talk(who: string, lines: Line[], outgoing: boolean): Promise<CallStatus> {
+  private async talk(who: string, lines: Line[], outgoing: boolean, phoneUp = false): Promise<CallStatus> {
     const c = this.caller(who)!;
     this.call.connect(c, outgoing);
     let cut = false;
@@ -653,10 +653,24 @@ export class Chapter01 implements Layer {
       cut = true;
       this.dialogue.cancel();
     };
+    // the call stays on the phone's screen (timer, controls, end button); the phone comes up if it is not out
+    let ownPhone = phoneUp;
+    if (!this.myPhone && (this.mode === 'play' || this.mode === 'event')) {
+      void this.openMyPhone();
+      ownPhone = true;
+    }
+    this.myPhone?.os?.showInCall(
+      AARON_PHONE.contacts.find((k) => k.id === c.id),
+      c.number,
+      () => this.call.seconds,
+      () => this.call.end(),
+    );
     await this.say(lines);
     const dur = this.call.seconds;
     this.call.hangup();
     this.call.onEnd = () => {};
+    this.myPhone?.os?.clearCall();
+    if (ownPhone && this.myPhone) this.myPhone.close();
     if (this.disposed) return 'cut';
     const status: CallStatus = cut ? 'cut' : outgoing ? 'outgoing' : 'answered';
     this.logCall(who, status, dur);
@@ -672,11 +686,7 @@ export class Chapter01 implements Layer {
     os.showIncoming(
       AARON_PHONE.contacts.find((k) => k.id === c.id),
       c.number,
-      () => {
-        this.call.answer();
-        // the phone goes to his ear: the call card carries the timer, the room stays in view
-        this.myPhone?.close();
-      },
+      () => this.call.answer(), // the call carries on on this screen (talk() shows it)
       () => this.call.decline(),
     );
   }
