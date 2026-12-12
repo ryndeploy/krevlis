@@ -48,7 +48,7 @@ const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' |
   photo: { mode: 'pickup', sides: 'both' },
 };
 /** Zoom (camera FOV) when looking at evidence in place; 0 = no zoom, just turn to it. */
-const FOCUS_FOV: Record<string, number> = { body: 46, cups: 0 };
+const FOCUS_FOV: Record<string, number> = { body: 46, cups: 0, scrawl: 0 }; // the wall: turn to it, no push-in
 
 /**
  * CHAPTER 01 — THE FIRST FACE. Owns the level, the player and every

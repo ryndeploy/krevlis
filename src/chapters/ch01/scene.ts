@@ -451,14 +451,15 @@ export function buildCh01(quality: Quality): Ch01Scene {
       camera.getWorldDirection(camDir);
       const to = words.sub(camPos);
       const dist = to.length();
-      if (dist < 3.4 && camDir.dot(to.divideScalar(dist)) > 0.7) near = true;
-      else if (dist > 4.6) near = false;
+      if (dist < 4.6 && camDir.dot(to.divideScalar(dist)) > 0.75) near = true;
+      else if (dist > 5.6) near = false;
     };
     animate.push((dt) => {
       const s = flow.seen;
-      s.value = near ? Math.min(1, s.value + dt / 5) : Math.max(0, s.value - dt / 8);
+      // the moment he looks, it is blood and it runs (2026-12-12: no slow build-up)
+      s.value = near ? Math.min(1, s.value + dt / 0.6) : Math.max(0, s.value - dt / 8);
       // the runs only move while he is seeing them; what has run stays run
-      if (s.value > 0.6) flow.time.value += dt;
+      if (s.value > 0.1) flow.time.value += dt;
     });
     anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
     focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);

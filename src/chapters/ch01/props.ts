@@ -424,12 +424,12 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
         {
           vec4 fl = texture2D(uFlowMap, vMapUv);
           if (fl.b > 0.5) {
-            float tt = max(0.0, uFlowT - fl.g * 9.0);          // runs start over ~9 s
-            float head = 1.0 - exp(-tt / 7.0);                  // fast at first, then creeping
+            float tt = max(0.0, uFlowT - fl.g * 1.2);          // every run starts within ~1 s of being seen
+            float head = 1.0 - exp(-tt / 4.0);                  // fast at first, then creeping
             float lead = smoothstep(head - 0.05, head, fl.r);  // the wet leading edge
             diffuseColor.rgb *= mix(1.0, 1.35, lead);
             diffuseColor.a *= 1.0 - smoothstep(head - 0.004, head + 0.002, fl.r);
-            diffuseColor.a *= smoothstep(0.35, 0.9, uSeen); // the runs exist only in what Aaron sees
+            diffuseColor.a *= smoothstep(0.05, 0.4, uSeen); // the runs exist only in what Aaron sees
           }
           // the record's version: flat black-blue marker ink, a little uneven
           float ink = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
