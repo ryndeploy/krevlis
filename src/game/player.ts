@@ -85,9 +85,24 @@ export class Player {
     if (e.button === 0) this.dragging = false;
   };
   private settleUntil = 0;
+  private lockedAt = 0;
+  /**
+   * Set once the page has shown that pointer lock does not hold here (granted and
+   * taken straight back, as some embedding pages do). From then on the game
+   * stops asking and looks by dragging instead.
+   */
+  lockUnreliable = false;
   private readonly onLockChange = () => {
-    if (this.locked) this.settleUntil = performance.now() + LOCK_SETTLE_MS;
+    if (this.locked) {
+      this.lockedAt = performance.now();
+      this.settleUntil = this.lockedAt + LOCK_SETTLE_MS;
+    }
   };
+
+  /** True when the lock just ended within a moment of being granted: the page took it, not the player. */
+  lockDroppedAtOnce(): boolean {
+    return !this.locked && this.lockedAt > 0 && performance.now() - this.lockedAt < 600;
+  }
 
   constructor(private lockTarget: HTMLElement) {
     this.camera = new THREE.PerspectiveCamera(settings.get().controls.fov, 16 / 9, 0.05, 60);
@@ -116,6 +131,7 @@ export class Player {
   /** Asks for pointer lock; resolves false where the browser refuses. */
   async lock(): Promise<boolean> {
     if (this.locked) return true;
+    if (this.lockUnreliable) return false;
     type LockFn = (opts?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
     const request = this.lockTarget.requestPointerLock.bind(this.lockTarget) as unknown as LockFn;
     try {

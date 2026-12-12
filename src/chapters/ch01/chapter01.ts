@@ -456,6 +456,14 @@ export class Chapter01 implements Layer {
   private lockChanged(): void {
     if (this.disposed) return;
     const locked = this.player.locked;
+    // a lock the page granted and took straight back is not the player pressing ESC:
+    // no pause menu (it would stop all movement); drag-to-look from here on
+    if (!locked && this.player.lockDroppedAtOnce()) {
+      this.player.lockUnreliable = true;
+      this.expectUnlock = false;
+      this.hud.setLookHint(this.mode === 'play');
+      return;
+    }
     this.hud.setLookHint(!locked && this.mode === 'play');
     if (!locked && !this.expectUnlock && (this.mode === 'play' || this.mode === 'event')) this.openPause();
     this.expectUnlock = false;
