@@ -133,7 +133,7 @@ export const STRINGS = {
 
     'game.interact': '조사하기',
     'game.locked': '확인하기',
-    'game.clickToLook': '클릭하면 시점을 움직일 수 있습니다',
+    'game.clickToLook': '클릭하면 시점을 움직일 수 있습니다 · 안 되면 마우스를 누른 채 드래그하세요',
     'game.evidenceAdded': '증거기록',
     'game.logAdded': '수사 기록 갱신',
     'game.objective': '목표',
@@ -401,7 +401,7 @@ export const STRINGS = {
 
     'game.interact': 'Examine',
     'game.locked': 'Check',
-    'game.clickToLook': 'Click to look around',
+    'game.clickToLook': 'Click to look around · or drag with the mouse held down',
     'game.evidenceAdded': 'Evidence logged',
     'game.logAdded': 'Case log updated',
     'game.objective': 'Objective',

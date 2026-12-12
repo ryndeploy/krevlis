@@ -64,8 +64,23 @@ export class Player {
     e.returnValue = '';
   };
   private readonly onKeyUp = (e: KeyboardEvent) => this.held.delete(e.code);
-  private readonly onBlur = () => this.held.clear();
+  private readonly onBlur = () => {
+    this.held.clear();
+    this.dragging = false;
+  };
   private readonly onMouse = (e: MouseEvent) => this.look(e);
+  /**
+   * Drag-to-look: where the browser refuses pointer lock (a sandboxed iframe, an
+   * embedded browser, a refused permission) the view still turns while the left
+   * button is held over the game.
+   */
+  private dragging = false;
+  private readonly onDown = (e: MouseEvent) => {
+    if (e.button === 0 && !this.locked && e.target instanceof Node && this.lockTarget.contains(e.target)) this.dragging = true;
+  };
+  private readonly onUp = (e: MouseEvent) => {
+    if (e.button === 0) this.dragging = false;
+  };
   private settleUntil = 0;
   private readonly onLockChange = () => {
     if (this.locked) this.settleUntil = performance.now() + LOCK_SETTLE_MS;
@@ -79,6 +94,8 @@ export class Player {
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('beforeunload', this.onBeforeUnload);
     document.addEventListener('mousemove', this.onMouse);
+    document.addEventListener('mousedown', this.onDown);
+    window.addEventListener('mouseup', this.onUp);
     document.addEventListener('pointerlockchange', this.onLockChange);
     this.unsub = settings.subscribe(() => this.refreshFov());
     this.refreshFov();
@@ -128,8 +145,10 @@ export class Player {
   }
 
   private look(e: MouseEvent): void {
-    if (!this.enabled || !this.locked) return;
-    if (performance.now() < this.settleUntil) return;
+    if (!this.enabled) return;
+    if (this.locked) {
+      if (performance.now() < this.settleUntil) return;
+    } else if (!this.dragging || !(e.buttons & 1)) return;
     if (Math.abs(e.movementX) > MAX_MOUSE_STEP || Math.abs(e.movementY) > MAX_MOUSE_STEP) return;
     const c = settings.get().controls;
     const k = LOOK_BASE * (c.sensitivity / 5);
@@ -242,6 +261,8 @@ export class Player {
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('mousemove', this.onMouse);
+    document.removeEventListener('mousedown', this.onDown);
+    window.removeEventListener('mouseup', this.onUp);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.unsub();
   }
