@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { frameSize } from '../../../core/stage';
 import { t } from '../../../i18n';
-import { blob, loadFingerFont, paintFingerLine } from '../../../render/fingerBlood';
+import { blob, loadFingerFont, paintFingerLine, strokeFoot, type FingerGlyph } from '../../../render/fingerBlood';
 import { everyFrame, loadImg, rng, nextFrameAdd, type ShotCtx } from './assets';
 
 const MW = 1600; // blood map size (16:9)
@@ -9,7 +9,11 @@ const MH = 900;
 
 interface BloodMap {
   canvas: HTMLCanvasElement; // R density · G height (blurred) · B wetness
+  /** Runs under the strokes: R = distance down the run (of RUN_MAX), G = start delay (0..1), B = coverage. */
+  runs: HTMLCanvasElement;
 }
+/** A run's longest reach in map px; progress is stored against it. */
+const RUN_MAX = 300;
 
 let prepared: Promise<BloodMap> | null = null;
 
@@ -35,6 +39,7 @@ async function buildMap(): Promise<BloodMap> {
   const base = MH * 0.56;
   const { size, glyphs } = paintFingerLine(d, { text, width: MW, baseY: base, fill: 0.8, r, wet: w });
   const x = glyphs[glyphs.length - 1]?.x1 ?? MW * 0.9;
+  const runs = paintRuns(d.getImageData(0, 0, MW, MH).data, glyphs, size, r);
 
   // a hand that steadied itself on the wall after the last word, then slid down
   const hx = Math.min(MW - 140, x + size * 0.35);
@@ -71,7 +76,61 @@ async function buildMap(): Promise<BloodMap> {
   }
   og.putImageData(id, 0, 0);
 
-return { canvas: out };
+return { canvas: out, runs };
+}
+
+/**
+ * Blood too heavy for the wall runs straight down from the foot of a stroke:
+ * one to three runs a letter (more on the early, bloodier letters), each
+ * narrowing as it empties, swelling where it paused, ending in a bead.
+ */
+function paintRuns(letters: Uint8ClampedArray, glyphs: FingerGlyph[], size: number, r: () => number): HTMLCanvasElement {
+  const data = new Uint8ClampedArray(MW * MH * 4);
+  const mark = (cx: number, cy: number, half: number, prog: number, delay: number) => {
+    const y = Math.round(cy);
+    if (y < 0 || y >= MH) return;
+    const pv = Math.min(255, Math.round((prog / RUN_MAX) * 255));
+    for (let x = Math.floor(cx - half - 1); x <= Math.ceil(cx + half + 1); x++) {
+      if (x < 0 || x >= MW) continue;
+      const k = (y * MW + x) * 4;
+      const cov = Math.max(0, Math.min(1, half + 0.5 - Math.abs(x - cx))) * 255; // soft edge
+      if (cov <= data[k + 2] && data[k + 2]) continue;
+      data[k] = pv;
+      data[k + 1] = Math.round(delay * 255);
+      data[k + 2] = cov;
+    }
+  };
+  for (const g of glyphs) {
+    const n = 1 + Math.floor((1 - g.t) * 1.6 + r() * 1.4);
+    const yMin = Math.round(g.by - size * 0.8);
+    const yMax = Math.min(MH - 1, Math.round(g.by + size * 0.3));
+    for (let k = 0; k < n; k++) {
+      let cx = 0;
+      let foot = -1;
+      for (let tries = 0; tries < 10 && foot < 0; tries++) {
+        cx = g.x0 + (g.x1 - g.x0) * (0.15 + r() * 0.7);
+        foot = strokeFoot(letters, MW, cx, yMin, yMax);
+      }
+      if (foot < 0) continue;
+      const delay = Math.min(1, g.t * 0.85 + r() * 0.15); // follows the torch along the line
+      const w0 = (2.4 + r() * 2.6) * (1 - 0.35 * g.t);
+      const len = Math.min(RUN_MAX - 12, (70 + r() * 220) * (1 - 0.45 * g.t));
+      const pause = r() * len;
+      for (let y = 0; y < len; y++) {
+        const f = y / len;
+        const half = (w0 * (1 - 0.5 * f) * (1 + 0.6 * Math.exp(-(((y - pause) / 6) ** 2)))) / 2;
+        mark(cx, foot - 2 + y, half, y, delay);
+        cx += (r() - 0.5) * 0.35;
+      }
+      const bead = w0 * 0.85;
+      for (let y = -bead; y <= bead; y++) mark(cx, foot - 2 + len + bead * 0.4 + y, Math.sqrt(Math.max(0, bead * bead - y * y)), len + 2, delay);
+    }
+  }
+  const c = canvas2d();
+  const id = new ImageData(data, MW, MH);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  c.getContext('2d')!.putImageData(id, 0, 0);
+  return c;
 }
 
 function canvas2d(): HTMLCanvasElement {
@@ -101,6 +160,8 @@ uniform float uSpot;     // beam radius (uv, aspect-corrected)
 uniform float uAmb;
 uniform float uFade;
 uniform float uTime;
+uniform sampler2D uRuns;
+uniform float uRunT;     // seconds since the runs began
 const float ASPECT = 1.7778;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -113,7 +174,16 @@ float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
 // blood density / height / wetness at uv
 vec3 blood(vec2 uv) {
-  return texture2D(uMask, uv).rgb;
+  vec3 b = texture2D(uMask, uv).rgb;
+  vec3 rn = texture2D(uRuns, uv).rgb;
+  if (rn.b > 0.0) {
+    float tt = max(0.0, uRunT - rn.g * 4.2);         // each starts once the torch has passed its letter
+    float head = 1.0 - exp(-tt / 1.6);               // quick, then slowing as it thickens
+    float on = (1.0 - smoothstep(head - 0.02, head + 0.004, rn.r)) * rn.b;
+    float lead = smoothstep(head - 0.06, head, rn.r) * on;  // the wet front
+    b = max(b, vec3(0.95 * on, 0.7 * on, mix(0.55, 1.0, lead) * on));
+  }
+  return b;
 }
 
 void main() {
@@ -203,6 +273,10 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
   wallTex.needsUpdate = true;
   const maskTex = new THREE.CanvasTexture(map.canvas);
   maskTex.colorSpace = THREE.NoColorSpace;
+  const runsTex = new THREE.CanvasTexture(map.runs);
+  runsTex.colorSpace = THREE.NoColorSpace;
+  runsTex.magFilter = runsTex.minFilter = THREE.NearestFilter; // progress values must not blend
+  runsTex.generateMipmaps = false;
 
   const uniforms = {
     uWall: { value: wallTex },
@@ -213,6 +287,8 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
     uAmb: { value: 0.035 },
     uFade: { value: 0 },
     uTime: { value: 0 },
+    uRuns: { value: runsTex },
+    uRunT: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -224,6 +300,7 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
   const stop = everyFrame(() => {
     const s = Math.max(0, ctx.now() - t0);
     uniforms.uTime.value = s;
+    uniforms.uRunT.value = Math.max(0, s - 0.9);
     // a handheld torch reads the line left to right (0–4.8 s), then steps back to the middle
     // and widens, so the whole sentence is seen once before the cut
     const smooth = (a: number, b: number) => {
@@ -249,6 +326,7 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
     quad.geometry.dispose();
     wallTex.dispose();
     maskTex.dispose();
+    runsTex.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     cnv.remove();
@@ -271,12 +349,13 @@ function fallback2d(map: BloodMap, wall: HTMLImageElement | null): HTMLCanvasEle
   const tg = tint.getContext('2d')!;
   const src = map.canvas.getContext('2d')!.getImageData(0, 0, MW, MH).data;
   const id = tg.createImageData(MW, MH);
+  const rs = map.runs.getContext('2d')!.getImageData(0, 0, MW, MH).data;
   for (let i = 0; i < src.length; i += 4) {
-    const wet = src[i + 2] / 255;
+    const wet = Math.max(src[i + 2], rs[i + 2]) / 255;
     id.data[i] = 50 + 45 * wet;
     id.data[i + 1] = 10;
     id.data[i + 2] = 10;
-    id.data[i + 3] = src[i] * 0.9;
+    id.data[i + 3] = Math.max(src[i], rs[i + 2]) * 0.9;
   }
   tg.putImageData(id, 0, 0);
   g.drawImage(tint, 0, 0);
