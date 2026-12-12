@@ -19,8 +19,11 @@
   --line: rgba(170, 190, 186, 0.14);
 
   --ui-scale: 1;
-  /* height of each cinematic bar inside the 16:9 frame, in stage pixels (4.2% of 1080) */
-  --bar: 46px;
+  /* stage size in design pixels (stage.ts): 1920×1080 grown to the window shape */
+  --stage-w: 1920px;
+  --stage-h: 1080px;
+  /* no cinematic bars: the picture runs to the window edges */
+  --bar: 0px;
 }
 
 * {
@@ -58,14 +61,10 @@ button {
   display: none !important;
 }
 
-/* fixed 16:9 game frame, centred; the rest of the window stays black */
+/* the game fills the window */
 #app {
   position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 1920px;
-  height: 1080px;
-  transform: translate(-50%, -50%);
+  inset: 0;
   overflow: hidden;
   background: #000;
 }
@@ -78,8 +77,9 @@ button {
   display: block;
 }
 
-/* cinematic bars, a fixed share of the 16:9 frame */
+/* cinematic bars: retired, the picture fills the window (kept hidden for old markup) */
 .letterbox {
+  display: none !important;
   position: absolute;
   left: 0;
   right: 0;
@@ -99,8 +99,8 @@ button {
   position: absolute;
   left: 0;
   top: 0;
-  width: 1920px;
-  height: 1080px;
+  width: var(--stage-w);
+  height: var(--stage-h);
   transform: scale(var(--ui-scale));
   transform-origin: 0 0;
   z-index: 2;
@@ -1104,7 +1104,7 @@ html:lang(ko) .dialog-title {
 @keyframes roll {
   /* from just below the picture area until the last line has left its top */
   to {
-    transform: translateY(calc(-100% - (1080px - 2 * var(--bar))));
+    transform: translateY(calc(-100% - (var(--stage-h) - 2 * var(--bar))));
   }
 }
 .credits-logo {

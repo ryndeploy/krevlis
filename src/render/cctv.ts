@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { frameSize } from '../core/stage';
+import { DESIGN_ASPECT, frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 
 /**
@@ -256,8 +256,7 @@ export class CctvView {
   attachCamera(cam: THREE.PerspectiveCamera): void {
     this.cameras.add(cam);
     const { w, h } = frameSize();
-    cam.aspect = w / h;
-    cam.updateProjectionMatrix();
+    fitCamera(cam, w, h);
   }
 
   detachCamera(cam: THREE.PerspectiveCamera): void {
@@ -333,8 +332,7 @@ export class CctvView {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     for (const cam of this.cameras) {
-      cam.aspect = w / h;
-      cam.updateProjectionMatrix();
+      fitCamera(cam, w, h);
     }
     const rw = Math.max(1, Math.round(w * pr));
     const rh = Math.max(1, Math.round(h * pr));
@@ -343,4 +341,14 @@ export class CctvView {
     this.post.uniforms.tDiffuse.value = this.target.texture;
     this.post.uniforms.uRes.value.set(rw, rh);
   }
+}
+
+/**
+ * Fits a camera to the view. Wider than 16:9 shows more to the sides (the vertical view stays). Narrower
+ * zooms out so the 16:9 width of view stays whole: nothing the scene was framed for is cut off.
+ */
+function fitCamera(cam: THREE.PerspectiveCamera, w: number, h: number): void {
+  cam.aspect = w / h;
+  cam.zoom = Math.min(1, cam.aspect / DESIGN_ASPECT);
+  cam.updateProjectionMatrix();
 }

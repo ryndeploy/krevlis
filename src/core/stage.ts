@@ -1,23 +1,28 @@
 /**
- * The whole game (3D background + UI) lives in one fixed 16:9 frame (#app),
- * letterboxed inside the window like a PC game in windowed mode. The UI is
- * authored on a 1920×1080 canvas and uniformly scaled to that frame.
+ * The whole game (3D view + UI) fills the window, whatever its shape. The UI is authored for a
+ * 1920×1080 stage and scaled uniformly so that stage always fits; the stage itself is then widened (or
+ * made taller) to the window's shape, so anything anchored to an edge sits at the real screen edge and
+ * nothing is cut off or stretched. The 3D view keeps the 16:9 width of view on narrow windows (cctv.ts).
  */
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
+/** The aspect the game was framed for: narrower windows zoom the 3D view out instead of cutting it. */
+export const DESIGN_ASPECT = DESIGN_W / DESIGN_H;
 
-/** Current size of the 16:9 game frame in CSS pixels. */
+/** Size of the game view in CSS pixels: the whole window. */
 export function frameSize(): { w: number; h: number } {
-  const w = Math.min(window.innerWidth, (window.innerHeight * DESIGN_W) / DESIGN_H);
-  return { w: Math.floor(w), h: Math.floor((w * DESIGN_H) / DESIGN_W) };
+  return { w: Math.max(1, Math.floor(window.innerWidth)), h: Math.max(1, Math.floor(window.innerHeight)) };
 }
 
-export function initStage(app: HTMLElement): void {
+export function initStage(_app: HTMLElement): void {
   const fit = () => {
     const { w, h } = frameSize();
-    app.style.width = `${w}px`;
-    app.style.height = `${h}px`;
-    document.documentElement.style.setProperty('--ui-scale', String(w / DESIGN_W));
+    const scale = Math.min(w / DESIGN_W, h / DESIGN_H);
+    const root = document.documentElement.style;
+    root.setProperty('--ui-scale', String(scale));
+    // the stage in design pixels: 1920×1080 at least, grown on the long side to match the window
+    root.setProperty('--stage-w', `${w / scale}px`);
+    root.setProperty('--stage-h', `${h / scale}px`);
   };
   fit();
   window.addEventListener('resize', fit);
