@@ -5,7 +5,13 @@ import { Panel } from '../ui/panel';
 import { tr, type Tx } from './text';
 import type { EvidenceDef, InventoryItem, LogDef } from './types';
 
-export type CaseTab = 'items' | 'evidence' | 'log' | 'objectives';
+export type CaseTab = 'items' | 'evidence' | 'log' | 'radio' | 'objectives';
+
+/** One radio transmission as it was heard: when, and its lines with who spoke. */
+export interface RadioEntry {
+  at: string;
+  lines: { name?: Tx; text: Tx }[];
+}
 
 /** A piece of evidence linked to the one on screen, and what ties them. */
 export interface RelatedRef {
@@ -29,6 +35,8 @@ export interface CaseSource {
   /** Secured evidence that bears on this one. */
   related(id: string): RelatedRef[];
   log(): LogDef[];
+  /** Radio traffic heard so far (a separate channel from the phone). */
+  radio(): RadioEntry[];
   objective(): Tx | null;
   completed(): Tx[];
 }
@@ -37,6 +45,7 @@ const TABS: { id: CaseTab; label: StringKey }[] = [
   { id: 'items', label: 'case.tab.items' },
   { id: 'evidence', label: 'case.tab.evidence' },
   { id: 'log', label: 'case.tab.log' },
+  { id: 'radio', label: 'case.tab.radio' },
   { id: 'objectives', label: 'case.tab.objectives' },
 ];
 
@@ -94,6 +103,7 @@ export class CaseFile extends Panel {
     if (this.tab === 'items') this.renderItems();
     else if (this.tab === 'evidence') this.renderEvidence();
     else if (this.tab === 'log') this.renderLog();
+    else if (this.tab === 'radio') this.renderRadio();
     else this.renderObjectives();
   }
 
@@ -106,12 +116,12 @@ export class CaseFile extends Panel {
       return;
     }
     const detail = h('div', { class: 'case-detail inv-detail' });
-    const col = h('div', { class: 'case-list' });
+    const col = h('div', { class: 'case-list inv-grid' });
     this.items = list.map((it, i) => {
-      const el = h('div', { class: 'case-item inv-item', role: 'button' }, [
-        h('span', { class: 'inv-icon', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
-        h('span', { class: 'case-name', text: tr(it.name) }),
-        h('span', { class: 'case-sum', text: tr(it.summary) }),
+      const el = h('div', { class: 'inv-tile', role: 'button', title: tr(it.summary) }, [
+        h('span', { class: 'inv-tile-icon', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
+        h('span', { class: 'inv-tile-name', text: tr(it.name) }),
+        it.state && it.id === 'my_phone' ? h('i', { class: 'inv-tile-badge' }) : null,
       ]);
       onHover(el, () => {
         if (i === this.index) return;
@@ -290,6 +300,30 @@ export class CaseFile extends Panel {
       [...log].reverse().map((e) => h('div', { class: 'case-log-row' }, [h('span', { class: 'case-log-time', text: e.time }), h('span', { text: tr(e.text) })])),
     );
     this.content.replaceChildren(wrap);
+  }
+
+  private renderRadio(): void {
+    const list = this.src.radio();
+    if (list.length === 0) {
+      this.content.replaceChildren(h('p', { class: 'panel-note', text: t('case.radioNone') }));
+      return;
+    }
+    this.content.replaceChildren(
+      h(
+        'div',
+        { class: 'case-log case-radio' },
+        [...list].reverse().map((r) =>
+          h('div', { class: 'case-radio-row' }, [
+            h('span', { class: 'case-log-time', text: r.at }),
+            h(
+              'div',
+              { class: 'case-radio-lines' },
+              r.lines.map((l) => h('p', {}, [l.name ? h('b', { text: tr(l.name) }) : null, h('span', { text: tr(l.text) })])),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   private renderObjectives(): void {

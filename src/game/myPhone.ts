@@ -1,8 +1,6 @@
-import { h, onHover } from '../core/stage';
+import { h } from '../core/stage';
 import { t } from '../i18n';
 import { audio } from '../systems/audio';
-import type { CallEntry } from '../systems/save';
-import { Panel } from '../ui/panel';
 import { tr, type Tx } from './text';
 
 /** Who is calling, as the call card shows it. */
@@ -19,10 +17,10 @@ export type RingResult = 'answered' | 'missed' | 'declined';
 const RING_SECONDS = 14;
 
 /**
- * Aaron's phone on screen: the incoming-call card (answer / decline) and the in-call card (timer, end).
+ * The call notification over the game: while Aaron's phone rings, a card says who is calling; the call is
+ * answered or declined on the phone itself (E takes the phone out, see onOpen), or declined straight away
+ * with Q. On the line it shows the timer while the lines play, so he can keep looking around.
  * It only draws and takes keys; the chapter decides who calls, plays the lines and records the call.
- * Keys while ringing: E answer, Q (or Backspace) decline. On the line: Q (or Backspace) ends the call.
- * The buttons can be clicked too whenever the mouse is free.
  */
 export class CallCard {
   private root: HTMLElement | null = null;
@@ -31,18 +29,23 @@ export class CallCard {
   private tick = 0;
   private resolveRing: ((r: RingResult) => void) | null = null;
   private ringTimeout = 0;
+  /** E while ringing: take the phone out (the chapter opens it on the incoming-call screen). */
+  onOpen: (() => void) | null = null;
   /** Called when the player ends the call while on the line. */
   onEnd: () => void = () => {};
   state: 'idle' | 'ringing' | 'line' = 'idle';
+  /** Who is calling or on the line. */
+  caller: Caller | null = null;
 
   constructor(private stage: HTMLElement) {}
 
   ring(c: Caller): Promise<RingResult> {
     this.clear();
     this.state = 'ringing';
-    const answer = h('button', { class: 'call-btn call-btn--yes', type: 'button', text: t('call.answer') });
+    this.caller = c;
+    const answer = h('button', { class: 'call-btn call-btn--yes', type: 'button', text: t('call.open') });
     const decline = h('button', { class: 'call-btn call-btn--no', type: 'button', text: t('call.decline') });
-    answer.addEventListener('click', () => this.finishRing('answered'));
+    answer.addEventListener('click', () => (this.onOpen ? this.onOpen() : this.finishRing('answered')));
     decline.addEventListener('click', () => this.finishRing('declined'));
     this.root = h('div', { class: 'call-card is-ringing', role: 'alertdialog' }, [
       h('div', { class: 'call-label', text: t('call.incoming') }),
@@ -57,6 +60,23 @@ export class CallCard {
       this.resolveRing = res;
       this.ringTimeout = window.setTimeout(() => this.finishRing('missed'), RING_SECONDS * 1000);
     });
+  }
+
+  /** The phone was taken out while ringing: give the player the full ring to choose on it. */
+  extendRing(): void {
+    if (this.state !== 'ringing') return;
+    clearTimeout(this.ringTimeout);
+    this.ringTimeout = window.setTimeout(() => this.finishRing('missed'), RING_SECONDS * 1000);
+  }
+
+  /** Answered on the phone. */
+  answer(): void {
+    this.finishRing('answered');
+  }
+
+  /** Declined on the phone. */
+  decline(): void {
+    this.finishRing('declined');
   }
 
   private finishRing(r: RingResult): void {
@@ -74,6 +94,7 @@ export class CallCard {
   connect(c: Caller, outgoing = false): void {
     this.clear();
     this.state = 'line';
+    this.caller = c;
     const end = h('button', { class: 'call-btn call-btn--no', type: 'button', text: t('call.end') });
     end.addEventListener('click', () => this.endByPlayer());
     this.timerEl = h('span', { class: 'call-timer', text: '00:00' });
@@ -113,7 +134,8 @@ export class CallCard {
   onKey(e: KeyboardEvent, interactKey: string): boolean {
     if (this.state === 'ringing') {
       if (e.code === interactKey || e.code === 'KeyE') {
-        this.finishRing('answered');
+        if (this.onOpen) this.onOpen();
+        else this.finishRing('answered');
         return true;
       }
       if (e.code === 'KeyQ' || e.code === 'Backspace') {
@@ -132,6 +154,7 @@ export class CallCard {
     clearInterval(this.tick);
     this.timerEl = null;
     this.state = 'idle';
+    this.caller = null;
     const r = this.root;
     this.root = null;
     if (r) {
@@ -144,108 +167,4 @@ export class CallCard {
     if (this.resolveRing) this.finishRing('missed');
     this.clear();
   }
-}
-
-/** What the call-history screen reads from the chapter. */
-export interface CallLogSource {
-  calls(): CallEntry[];
-  caller(id: string): Caller | undefined;
-  /** Whether this caller can be called back now (the story still waits on that call). */
-  canCallBack(id: string): boolean;
-  callBack(id: string): void;
-}
-
-/** Aaron's phone opened from the inventory: the call history, with "call back" where it matters. */
-export class CallLogPanel extends Panel {
-  private rows: HTMLElement[] = [];
-  private index = 0;
-  private actions: (() => void)[] = [];
-
-  constructor(
-    parent: HTMLElement,
-    private src: CallLogSource,
-  ) {
-    super(parent, 'call.title', 'call.sub', 'PHONE', ['hint.nav', 'hint.select', 'hint.back']);
-    this.root.classList.add('panel--call');
-    this.render();
-  }
-
-  private render(): void {
-    const calls = [...this.src.calls()].reverse();
-    this.rows = [];
-    this.actions = [];
-    if (!calls.length) {
-      this.body.replaceChildren(h('p', { class: 'panel-note', text: t('call.none') }));
-      return;
-    }
-    const offered = new Set<string>();
-    const list = h('div', { class: 'call-log' });
-    calls.forEach((c) => {
-      const who = this.src.caller(c.who);
-      const back = !offered.has(c.who) && this.src.canCallBack(c.who);
-      if (back) offered.add(c.who);
-      const btn = back ? h('button', { class: 'call-back', type: 'button', text: t('call.back') }) : null;
-      const row = h('div', { class: `call-row call-row--${c.status}`, role: 'button' }, [
-        h('span', { class: 'call-row-time', text: c.at }),
-        h('span', { class: 'call-row-name', text: who ? tr(who.name) : c.who }),
-        h('span', { class: 'call-row-status', text: t(`call.s.${c.status}` as 'call.s.missed') + (c.dur ? `  ${fmt(c.dur)}` : '') }),
-        btn,
-      ]);
-      const i = this.rows.length;
-      const act = back ? () => this.doCallBack(c.who) : () => {};
-      btn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        act();
-      });
-      row.addEventListener('click', () => this.focus(i));
-      onHover(row, () => this.focus(i));
-      this.rows.push(row);
-      this.actions.push(act);
-      list.append(row);
-    });
-    this.body.replaceChildren(list);
-    this.focus(Math.min(this.index, this.rows.length - 1));
-  }
-
-  private doCallBack(who: string): void {
-    audio.select();
-    // set what follows first: closing runs the chapter's after-panel step
-    this.src.callBack(who);
-    this.close(false);
-  }
-
-  private focus(i: number): void {
-    if (i < 0) return;
-    if (i !== this.index) audio.hover();
-    this.index = i;
-    this.rows.forEach((r, k) => r.classList.toggle('is-focused', k === i));
-  }
-
-  onKey(e: KeyboardEvent): boolean {
-    const n = this.rows.length;
-    switch (e.code) {
-      case 'ArrowUp':
-      case 'KeyW':
-        if (n) this.focus((this.index - 1 + n) % n);
-        return true;
-      case 'ArrowDown':
-      case 'KeyS':
-        if (n) this.focus((this.index + 1) % n);
-        return true;
-      case 'Enter':
-      case 'NumpadEnter':
-      case 'Space':
-        this.actions[this.index]?.();
-        return true;
-      case 'Escape':
-      case 'Backspace':
-        this.close();
-        return true;
-    }
-    return true;
-  }
-}
-
-function fmt(s: number): string {
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DESIGN_ASPECT, frameSize } from '../core/stage';
+import { DESIGN_ASPECT, STAGE_RESIZE, frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 
 /**
@@ -207,6 +207,7 @@ export class CctvView {
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post));
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener(STAGE_RESIZE, () => this.resize());
   }
 
   // ---------------------------------------------------------------- settings

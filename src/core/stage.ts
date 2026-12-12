@@ -9,12 +9,24 @@ export const DESIGN_H = 1080;
 /** The aspect the game was framed for: narrower windows zoom the 3D view out instead of cutting it. */
 export const DESIGN_ASPECT = DESIGN_W / DESIGN_H;
 
-/** Size of the game view in CSS pixels: the whole window. */
+/** The game container (#app). Its own box is measured, never the window: inside an embed or a preview
+ *  frame the two can differ, and the game must fill exactly the area it was given. */
+let host: HTMLElement | null = null;
+
+/** Size of the game view in CSS pixels: the container's box. */
 export function frameSize(): { w: number; h: number } {
-  return { w: Math.max(1, Math.floor(window.innerWidth)), h: Math.max(1, Math.floor(window.innerHeight)) };
+  const r = host?.getBoundingClientRect();
+  const w = r && r.width > 0 ? r.width : window.innerWidth;
+  const h = r && r.height > 0 ? r.height : window.innerHeight;
+  return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
 }
 
-export function initStage(_app: HTMLElement): void {
+/** Fired on window when the container changed size (the renderer and cameras follow it). */
+export const STAGE_RESIZE = 'stage-resize';
+
+export function initStage(app: HTMLElement): void {
+  host = app;
+  let last = '';
   const fit = () => {
     const { w, h } = frameSize();
     const scale = Math.min(w / DESIGN_W, h / DESIGN_H);
@@ -23,9 +35,16 @@ export function initStage(_app: HTMLElement): void {
     // the stage in design pixels: 1920×1080 at least, grown on the long side to match the window
     root.setProperty('--stage-w', `${w / scale}px`);
     root.setProperty('--stage-h', `${h / scale}px`);
+    const key = `${w}x${h}`;
+    if (key !== last) {
+      last = key;
+      window.dispatchEvent(new Event(STAGE_RESIZE));
+    }
   };
   fit();
   window.addEventListener('resize', fit);
+  // the container can change size without the window doing so (an embedding page, a preview frame)
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(app);
 }
 
 // ------------------------------------------------------------ input layers

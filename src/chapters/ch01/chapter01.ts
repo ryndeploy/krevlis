@@ -5,19 +5,22 @@ import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
 import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
-import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
+import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
 import { InspectView } from '../../game/inspect';
 import { PhoneView } from '../../game/phone';
-import { PHONE_CONTENT, PHONE_FOCUS } from './phoneData';
+import { PHONE_FOCUS, PHONE_PASSCODE, VICTIM_LAYOUT, VICTIM_PHONE } from './phoneData';
+import { AARON_LAYOUT, AARON_PHONE } from './aaronPhoneData';
+import type { CallRec, Photo } from '../../game/smartphone/types';
+import type { PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
 import type { Interactable, InventoryItem } from '../../game/types';
-import { CallCard, CallLogPanel, type Caller } from '../../game/myPhone';
+import { CallCard, type Caller } from '../../game/myPhone';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
-import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RELATED, START_ITEMS } from './data';
+import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS } from './data';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
 import { mergeLevel } from '../../game/mergeLevel';
@@ -59,6 +62,8 @@ export class Chapter01 implements Layer {
   /** Evidence was logged since the last tag; the top-right "증거기록" tag shows once the view closes. */
   private evidenceTag = false;
   private phoneView: PhoneView | null = null;
+  /** Aaron's own phone while it is out. */
+  private myPhone: PhoneView | null = null;
   private fridgeOpenedOnce = false;
   private phoneOpen = false;
   private lastT = 0;
@@ -146,6 +151,7 @@ export class Chapter01 implements Layer {
 
     this.hud = new Hud(this.stage);
     this.call = new CallCard(this.stage);
+    this.call.onOpen = () => void this.openMyPhone();
     this.dialogue = new Dialogue(this.hud);
     this.inspect = new InspectView(this.stage, this.cctv, this.player);
     this.buildInteractables();
@@ -181,7 +187,7 @@ export class Chapter01 implements Layer {
       this.addLog('arrive', false);
       this.queue(async () => {
         await sleep(1800);
-        await this.say(LINES.arrivalRadio);
+        await this.radio('arrival');
       });
     } else if (this.st.flags.david && this.st.flags.tape && !this.st.flags.noahDone) {
       this.queue(() => this.noahCue());
@@ -202,6 +208,7 @@ export class Chapter01 implements Layer {
     this.panel?.close(false);
     this.inspect.dispose();
     this.phoneView?.dispose();
+    this.myPhone?.dispose();
     this.call.dispose();
     clearTimeout(this.davidRetry);
     this.hud.dispose();
@@ -466,6 +473,7 @@ export class Chapter01 implements Layer {
             return { id: ev.id, no: ev.no, name: ev.name, why: r.why };
           }),
       log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
+      radio: () => this.radioLog(),
       objective: () => this.currentObjective(),
       completed: () => this.completedObjectives(),
     };
@@ -514,7 +522,7 @@ export class Chapter01 implements Layer {
           it.state = this.flashOn ? { ko: '켜짐', en: 'On' } : { ko: '꺼짐', en: 'Off' };
           it.useLabel = this.flashOn ? { ko: '끄기', en: 'Turn off' } : { ko: '켜기', en: 'Turn on' };
         } else if (d.use === 'phone') {
-          it.useLabel = { ko: '통화 기록 보기', en: 'Call history' };
+          it.useLabel = { ko: '휴대폰 열기', en: 'Open phone' };
           if (missed) it.state = { ko: `부재중 전화 ${missed}통`, en: `${missed} missed` };
         } else if (d.use === 'notebook') it.useLabel = { ko: '수사 기록 펼치기', en: 'Open the case log' };
         return it;
@@ -538,7 +546,7 @@ export class Chapter01 implements Layer {
       this.afterPanel = () => this.openCase('log');
       return true;
     }
-    this.afterPanel = () => this.openCallLog();
+    this.afterPanel = () => void this.openMyPhone();
     return true;
   }
 
@@ -566,8 +574,11 @@ export class Chapter01 implements Layer {
     const c = this.caller(who);
     if (!c || !this.hasItem('my_phone')) return 'missed';
     const stopBuzz = audio.phoneVibration();
-    const rang = await this.call.ring(c);
+    const ring = this.call.ring(c);
+    this.showRingOnPhone();
+    const rang = await ring;
     stopBuzz();
+    this.myPhone?.os?.clearCall();
     if (this.disposed) return 'missed';
     if (rang !== 'answered') {
       this.logCall(who, rang, 0);
@@ -596,31 +607,121 @@ export class Chapter01 implements Layer {
     return status;
   }
 
-  private openCallLog(): void {
-    const prev = this.mode;
-    this.mode = 'panel';
-    this.hud.setCrosshair(false);
-    this.release();
-    const p = new CallLogPanel(this.stage, {
-      calls: () => this.st.calls,
-      caller: (id) => this.caller(id),
-      canCallBack: (id) => id === 'david' && !this.st.flags.david && !this.runningEvent && this.call.state === 'idle',
-      callBack: (id) => {
-        if (id === 'david') this.afterPanel = () => this.queue(() => this.davidCall('out'));
+  /** If Aaron's phone is out while it rings, the incoming-call screen comes up on it. */
+  private showRingOnPhone(): void {
+    const os = this.myPhone?.os;
+    const c = this.call.caller;
+    if (!os || !c || this.call.state !== 'ringing') return;
+    this.call.extendRing();
+    os.showIncoming(
+      AARON_PHONE.contacts.find((k) => k.id === c.id),
+      c.number,
+      () => {
+        this.call.answer();
+        // the phone goes to his ear: the call card carries the timer, the room stays in view
+        this.myPhone?.close();
       },
-    });
+      () => this.call.decline(),
+    );
+  }
+
+  /**
+   * Aaron's own phone, from his pocket (inventory, or E while it rings). The same OS as the victim's phone,
+   * with his own data and layout; the game holds still behind it. Radio is not on it: radio plays by itself.
+   */
+  private async openMyPhone(): Promise<void> {
+    if (this.myPhone || this.phoneOpen || this.disposed || !this.hasItem('my_phone')) return;
+    if (this.mode !== 'play' && this.mode !== 'event') return;
+    const prev = this.mode;
+    this.mode = 'inspect';
+    this.hud.setCrosshair(false);
+    this.focused = null;
+    this.release();
+    this.player.releaseKeys();
     audio.inspectOpen();
-    this.panel = p;
-    p.onClose = () => {
-      this.panel = null;
-      this.mode = prev === 'event' ? 'event' : 'play';
-      this.hud.setCrosshair(true);
-      const next = this.afterPanel;
-      this.afterPanel = null;
-      next?.();
-      void this.relock();
+    const view = new PhoneView(this.stage, this.player, { data: AARON_PHONE, layout: AARON_LAYOUT, state: this.st.aaronPhone, variant: 'hand', hooks: this.aaronHooks() });
+    this.myPhone = view;
+    const done = view.run();
+    this.showRingOnPhone();
+    await done;
+    this.myPhone = null;
+    if (this.disposed) return;
+    // a call still ringing when the phone is put away keeps ringing on the card
+    this.mode = prev === 'event' || this.runningEvent ? 'event' : 'play';
+    this.hud.setCrosshair(true);
+    this.player.releaseKeys();
+    void this.relock();
+  }
+
+  /** What the shared phone OS asks of the game, common to both phones. */
+  private phoneHooks(): Omit<PhoneHooks, 'close'> {
+    return {
+      changed: () => void this.autosave(),
+      clock: () => this.clock(),
+      flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
+      log: (id) => {
+        if (LOG[id] && !this.st.log.includes(id)) {
+          this.addLog(id);
+          void this.autosave();
+        }
+      },
+      snapshot: () => this.grabFrame(480, 853),
     };
-    p.open();
+  }
+
+  private aaronHooks(): Omit<PhoneHooks, 'close'> {
+    return {
+      ...this.phoneHooks(),
+      dial: (contact) => {
+        // calling David back is the story call; anyone else does not pick up at this hour
+        if (contact?.id === 'david' && !this.st.flags.david && this.call.state === 'idle' && !this.runningEvent) {
+          this.myPhone?.close();
+          this.queue(() => this.davidCall('out'));
+          return true;
+        }
+        return false;
+      },
+      extraCalls: () =>
+        this.st.calls.map(
+          (c): CallRec => ({
+            who: c.who,
+            dir: c.status === 'missed' ? 'missed' : c.status === 'declined' ? 'rejected' : c.status === 'outgoing' ? 'out' : 'in',
+            day: AARON_PHONE.today,
+            time: c.at,
+            dur: c.dur,
+          }),
+        ),
+      extraPhotos: () =>
+        Object.entries(this.st.photos).map(
+          ([id, src]): Photo => ({
+            id: `scene-${id}`,
+            src,
+            album: { ko: '307호 현장', en: 'Apt. 307 scene' },
+            day: AARON_PHONE.today,
+            time: this.st.evidenceAt[id] ?? LOG[id]?.time ?? '04:40',
+            caption: EVIDENCE_BY_ID.get(id)?.name ?? { ko: '현장 사진', en: 'Scene photo' },
+            detail: EVIDENCE_BY_ID.get(id)?.summary,
+          }),
+        ),
+    };
+  }
+
+  /**
+   * Radio: plays by itself over the investigation (the player keeps moving), through the radio filter,
+   * and is kept for the case file's radio tab. A separate channel from the phone: never in its apps.
+   */
+  private async radio(id: string): Promise<void> {
+    const lines = RADIO[id];
+    if (!lines) return;
+    if (!this.st.radio.some((r) => r.id === id)) {
+      this.st.radio.push({ id, at: this.clock() });
+      void this.autosave();
+    }
+    await this.say(lines);
+  }
+
+  private radioLog(): RadioEntry[] {
+    return this.st.radio.filter((r) => RADIO[r.id]).map((r) => ({ at: r.at, lines: RADIO[r.id].map((l) => ({ name: l.name, text: l.text })) }));
   }
 
   private openPause(): void {
@@ -695,13 +796,18 @@ export class Chapter01 implements Layer {
     const view = new PhoneView(
       this.stage,
       this.player,
-      PHONE_CONTENT,
-      this.st.phone,
       {
-        unlocked: () => void this.autosave(),
-        changed: () => void this.autosave(),
-        evidence: (id) => this.secureFromPhone(id),
-        hasEvidence: (id) => this.st.evidence.includes(id),
+        data: VICTIM_PHONE,
+        layout: VICTIM_LAYOUT,
+        state: this.st.phone,
+        passcode: PHONE_PASSCODE,
+        variant: 'table',
+        hooks: {
+          ...this.phoneHooks(),
+          unlocked: () => void this.autosave(),
+          evidence: (id) => this.secureFromPhone(id),
+          hasEvidence: (id) => this.st.evidence.includes(id),
+        },
       },
       PHONE_FOCUS,
     );
@@ -737,6 +843,10 @@ export class Chapter01 implements Layer {
     audio.pickup();
     this.inspect.markCollected();
     if (LOG[id]) this.addLog(id);
+    if (id === 'body') this.queue(async () => {
+      await sleep(9000);
+      await this.radio('witness');
+    });
     this.checkDavid();
     this.evidenceTag = true;
     void this.autosave();
@@ -747,12 +857,16 @@ export class Chapter01 implements Layer {
   /** Grabs what is on screen right now as the evidence photo (small JPEG). */
   private capturePhoto(id: string): void {
     if (this.st.photos[id]) return;
+    const src = this.grabFrame(768, 432);
+    if (src) this.st.photos[id] = src;
+  }
+
+  /** A JPEG of what Aaron sees right now, cropped to W×H (evidence photos, the phone camera). */
+  private grabFrame(W: number, H: number): string | undefined {
     try {
       if (this.inspect.showsModel) this.inspect.renderModel(this.lastT, 0);
       else this.cctv.render(this.world.scene, this.player.camera, this.lastT, 0);
       const src = this.cctv.renderer.domElement;
-      const W = 768;
-      const H = 432;
       const c = document.createElement('canvas');
       c.width = W;
       c.height = H;
@@ -763,9 +877,10 @@ export class Chapter01 implements Layer {
         sw = sh * (W / H);
       }
       c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
-      this.st.photos[id] = c.toDataURL('image/jpeg', 0.72);
+      return c.toDataURL('image/jpeg', 0.72);
     } catch {
       /* a missing photo only leaves the card without its picture */
+      return undefined;
     }
   }
 

@@ -3070,3 +3070,82 @@ html:lang(ko) .evp-btn {
   color: var(--dim);
   pointer-events: none;
 }
+
+/* ---------------------------------------------------------------- case file: inventory as an icon grid, radio log */
+.case-list.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 132px;
+  align-content: start;
+  gap: 10px;
+}
+.inv-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: rgba(14, 18, 18, 0.6);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.inv-tile.is-focused {
+  border-color: var(--blood-hi);
+  background: rgba(124, 31, 31, 0.22);
+}
+.inv-tile-icon {
+  width: 54px;
+  height: 54px;
+  color: var(--teal);
+}
+.inv-tile-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.inv-tile-name {
+  font-family: var(--serif-kr);
+  font-size: 15px;
+  color: var(--ink);
+}
+.inv-tile-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--blood-hi);
+  box-shadow: 0 0 8px rgba(162, 43, 43, 0.6);
+}
+.case-radio-row {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 16px;
+  padding: 12px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.case-radio-lines p {
+  margin: 0 0 6px;
+  font-family: var(--serif-kr);
+  font-size: 17px;
+  color: var(--ink);
+}
+.case-radio-lines b {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: var(--teal);
+  margin-right: 12px;
+}
+
+/* while Aaron's phone is out, the call is on its screen: the card over the game steps aside */
+#stage:has(.sp) .call-card {
+  opacity: 0 !important;
+  pointer-events: none;
+}

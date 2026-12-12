@@ -43,6 +43,10 @@ export interface GameState {
   evidenceAt: Record<string, string>;
   /** Aaron's phone (v3): every call in and out, newest last. */
   calls: CallEntry[];
+  /** Aaron's own smartphone: what was read, sent, photographed, set (v3). Apart from the victim's phone. */
+  aaronPhone: PhoneState;
+  /** Radio traffic heard, for the case file: line-set id and game clock. */
+  radio: { id: string; at: string }[];
 }
 
 export interface InventoryEntry {
@@ -67,8 +71,26 @@ export interface CallEntry {
 
 export interface PhoneState {
   unlocked: boolean;
-  /** Thread, photo, note and recording ids the player has opened or played. */
+  /** Keys of everything the player has opened, played or read on this phone. */
   seen: string[];
+  /** Incoming messages read per thread (count), and '__calls': missed calls looked at. */
+  read?: Record<string, number>;
+  /** What the player typed and sent from this phone. */
+  sent?: { thread: string; text: string; time: string }[];
+  /** Photos taken with the phone camera (small JPEG data URLs). */
+  shots?: { id: string; src: string; time: string }[];
+  /** Numbers dialled from this phone (unanswered). */
+  dialed?: { who: string; time: string }[];
+  /** Where each recording was paused, seconds. */
+  recPos?: Record<string, number>;
+  brightness?: number;
+  wifi?: boolean;
+  silent?: boolean;
+  airplane?: boolean;
+  /** Battery used since the phone was first opened, percent. */
+  drain?: number;
+  /** One-off phone events that already happened (a call that came in). */
+  events?: string[];
 }
 
 export interface PlayerPose {
@@ -112,6 +134,8 @@ export function newGameState(): GameState {
     inventory: [],
     evidenceAt: {},
     calls: [],
+    aaronPhone: { unlocked: true, seen: [] },
+    radio: [],
   };
 }
 
@@ -134,6 +158,9 @@ export function normalizeState(raw: GameState): GameState {
   st.inventory = st.inventory.filter((e) => e && typeof e.id === 'string').map((e) => ({ id: e.id, at: String(e.at ?? ''), used: Number(e.used) || 0 }));
   if (!st.evidenceAt || typeof st.evidenceAt !== 'object') st.evidenceAt = {};
   if (!Array.isArray(st.calls)) st.calls = [];
+  if (!st.aaronPhone || typeof st.aaronPhone !== 'object') st.aaronPhone = { unlocked: true, seen: [] };
+  if (!Array.isArray(st.aaronPhone.seen)) st.aaronPhone.seen = [];
+  if (!Array.isArray(st.radio)) st.radio = [];
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

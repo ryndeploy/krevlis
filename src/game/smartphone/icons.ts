@@ -1,0 +1,52 @@
+import type { AppId } from './types';
+
+/**
+ * Line icons for the phone, drawn here (static markup, currentColor). App glyphs sit on a rounded tile
+ * whose colour comes from CSS, like a phone with a monochrome icon theme. Both phones share these.
+ */
+const S = (body: string, vb = 24) => `<svg viewBox="0 0 ${vb} ${vb}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+const APP: Record<AppId, string> = {
+  phone: S('<path d="M7 3.5c-.9 0-2.5 1.4-2.5 3 0 6.6 6.4 13 13 13 1.6 0 3-1.6 3-2.5l-.2-.6-3.6-1.6-1.8 1.8c-2.4-1-4.4-3-5.4-5.4l1.8-1.8L9.7 3.7z"/>'),
+  messages: S('<path d="M4 6.5C4 5 5.2 4 6.6 4h10.8C18.8 4 20 5 20 6.5v7c0 1.5-1.2 2.5-2.6 2.5H10l-4.2 3.6V16H6.6C5.2 16 4 15 4 13.5z"/><circle cx="8.6" cy="10" r=".6" fill="currentColor"/><circle cx="12" cy="10" r=".6" fill="currentColor"/><circle cx="15.4" cy="10" r=".6" fill="currentColor"/>'),
+  messenger: S('<path d="M12 4c4.7 0 8 2.9 8 6.6s-3.3 6.6-8 6.6c-.9 0-1.8-.1-2.6-.3L5.6 19l.9-3.4C5 14.4 4 12.6 4 10.6 4 6.9 7.3 4 12 4z"/><path d="M8.5 10.8h7"/>'),
+  contacts: S('<circle cx="12" cy="9" r="3.4"/><path d="M5.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/>'),
+  mail: S('<rect x="3.5" y="6" width="17" height="12.5" rx="1.6"/><path d="M4 7l8 6 8-6"/>'),
+  internet: S('<circle cx="12" cy="12" r="7.5"/><path d="M4.8 9.5c3.5 1.8 10.9 1.8 14.4 0M4.8 14.5c3.5-1.8 10.9-1.8 14.4 0"/><ellipse cx="12" cy="12" rx="3.4" ry="7.5"/>'),
+  chrome: S('<circle cx="12" cy="12" r="7.8"/><circle cx="12" cy="12" r="3.1"/><path d="M12 8.9h7.2M9.3 13.6l-3.6 6.2M14.7 13.6l-3.6 6.2" />'),
+  camera: S('<rect x="3.5" y="7" width="17" height="12" rx="2.2"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/><circle cx="12" cy="13" r="3.4"/>'),
+  gallery: S('<rect x="4" y="4.5" width="16" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4.5 17l5-5 3.5 3.5 2.5-2.5 4 4"/>'),
+  notes: S('<path d="M6 3.8h9l3.5 3.5v12.9H6z"/><path d="M14.8 3.8v3.7h3.7M8.8 11h6.6M8.8 14h6.6M8.8 17h4"/>'),
+  calendar: S('<rect x="4" y="5.5" width="16" height="14" rx="1.8"/><path d="M4 9.8h16M8.5 3.6v3.6M15.5 3.6v3.6"/><rect x="8" y="12.6" width="3" height="3" fill="currentColor" stroke="none"/>'),
+  recorder: S('<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M6 11.2c0 3.4 2.7 5.8 6 5.8s6-2.4 6-5.8M12 17v3.5M9 20.5h6"/>'),
+  settings: S('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/><circle cx="12" cy="12" r="6.2"/>'),
+  youtube: S('<rect x="3" y="6" width="18" height="12.5" rx="3.6"/><path d="M10.2 9.4v5.6l4.8-2.8z" fill="currentColor"/>'),
+  store: S('<path d="M6.2 4.3L18.5 12 6.2 19.7z"/><path d="M6.2 4.3l8.3 9.7M6.2 19.7l8.3-9.7"/>'),
+};
+
+export const ICONS = {
+  mute: S('<path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/><path d="M15 9.5l5 5M20 9.5l-5 5"/>'),
+  plane: S('<path d="M12 3.5c.8 0 1.2.8 1.2 1.6V10l7 4v1.8l-7-2v4.6l2 1.6v1.4L12 20.5 8.8 21.4V20l2-1.6v-4.6l-7 2V14l7-4V5.1c0-.8.4-1.6 1.2-1.6z"/>'),
+  wifi: S('<path d="M3.5 9.3c4.8-4.2 12.2-4.2 17 0M6.5 12.6c3.1-2.7 7.9-2.7 11 0M9.5 15.8c1.4-1.2 3.6-1.2 5 0"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/>'),
+  signal: S('<path d="M5 19v-2M9 19v-5M13 19v-8M17 19V6" stroke-width="2.4"/>'),
+  search: S('<circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l4.5 4.5"/>'),
+  drawer: S('<g fill="currentColor" stroke="none"><circle cx="7" cy="7" r="1.6"/><circle cx="12" cy="7" r="1.6"/><circle cx="17" cy="7" r="1.6"/><circle cx="7" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="12" r="1.6"/><circle cx="7" cy="17" r="1.6"/><circle cx="12" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/></g>'),
+  nav_recents: S('<path d="M8 7v10M12 7v10M16 7v10"/>'),
+  nav_home: S('<rect x="7" y="7" width="10" height="10" rx="4"/>'),
+  nav_back: S('<path d="M14.5 6l-6 6 6 6"/>'),
+  in: S('<path d="M18 6L8 16M8 9v7h7"/>'),
+  out: S('<path d="M8 16L18 6M11 6h7v7"/>'),
+  missed: S('<path d="M4 8l6 6 4-4 6 6"/>'),
+  rejected: S('<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>'),
+  play: S('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+  pause: S('<path d="M8 5.5v13M16 5.5v13" stroke-width="3"/>'),
+  shutter: S('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/>'),
+  back: S('<path d="M14.5 6l-6 6 6 6"/>'),
+  call: S('<path d="M7 3.5c-.9 0-2.5 1.4-2.5 3 0 6.6 6.4 13 13 13 1.6 0 3-1.6 3-2.5l-.2-.6-3.6-1.6-1.8 1.8c-2.4-1-4.4-3-5.4-5.4l1.8-1.8L9.7 3.7z" fill="currentColor"/>'),
+  send: S('<path d="M4 12l16-7-6 16-3-6z"/>'),
+  trash: S('<path d="M5 7h14M9.5 7V4.8h5V7M7 7l1 12.5h8L17 7"/>'),
+};
+
+export function icon(app: AppId): string {
+  return APP[app];
+}

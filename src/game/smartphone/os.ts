@@ -1,0 +1,646 @@
+import { h, input, type Layer } from '../../core/stage';
+import { audio } from '../../systems/audio';
+import type { PhoneState } from '../../systems/save';
+import { tr, type Tx } from '../text';
+import { APPS, renderApp, type AppCtx } from './apps';
+import { ICONS, icon } from './icons';
+import type { AppId, CallRec, Clue, Contact, HomeLayout, Photo, PhoneData } from './types';
+import './phone.css';
+
+/** What the phone asks of the game. */
+export interface PhoneHooks {
+  /** The phone's state changed: save it. */
+  changed(): void;
+  /** The phone wants to be put away (ESC on the home screen, the close button). */
+  close(): void;
+  /** Game clock, "HH:MM". */
+  clock(): string;
+  /** Whether a story flag (or a piece of evidence) is set. Gates messages that arrive later. */
+  flag(name: string): boolean;
+  evidence?(id: string): void;
+  hasEvidence?(id: string): boolean;
+  /** Something with a case-log entry was seen. */
+  log?(id: string): void;
+  /** A frame from the player's eyes, for the camera app. */
+  snapshot?(): string | undefined;
+  /** Outgoing call. Return true when the game takes the call over; false: it rings out unanswered. */
+  dial?(contact: Contact | undefined, number: string): boolean;
+  /** Calls the game made or received on this phone (newest last). */
+  extraCalls?(): CallRec[];
+  /** Photos the game adds (Aaron's scene photos). */
+  extraPhotos?(): Photo[];
+  unlocked?(): void;
+}
+
+export interface PhoneSpec {
+  data: PhoneData;
+  layout: HomeLayout;
+  state: PhoneState;
+  hooks: PhoneHooks;
+  /** Four digits; none = no lock screen. */
+  passcode?: string;
+  /** Extra class on the device (placement on screen). */
+  variant: 'table' | 'hand';
+}
+
+type View = { app: AppId; page: string; arg?: string };
+type Screen = { kind: 'lock' } | { kind: 'home' } | { kind: 'drawer' } | { kind: 'recents' } | { kind: 'app'; view: View };
+
+const T = (ko: string, en: string): Tx => ({ ko, en });
+const UI = {
+  lock: T('암호를 입력하세요', 'Enter passcode'),
+  wrong: T('잘못된 암호입니다', 'Wrong passcode'),
+  apps: T('앱', 'Apps'),
+  recents: T('최근 사용한 앱 없음', 'No recent apps'),
+  closeAll: T('모두 닫기', 'Close all'),
+  search: T('검색', 'Search'),
+  incoming: T('수신 전화', 'Incoming call'),
+  answer: T('받기', 'Answer'),
+  decline: T('거절', 'Decline'),
+  end: T('종료', 'End'),
+  calling: T('발신 중…', 'Calling…'),
+  noAnswer: T('응답 없음', 'No answer'),
+  onCall: T('통화 중', 'On call'),
+  hint: T('ESC 뒤로 · H 홈 · 방향키 이동 · ENTER 선택', 'ESC back · H home · arrows move · ENTER select'),
+  put: T('내려놓기', 'Put down'),
+};
+const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
+const DOW_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * A smartphone on screen, imitating a mobile OS: status bar, home screen, app drawer, recent apps, back /
+ * home / recents keys, lock screen, incoming and in-call screens. Apps live in apps.ts and draw from the
+ * phone's own PhoneData. Mouse and keyboard both work: arrows move the focus, ENTER presses, ESC goes back,
+ * H goes home.
+ */
+export class Smartphone implements Layer {
+  readonly root: HTMLElement;
+  private screen: HTMLElement;
+  private status: HTMLElement;
+  private dim: HTMLElement;
+  private cur: Screen;
+  private stack: View[] = [];
+  private recent: AppId[] = [];
+  private code = '';
+  private lockMsg: Tx | null = null;
+  private busy = false;
+  private timers: number[] = [];
+  private tickId = 0;
+  /** Running call screen, drawn over everything. */
+  private callLayer: HTMLElement | null = null;
+  private callTimer = 0;
+  private cleanup: (() => void)[] = [];
+
+  constructor(
+    parent: HTMLElement,
+    private spec: PhoneSpec,
+  ) {
+    this.cur = spec.passcode && !spec.state.unlocked ? { kind: 'lock' } : { kind: 'home' };
+    this.status = h('div', { class: 'sp-status' });
+    this.screen = h('div', { class: 'sp-screen' });
+    this.dim = h('div', { class: 'sp-dim' });
+    const nav = h('div', { class: 'sp-nav' }, [
+      this.navBtn('recents', 'Recent apps', () => this.showRecents()),
+      this.navBtn('home', 'Home', () => this.home()),
+      this.navBtn('back', 'Back', () => this.back()),
+    ]);
+    const device = h('div', { class: `sp-device sp-device--${spec.variant} sp-theme--${spec.layout.theme}` }, [
+      h('div', { class: 'sp-punch' }),
+      this.status,
+      this.screen,
+      nav,
+      this.dim,
+    ]);
+    this.root = h('div', { class: `sp sp--${spec.variant}`, role: 'dialog', 'aria-modal': 'true' }, [
+      device,
+      h('div', { class: 'sp-hint', text: tr(UI.hint) }),
+    ]);
+    this.root.addEventListener('click', (e) => {
+      if (e.target === this.root) this.spec.hooks.close();
+    });
+    parent.append(this.root);
+    input.push(this);
+    this.applyBrightness();
+    this.draw();
+    this.tickId = window.setInterval(() => this.drawStatus(), 1000);
+  }
+
+  get data(): PhoneData {
+    return this.spec.data;
+  }
+  get state(): PhoneState {
+    return this.spec.state;
+  }
+  get hooks(): PhoneHooks {
+    return this.spec.hooks;
+  }
+
+  dispose(): void {
+    input.remove(this);
+    clearInterval(this.tickId);
+    clearInterval(this.callTimer);
+    for (const id of this.timers) clearTimeout(id);
+    for (const f of this.cleanup) f();
+    this.cleanup = [];
+    this.root.remove();
+  }
+
+  /** Something to undo when the screen changes or the phone closes (a playing recording, a camera feed). */
+  onLeave(f: () => void): void {
+    this.cleanup.push(f);
+  }
+
+  after(ms: number, f: () => void): void {
+    this.timers.push(window.setTimeout(f, ms));
+  }
+
+  // ------------------------------------------------------------ keys
+
+  onKey(e: KeyboardEvent): boolean {
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    if (this.cur.kind === 'lock' && !this.callLayer) {
+      if (/^[0-9]$/.test(e.key)) this.press(e.key);
+      else if (e.code === 'Backspace') this.press('del');
+      else if (e.code === 'Escape') this.spec.hooks.close();
+      return true;
+    }
+    if (typing && e.code !== 'Escape' && e.code !== 'Enter' && e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return false;
+    switch (e.code) {
+      case 'Escape':
+      case 'Backspace':
+        if (this.callLayer) return true;
+        this.back();
+        return true;
+      case 'KeyH':
+        if (!this.callLayer) this.home();
+        return true;
+      case 'ArrowDown':
+      case 'ArrowRight':
+      case 'KeyS':
+      case 'KeyD':
+        this.moveFocus(1);
+        return true;
+      case 'ArrowUp':
+      case 'ArrowLeft':
+      case 'KeyW':
+      case 'KeyA':
+        this.moveFocus(-1);
+        return true;
+      case 'Enter':
+      case 'NumpadEnter':
+      case 'Space': {
+        const a = document.activeElement as HTMLElement | null;
+        if (a && this.root.contains(a) && a !== document.body) {
+          if (typing && e.code === 'Space') return false;
+          if (!typing) a.click();
+          else if (e.code === 'Enter') a.dispatchEvent(new CustomEvent('sp-submit'));
+        } else this.moveFocus(1);
+        return true;
+      }
+    }
+    return true;
+  }
+
+  /** Arrow keys walk the buttons of the screen in reading order. */
+  private moveFocus(d: number): void {
+    const scope = this.callLayer ?? this.screen;
+    const list = [...scope.querySelectorAll<HTMLElement>('button:not([disabled]), input, [tabindex="0"]')].filter((el) => el.offsetParent !== null);
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const next = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    audio.hover();
+  }
+
+  // ------------------------------------------------------------ navigation
+
+  /** Opens an app (or a page inside one) on top of the current view. */
+  open(app: AppId, page = 'main', arg?: string): void {
+    if (this.cur.kind === 'app') this.stack.push(this.cur.view);
+    else this.stack = [];
+    this.recent = [app, ...this.recent.filter((a) => a !== app)].slice(0, 6);
+    this.show({ kind: 'app', view: { app, page, arg } });
+    audio.select();
+  }
+
+  /** Replaces the current page without growing the back stack (tabs inside an app). */
+  swap(page: string, arg?: string): void {
+    if (this.cur.kind !== 'app') return;
+    this.show({ kind: 'app', view: { app: this.cur.view.app, page, arg } });
+    audio.move();
+  }
+
+  back(): void {
+    audio.back();
+    if (this.cur.kind === 'home') {
+      this.spec.hooks.close();
+      return;
+    }
+    if (this.cur.kind === 'app') {
+      const prev = this.stack.pop();
+      if (prev) {
+        this.show({ kind: 'app', view: prev });
+        return;
+      }
+    }
+    this.show({ kind: 'home' });
+  }
+
+  home(): void {
+    if (this.cur.kind === 'lock') return;
+    audio.back();
+    this.stack = [];
+    this.show({ kind: 'home' });
+  }
+
+  private showRecents(): void {
+    if (this.cur.kind === 'lock') return;
+    audio.select();
+    this.show({ kind: 'recents' });
+  }
+
+  /** Redraws the current screen (after state changed). */
+  refresh(): void {
+    this.draw(false);
+  }
+
+  private show(s: Screen): void {
+    for (const f of this.cleanup) f();
+    this.cleanup = [];
+    this.cur = s;
+    this.draw();
+  }
+
+  private draw(focusTop = true): void {
+    this.drawStatus();
+    const s = this.cur;
+    const keep = this.screen.querySelector('.sp-scroll')?.scrollTop ?? 0;
+    let el: HTMLElement;
+    if (s.kind === 'lock') el = this.lockView();
+    else if (s.kind === 'home') el = this.homeView();
+    else if (s.kind === 'drawer') el = this.drawerView();
+    else if (s.kind === 'recents') el = this.recentsView();
+    else el = renderApp(this.ctx(s.view), s.view);
+    this.screen.className = `sp-screen sp-screen--${s.kind === 'app' ? s.view.app : s.kind}`;
+    this.screen.replaceChildren(el);
+    if (!focusTop) {
+      const sc = this.screen.querySelector('.sp-scroll');
+      if (sc) sc.scrollTop = keep;
+    }
+  }
+
+  private ctx(v: View): AppCtx {
+    return {
+      os: this,
+      data: this.spec.data,
+      state: this.spec.state,
+      hooks: this.spec.hooks,
+      view: v,
+    };
+  }
+
+  // ------------------------------------------------------------ shared helpers for apps
+
+  /** Marks something as looked at; logs it in the case file the first time. */
+  see(key: string, clue?: Clue): void {
+    if (!this.state.seen.includes(key)) {
+      this.state.seen.push(key);
+      this.hooks.changed();
+    }
+    if (clue?.log) this.hooks.log?.(clue.log);
+  }
+
+  seen(key: string): boolean {
+    return this.state.seen.includes(key);
+  }
+
+  /** Whether an item gated by a story flag is there yet. */
+  shows(c: Clue): boolean {
+    return !c.flag || this.hooks.flag(c.flag);
+  }
+
+  /** "Register as evidence" for an item that holds a clue, or the mark that it was. */
+  evidenceButton(c: Clue): HTMLElement | null {
+    if (!c.ev || !this.hooks.evidence) return null;
+    if (this.hooks.hasEvidence?.(c.ev)) return h('div', { class: 'sp-ev sp-ev--done', text: tr(T('✓ 증거로 등록됨', '✓ Logged as evidence')) });
+    const id = c.ev;
+    return h('button', {
+      class: 'sp-ev',
+      type: 'button',
+      text: tr(T('증거로 등록', 'Register as evidence')),
+      onclick: () => {
+        this.hooks.evidence?.(id);
+        audio.pickup();
+        this.refresh();
+      },
+    });
+  }
+
+  contact(id: string): Contact | undefined {
+    return this.data.contacts.find((c) => c.id === id);
+  }
+
+  /** Display name for a contact id or a bare number. */
+  nameOf(id: string): string {
+    if (id === 'me') return tr(T('나', 'Me'));
+    if (id === 'private') return tr(T('발신자 정보 없음', 'No caller ID'));
+    const c = this.contact(id);
+    return c ? tr(c.name) : id;
+  }
+
+  /** "어제", "2월 12일 목요일", or the time for today. */
+  dayLabel(day: string, long = true): string {
+    const today = this.data.today;
+    if (day === today) return tr(T('오늘', 'Today'));
+    const d = new Date(`${day}T00:00:00`);
+    const t0 = new Date(`${today}T00:00:00`);
+    const diff = Math.round((t0.getTime() - d.getTime()) / 86400000);
+    if (diff === 1) return tr(T('어제', 'Yesterday'));
+    const m = d.getMonth() + 1;
+    const dd = d.getDate();
+    const ko = long ? `${m}월 ${dd}일 ${DOW_KO[d.getDay()]}요일` : `${m}월 ${dd}일`;
+    const en = long ? `${DOW_EN[d.getDay()]}, ${m}/${dd}` : `${m}/${dd}`;
+    return tr({ ko, en });
+  }
+
+  /** "오전 4:52" style time. */
+  timeLabel(time: string): string {
+    const [hh, mm] = time.split(':').map(Number);
+    const am = hh < 12;
+    const h12 = hh % 12 === 0 ? 12 : hh % 12;
+    return tr({ ko: `${am ? '오전' : '오후'} ${h12}:${String(mm).padStart(2, '0')}`, en: `${h12}:${String(mm).padStart(2, '0')} ${am ? 'AM' : 'PM'}` });
+  }
+
+  /** All photos the phone holds: its own, camera shots, and what the game adds. */
+  photos(): Photo[] {
+    const shots: Photo[] = (this.state.shots ?? []).map((s) => ({
+      id: s.id,
+      src: s.src,
+      album: T('카메라', 'Camera'),
+      day: this.data.today,
+      time: s.time,
+      caption: T('방금 찍은 사진', 'Just taken'),
+    }));
+    return [...this.data.photos, ...(this.hooks.extraPhotos?.() ?? []), ...shots].filter((p) => this.shows(p));
+  }
+
+  calls(): CallRec[] {
+    const dialed: CallRec[] = (this.state.dialed ?? []).map((d) => ({ who: d.who, dir: 'out', day: this.data.today, time: d.time, dur: 0 }));
+    return [...this.data.calls.filter((c) => this.shows(c)), ...dialed, ...(this.hooks.extraCalls?.() ?? [])];
+  }
+
+  // ------------------------------------------------------------ status bar and brightness
+
+  private drawStatus(): void {
+    const st = this.state;
+    const bat = Math.max(1, Math.round(this.data.device.battery - (st.drain ?? 0)));
+    const wifi = st.wifi !== false && !st.airplane;
+    this.status.replaceChildren(
+      h('span', { class: 'sp-st-left' }, [
+        h('span', { class: 'sp-st-carrier', text: st.airplane ? '' : this.data.device.carrier }),
+        h('b', { text: this.hooks.clock() }),
+      ]),
+      h('span', { class: 'sp-st-right' }, [
+        st.silent ? h('span', { class: 'sp-ico', html: ICONS.mute }) : null,
+        st.airplane ? h('span', { class: 'sp-ico', html: ICONS.plane }) : null,
+        wifi ? h('span', { class: 'sp-ico', html: ICONS.wifi }) : null,
+        st.airplane ? null : h('span', { class: 'sp-ico', html: ICONS.signal }),
+        h('span', { class: 'sp-bat' }, [h('i', { style: { width: `${bat}%` } }), h('em', { text: String(bat) })]),
+      ]),
+    );
+  }
+
+  applyBrightness(): void {
+    const b = this.state.brightness ?? 0.7;
+    this.dim.style.opacity = String((1 - b) * 0.75);
+  }
+
+  // ------------------------------------------------------------ lock screen
+
+  private lockView(): HTMLElement {
+    const dots = h(
+      'div',
+      { class: 'sp-dots' },
+      [0, 1, 2, 3].map((i) => h('i', { class: i < this.code.length ? 'on' : undefined })),
+    );
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k) =>
+      k === ''
+        ? h('span', { class: 'sp-key sp-key--empty' })
+        : h('button', { class: 'sp-key', type: 'button', text: k, onclick: () => this.press(k === '⌫' ? 'del' : k) }),
+    );
+    return h('div', { class: this.lockMsg ? 'sp-lock is-bad' : 'sp-lock', style: { background: this.spec.layout.wallpaper } }, [
+      h('div', { class: 'sp-lock-time', text: this.hooks.clock() }),
+      h('div', { class: 'sp-lock-date', text: this.dateLine() }),
+      h('div', { class: 'sp-lock-msg', text: tr(this.lockMsg ?? UI.lock) }),
+      dots,
+      h('div', { class: 'sp-keypad' }, keys),
+      h('button', { class: 'sp-putdown', type: 'button', text: tr(UI.put), onclick: () => this.hooks.close() }),
+    ]);
+  }
+
+  private press(k: string): void {
+    if (this.busy) return;
+    if (k === 'del') this.code = this.code.slice(0, -1);
+    else if (this.code.length < 4) this.code += k;
+    else return;
+    audio.select();
+    this.lockMsg = null;
+    this.draw();
+    if (this.code.length < 4) return;
+    this.busy = true;
+    if (this.code === this.spec.passcode) {
+      this.state.unlocked = true;
+      this.hooks.unlocked?.();
+      this.hooks.changed();
+      this.after(350, () => {
+        this.busy = false;
+        this.code = '';
+        this.show({ kind: 'home' });
+      });
+      return;
+    }
+    audio.back();
+    this.lockMsg = UI.wrong;
+    this.draw();
+    this.after(700, () => {
+      this.busy = false;
+      this.code = '';
+      this.lockMsg = null;
+      if (this.cur.kind === 'lock') this.draw();
+    });
+  }
+
+  private dateLine(): string {
+    const d = new Date(`${this.data.today}T00:00:00`);
+    return tr({ ko: `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW_KO[d.getDay()]}요일`, en: `${DOW_EN[d.getDay()]}, ${d.toLocaleString('en', { month: 'short' })} ${d.getDate()}` });
+  }
+
+  // ------------------------------------------------------------ home, drawer, recents
+
+  private appButton(app: AppId): HTMLElement {
+    const a = APPS[app];
+    const n = a.badge?.(this.ctx({ app, page: 'main' })) ?? 0;
+    return h('button', { class: 'sp-app', type: 'button', 'aria-label': tr(a.label), onclick: () => this.open(app) }, [
+      h('span', { class: `sp-icon sp-icon--${app}`, html: icon(app) }),
+      h('span', { class: 'sp-label', text: tr(a.label) }),
+      n > 0 ? h('b', { class: 'sp-badge', text: String(n) }) : null,
+    ]);
+  }
+
+  private homeView(): HTMLElement {
+    const L = this.spec.layout;
+    const top =
+      L.top === 'clock'
+        ? h('div', { class: 'sp-home-clock' }, [h('small', { text: this.timeLabel(this.hooks.clock()).split(' ')[0] }), h('b', { text: this.timeLabel(this.hooks.clock()).split(' ')[1] ?? '' })])
+        : this.agendaWidget();
+    return h('div', { class: 'sp-home', style: { background: L.wallpaper } }, [
+      top,
+      h('div', { class: 'sp-home-spacer' }),
+      h('div', { class: 'sp-grid' }, L.grid.map((a) => this.appButton(a))),
+      L.search
+        ? h('button', { class: 'sp-search', type: 'button', onclick: () => this.open('chrome', 'search') }, [
+            h('span', { class: 'sp-search-g', html: ICONS.search }),
+            h('span', { text: tr(UI.search) }),
+          ])
+        : null,
+      h('div', { class: 'sp-dock' }, [
+        ...L.dock.map((a) => this.appButton(a)),
+        h('button', { class: 'sp-app', type: 'button', 'aria-label': tr(UI.apps), onclick: () => this.showDrawer() }, [
+          h('span', { class: 'sp-icon sp-icon--drawer', html: ICONS.drawer }),
+          h('span', { class: 'sp-label', text: tr(UI.apps) }),
+        ]),
+      ]),
+    ]);
+  }
+
+  /** Aaron's home top: date, next calendar items, unread count. */
+  private agendaWidget(): HTMLElement {
+    const today = this.data.today;
+    const next = this.data.calendar.filter((e) => e.day >= today && this.shows(e)).sort((a, b) => (a.day + (a.time ?? '')).localeCompare(b.day + (b.time ?? ''))).slice(0, 2);
+    return h('button', { class: 'sp-agenda', type: 'button', onclick: () => this.open('calendar') }, [
+      h('div', { class: 'sp-agenda-time', text: this.hooks.clock() }),
+      h('div', { class: 'sp-agenda-date', text: this.dateLine() }),
+      ...next.map((e) => h('div', { class: 'sp-agenda-row' }, [h('i', { class: `k-${e.kind}` }), h('span', { text: `${e.day === today ? '' : this.dayLabel(e.day, false) + ' '}${e.time ?? ''} ${tr(e.title)}` })])),
+    ]);
+  }
+
+  private showDrawer(): void {
+    audio.select();
+    this.show({ kind: 'drawer' });
+  }
+
+  private drawerView(): HTMLElement {
+    const all = (Object.keys(APPS) as AppId[]).filter((a) => APPS[a].on(this.data));
+    all.sort((a, b) => tr(APPS[a].label).localeCompare(tr(APPS[b].label)));
+    return h('div', { class: 'sp-drawer' }, [h('div', { class: 'sp-drawer-title', text: tr(UI.apps) }), h('div', { class: 'sp-grid sp-grid--drawer' }, all.map((a) => this.appButton(a)))]);
+  }
+
+  private recentsView(): HTMLElement {
+    if (!this.recent.length) return h('div', { class: 'sp-recents' }, [h('p', { class: 'sp-empty', text: tr(UI.recents) })]);
+    return h('div', { class: 'sp-recents' }, [
+      h(
+        'div',
+        { class: 'sp-recents-row' },
+        this.recent.map((a) =>
+          h('button', { class: 'sp-recent-card', type: 'button', onclick: () => this.open(a) }, [
+            h('span', { class: 'sp-icon', html: icon(a) }),
+            h('b', { text: tr(APPS[a].label) }),
+          ]),
+        ),
+      ),
+      h('button', {
+        class: 'sp-pill',
+        type: 'button',
+        text: tr(UI.closeAll),
+        onclick: () => {
+          this.recent = [];
+          this.home();
+        },
+      }),
+    ]);
+  }
+
+  private navBtn(kind: 'recents' | 'home' | 'back', label: string, f: () => void): HTMLElement {
+    return h('button', { class: `sp-nav-btn sp-nav-${kind}`, type: 'button', 'aria-label': label, html: ICONS[`nav_${kind}`], onclick: () => !this.callLayer && f() });
+  }
+
+  // ------------------------------------------------------------ calls
+
+  private callScreen(who: Contact | undefined, number: string, label: Tx, btns: HTMLElement[], extra?: HTMLElement): HTMLElement {
+    const name = who ? tr(who.name) : number;
+    return h('div', { class: 'sp-call' }, [
+      h('div', { class: 'sp-call-label', text: tr(label) }),
+      h('div', { class: 'sp-call-avatar', text: name.slice(0, 1) }),
+      h('div', { class: 'sp-call-name', text: name }),
+      h('div', { class: 'sp-call-num', text: who ? `${who.sub ? tr(who.sub) + ' · ' : ''}${who.number}` : '' }),
+      extra ?? null,
+      h('div', { class: 'sp-call-btns' }, btns),
+    ]);
+  }
+
+  private setCall(el: HTMLElement | null): void {
+    clearInterval(this.callTimer);
+    this.callLayer?.remove();
+    this.callLayer = el;
+    if (el) {
+      this.screen.parentElement?.append(el);
+      requestAnimationFrame(() => el.querySelector<HTMLElement>('button')?.focus());
+    }
+  }
+
+  /** The ringing screen. The game resolves the call through the callbacks. */
+  showIncoming(who: Contact | undefined, number: string, answer: () => void, decline: () => void): void {
+    const yes = h('button', { class: 'sp-cbtn sp-cbtn--yes', type: 'button', text: tr(UI.answer), onclick: answer });
+    const no = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.decline), onclick: decline });
+    const el = this.callScreen(who, number, UI.incoming, [no, yes]);
+    el.classList.add('is-ringing');
+    this.setCall(el);
+  }
+
+  /** The in-call screen, with a running timer from `since` (performance.now()). */
+  showInCall(who: Contact | undefined, number: string, since: number, outgoing: boolean, end: () => void): void {
+    const timer = h('div', { class: 'sp-call-timer', text: '00:00' });
+    const btn = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.end), onclick: end });
+    const el = this.callScreen(who, number, outgoing ? T('발신', 'Outgoing') : UI.onCall, [btn], timer);
+    this.setCall(el);
+    this.callTimer = window.setInterval(() => {
+      const s = Math.floor((performance.now() - since) / 1000);
+      timer.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }, 250);
+  }
+
+  clearCall(): void {
+    this.setCall(null);
+    this.refresh();
+  }
+
+  get inCallScreen(): boolean {
+    return this.callLayer !== null;
+  }
+
+  /** Dials a number. The game may take the call; otherwise it rings out unanswered. */
+  dial(number: string, contactId?: string): void {
+    const who = contactId ? this.contact(contactId) : this.data.contacts.find((c) => c.number === number);
+    if (this.hooks.dial?.(who, number)) return;
+    const st = this.state;
+    st.dialed = [...(st.dialed ?? []), { who: who?.id ?? number, time: this.hooks.clock() }];
+    this.hooks.changed();
+    audio.select();
+    const end = () => {
+      this.clearCall();
+      audio.back();
+    };
+    const btn = h('button', { class: 'sp-cbtn sp-cbtn--no', type: 'button', text: tr(UI.end), onclick: end });
+    const status = h('div', { class: 'sp-call-timer', text: tr(UI.calling) });
+    this.setCall(this.callScreen(who, number, T('발신', 'Outgoing'), [btn], status));
+    const stop = audio.phoneVibration();
+    this.after(5200, () => {
+      stop();
+      if (!this.callLayer) return;
+      status.textContent = tr(UI.noAnswer);
+      this.after(1400, () => this.callLayer && end());
+    });
+    this.onLeave(stop);
+  }
+}

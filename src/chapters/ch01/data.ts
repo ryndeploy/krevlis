@@ -142,9 +142,9 @@ EVIDENCE.push(
     no: 'E-11',
     place: { ko: '피해자의 휴대폰 — 사진첩', en: "Victim's phone — photos" },
     name: { ko: '사진첩의 같은 사진', en: 'The same photo, in his album' },
-    summary: { ko: '가운데 얼굴이 긁혀 있다. 뒷면 "서쪽 공동주택, 2021 겨울".', en: 'The middle face is scratched out. Back: "West Tenements, winter 2021".' },
+    summary: { ko: '가운데 얼굴이 긁혀 있다. 뒷면 "웨스트 공동주택, 2021년 겨울".', en: 'The middle face is scratched out. Back: "West Tenements, winter 2021".' },
     detail: {
-      ko: '피해자의 사진첩. 침실 책장의 사진과 같은 사진이다. 세 사람, 공동주택 앞.\n피해자는 왼쪽. 가운데 얼굴만 날카로운 것으로 반복해서 긁혀 있다.\n뒷면: "서쪽 공동주택, 2021 겨울".',
+      ko: '피해자의 사진첩. 침실 책장의 사진과 같은 사진이다. 세 사람, 공동주택 앞.\n피해자는 왼쪽. 가운데 얼굴만 날카로운 것으로 반복해서 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
       en: 'His album. The same photo as the bedroom shelf. Three people in front of the tenements.\nHe is on the left. Only the middle face is scratched out, again and again.\nBack: "West Tenements, winter 2021".',
     },
   },
@@ -157,6 +157,28 @@ EVIDENCE.push(
     detail: {
       ko: '피해자가 남긴 음성 메모. 어젯밤 23:50경.\n"…그 사람이 웃으면서 들어왔어. 신발도 안 벗고. 문은 내가 잠갔다. 내가 잠갔어."\n목소리는 떨리지만 또렷하다. 마지막 몇 초는 잡음에 묻혀 있다.',
       en: 'A voice memo he left, around 23:50 last night.\n"…He came in smiling. Didn\'t even take his shoes off. I locked the door. I locked it."\nThe voice shakes but is clear. The last few seconds are lost in noise.',
+    },
+  },
+  {
+    id: 'ph_draft',
+    no: 'E-13',
+    place: { ko: '피해자의 휴대폰 — 메시지 휴지통', en: "Victim's phone — deleted messages" },
+    name: { ko: '지워진 답장', en: 'A deleted reply' },
+    summary: { ko: '"4시에 와요. 체인은 걸어 둘게요."', en: '"Come at four. I\'ll keep the chain on."' },
+    detail: {
+      ko: '발신자 없는 번호에게 쓴 답장. 오늘 00:47 작성, 보내지 않고 지웠다.\n"4시에 와요. 체인은 걸어 둘게요. 얼굴 보고 얘기하고 끝내요."\n23:36에는 "오지 마요"라고 보냈다. 한 시간 사이에 마음이 바뀌었거나, 바꾸려다 그만뒀다.',
+      en: 'A reply to the no-caller-ID number, written at 00:47 today, never sent, deleted.\n"Come at four. I\'ll keep the chain on. We talk face to face and end it."\nAt 23:36 he had sent "Don\'t come." Within the hour he changed his mind, or almost did.',
+    },
+  },
+  {
+    id: 'ph_search',
+    no: 'E-14',
+    place: { ko: '피해자의 휴대폰 — Chrome 기록', en: "Victim's phone — Chrome history" },
+    name: { ko: '검색 기록 "도어체인"', en: 'Search: "door chain"' },
+    summary: { ko: '"도어체인 밖에서 여는 법". 어젯밤 23:51, 그리고 오늘 03:02에 다시.', en: '"Open door chain from outside". 23:51 last night, and again at 03:02.' },
+    detail: {
+      ko: 'Chrome 검색: "도어체인 밖에서 여는 법" (어젯밤 23:51).\n같은 질문 글을 오늘 03:02에 한 번 더 열었다. 사망 추정 시각 직전이다.\n9일에는 체인 설치 나사를 검색했고, 철물점에서 체인을 샀다. 닷새 전에 단 체인이었다.',
+      en: 'Chrome search: "open door chain from outside" (23:51 last night).\nHe opened the same Q&A page again at 03:02 today, just before the estimated time of death.\nOn the 9th he searched for chain screws and bought a chain at the hardware store. The chain was five days old.',
     },
   },
 );
@@ -176,6 +198,9 @@ export const RELATED: { a: string; b: string; why: Tx }[] = [
   { a: 'recorder', b: 'ph_voice', why: { ko: '둘 다 녹음된 목소리. 감정 의뢰 대상.', en: 'Both are recorded voices. Both go for analysis.' } },
   { a: 'scrawl', b: 'ph_msg', why: { ko: '"그 얘기 다시는" / "그날 일은 묻어 둬". 같은 일을 말한다.', en: '"Never talk about that again" / "Leave that day buried". The same thing.' } },
   { a: 'cups', b: 'ph_msg', why: { ko: '"4시 전에 끝내자." 그리고 컵이 두 개.', en: '"Let\'s finish by four." And two cups.' } },
+  { a: 'chain', b: 'ph_draft', why: { ko: '"체인은 걸어 둘게요." 체인은 정말 안에서 걸려 있었다.', en: '"I\'ll keep the chain on." It was, from inside.' } },
+  { a: 'ph_msg', b: 'ph_draft', why: { ko: '같은 번호. "오지 마요" 한 시간 뒤의 지운 답장.', en: 'The same number. The deleted reply an hour after "Don\'t come".' } },
+  { a: 'chain', b: 'ph_search', why: { ko: '밖에서 체인을 여는 법을 찾아봤다. 체인은 안에서 걸린 채였다.', en: 'He looked up how a chain opens from outside. It was still hooked inside.' } },
   { a: 'body', b: 'idcard', why: { ko: '신원 확인. 네이선 콜.', en: 'Identification: Nathan Cole.' } },
 ];
 
@@ -272,7 +297,7 @@ export const CALLERS: Record<string, CallerDef> = {
   david: {
     id: 'david',
     name: { ko: '데이비드', en: 'David' },
-    sub: { ko: '감식반', en: 'Forensics' },
+    sub: { ko: '법의학자', en: 'Forensic pathologist' },
     number: '010-4417-0214',
   },
   dispatch: {
@@ -306,6 +331,11 @@ export const LOG: Record<string, LogDef> = {
   photo: { id: 'photo', time: '04:50', text: { ko: '사진 속 가운데 인물, 얼굴이 지워져 있음. 2021년 겨울.', en: 'Middle figure in the photo scratched out. Winter 2021.' } },
   cups: { id: 'cups', time: '04:51', text: { ko: '컵 두 개 — 방문자가 있었다.', en: 'Two cups — there was a visitor.' } },
   chain: { id: 'chain', time: '04:52', text: { ko: '체인과 창문 모두 안에서 잠김. 밀실.', en: 'Chain and window both locked from inside. A closed room.' } },
+  witness4: { id: 'witness4', time: '04:53', text: { ko: '엘리스(메신저): 아래층 306호, 4시쯤 위층 문 닫히는 소리 한 번.', en: 'Ellis (chat): 306 below heard a door upstairs shut once, around four.' } },
+  ph_cal: { id: 'ph_cal', time: '04:49', text: { ko: '피해자 캘린더: 오늘 04:00, 제목 없는 일정.', en: 'Victim calendar: an untitled event today at 04:00.' } },
+  ph_chainpic: { id: 'ph_chainpic', time: '04:49', text: { ko: '피해자 사진 휴지통: 00:52 현관 체인 사진, 같은 날 삭제.', en: 'Victim photo trash: the door chain at 00:52, deleted that night.' } },
+  ph_draft: { id: 'ph_draft', time: '04:49', text: { ko: '지워진 답장: "4시에 와요. 체인은 걸어 둘게요."', en: 'Deleted reply: "Come at four. I\'ll keep the chain on."' } },
+  ph_search: { id: 'ph_search', time: '04:49', text: { ko: '피해자 검색 기록: 도어체인을 밖에서 여는 법.', en: 'Victim searched how a door chain opens from outside.' } },
   david: { id: 'david', time: '04:55', text: { ko: '데이비드: 흉터 위치가 나와 같다. 혈연 관계 없음.', en: 'David: the scar sits where mine does. No blood relation.' } },
   recorder: { id: 'recorder', time: '04:58', text: { ko: '녹음기 재생. 목소리가 나와 닮았다 — 편집 가능성.', en: 'Played the tape. The voice resembles mine — possibly edited.' } },
   noah: { id: 'noah', time: '05:03', text: { ko: '노아가 현장에 왔다. 오늘은 여기까지.', en: 'Noah came by. That is enough for tonight.' } },
@@ -400,4 +430,16 @@ export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '우유, 달걀, 반쯤 남은 케이크. 생일이었나.', en: 'Milk, eggs, half a cake. A birthday?' } },
   bed: { name: { ko: '침대', en: 'Bed' }, body: { ko: '잠든 흔적이 없다. 이불이 각 잡혀 개어져 있다.', en: 'Not slept in. The blanket is folded with corners.' } },
   tub: { name: { ko: '욕조', en: 'Bathtub' }, body: { ko: '말라 있다. 배수구 근처에 물방울 몇 개.', en: 'Dry. A few drops near the drain.' } },
+};
+
+/**
+ * Radio traffic: plays by itself while Aaron keeps working, through the radio filter, and stays readable in
+ * the case file's radio tab. A separate channel from his phone (calls, messenger): never shown in its apps.
+ */
+export const RADIO: Record<string, Line[]> = {
+  arrival: LINES.arrivalRadio,
+  witness: [
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' } },
+    { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 단톡에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' } },
+  ],
 };
