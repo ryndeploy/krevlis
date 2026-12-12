@@ -686,13 +686,14 @@ export class Chapter01 implements Layer {
   /** What the shared phone OS asks of the game, common to both phones. */
   private phoneHooks(): Omit<PhoneHooks, 'close'> {
     return {
-      changed: () => void this.autosave(),
+      // reading on the phone saves quietly: only the evidence/log notices show, never a stack of "자동 저장됨"
+      changed: () => void this.autosave(true),
       clock: () => this.clock(),
       flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
       log: (id) => {
         if (LOG[id] && !this.st.log.includes(id)) {
           this.addLog(id);
-          void this.autosave();
+          void this.autosave(true);
         }
       },
       snapshot: () => this.grabFrame(480, 853),
@@ -834,7 +835,7 @@ export class Chapter01 implements Layer {
         variant: 'table',
         hooks: {
           ...this.phoneHooks(),
-          unlocked: () => void this.autosave(),
+          unlocked: () => void this.autosave(true),
           evidence: (id) => this.secureFromPhone(id),
           hasEvidence: (id) => this.st.evidence.includes(id),
         },
@@ -863,7 +864,7 @@ export class Chapter01 implements Layer {
     if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     this.checkDavid();
     this.evidenceTag = true;
-    void this.autosave();
+    void this.autosave(true);
   }
 
   private collect(id: string): void {
@@ -1330,7 +1331,8 @@ export class Chapter01 implements Layer {
     return savesArePersistent();
   }
 
-  private async autosave(): Promise<void> {
-    await this.writeSave('auto', true);
+  /** quiet: write without the "자동 저장됨" notice (saves made while reading the phone). */
+  private async autosave(quiet = false): Promise<void> {
+    await this.writeSave('auto', !quiet);
   }
 }

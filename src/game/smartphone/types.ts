@@ -219,13 +219,19 @@ export interface PhoneData {
   store: StoreData;
 }
 
+/** A home-screen folder: a tile with the apps' small icons, opening into a panel. */
+export interface HomeFolder {
+  folder: Tx;
+  apps: AppId[];
+}
+
 /** Home screen arrangement: the two phones share icons but not their layout. */
 export interface HomeLayout {
   /** CSS background of the home screen. */
   wallpaper: string;
   /** Top of the home screen. */
   top: 'clock' | 'agenda';
-  grid: AppId[];
+  grid: (AppId | HomeFolder)[];
   dock: AppId[];
   /** Shows a search bar above the dock. */
   search: boolean;

@@ -185,7 +185,7 @@ export class SettingsPanel extends Panel {
             kind: 'slider',
             label: 'settings.sensitivity',
             min: 1,
-            max: 10,
+            max: 20,
             step: 0.5,
             get: (s) => s.controls.sensitivity,
             set: (v) => settings.update((s) => (s.controls.sensitivity = v)),

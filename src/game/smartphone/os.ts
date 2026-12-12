@@ -4,7 +4,7 @@ import type { PhoneState } from '../../systems/save';
 import { tr, type Tx } from '../text';
 import { APPS, renderApp, type AppCtx } from './apps';
 import { ICONS, icon } from './icons';
-import type { AppId, CallRec, Clue, Contact, HomeLayout, Photo, PhoneData } from './types';
+import type { AppId, CallRec, Clue, Contact, HomeFolder, HomeLayout, Photo, PhoneData } from './types';
 import './phone.css';
 
 /** What the phone asks of the game. */
@@ -506,11 +506,13 @@ export class Smartphone implements Layer {
     return h('div', { class: 'sp-home', style: { background: L.wallpaper } }, [
       top,
       h('div', { class: 'sp-home-spacer' }),
-      h('div', { class: 'sp-grid' }, L.grid.map((a) => this.appButton(a))),
+      h('div', { class: 'sp-grid' }, L.grid.map((a) => (typeof a === 'string' ? this.appButton(a) : this.folderButton(a)))),
       L.search
         ? h('button', { class: 'sp-search', type: 'button', onclick: () => this.open('chrome', 'search') }, [
             h('span', { class: 'sp-search-g', html: ICONS.search }),
-            h('span', { text: tr(UI.search) }),
+            h('span', { class: 'sp-search-text', text: tr(UI.search) }),
+            h('span', { class: 'sp-search-g', html: ICONS.mic }),
+            h('span', { class: 'sp-search-g', html: ICONS.lens }),
           ])
         : null,
       h('div', { class: 'sp-dock' }, [
@@ -523,12 +525,44 @@ export class Smartphone implements Layer {
     ]);
   }
 
-  /** Aaron's home top: date, next calendar items, unread count. */
+  /** A folder tile: the first four apps' icons in a 2x2; tapping opens a panel over the home screen. */
+  private folderButton(f: HomeFolder): HTMLElement {
+    const n = f.apps.reduce((s, a) => s + (APPS[a].badge?.(this.ctx({ app: a, page: 'main' })) ?? 0), 0);
+    const btn = h('button', { class: 'sp-app', type: 'button', 'aria-label': tr(f.folder) }, [
+      h('span', { class: 'sp-folder' }, f.apps.slice(0, 4).map((a) => h('span', { class: `sp-folder-mini sp-icon--${a}`, html: icon(a) }))),
+      h('span', { class: 'sp-label', text: tr(f.folder) }),
+      n > 0 ? h('b', { class: 'sp-badge', text: String(n) }) : null,
+    ]);
+    btn.addEventListener('click', () => {
+      audio.select();
+      const home = btn.closest('.sp-home');
+      if (!home) return;
+      const panel = h('div', { class: 'sp-folder-open' }, [
+        h('div', { class: 'sp-folder-panel' }, [h('div', { class: 'sp-folder-title', text: tr(f.folder) }), h('div', { class: 'sp-grid sp-grid--folder' }, f.apps.map((a) => this.appButton(a)))]),
+      ]);
+      panel.addEventListener('click', (e) => {
+        if (e.target === panel) panel.remove();
+      });
+      home.append(panel);
+    });
+    return btn;
+  }
+
+  /** Aaron's home top: a big clock like the phone's own clock widget (seconds ticking), the date, next calendar items. */
   private agendaWidget(): HTMLElement {
     const today = this.data.today;
     const next = this.data.calendar.filter((e) => e.day >= today && this.shows(e)).sort((a, b) => (a.day + (a.time ?? '')).localeCompare(b.day + (b.time ?? ''))).slice(0, 2);
+    const [ap, hm] = this.timeLabel(this.hooks.clock()).split(' ');
+    const sec = h('span', { class: 'sp-agenda-sec' });
+    const tick = () => {
+      if (!sec.isConnected && sec.dataset.on) return;
+      sec.dataset.on = '1';
+      sec.textContent = ':' + String(new Date().getSeconds()).padStart(2, '0');
+      setTimeout(tick, 1000 - (Date.now() % 1000));
+    };
+    tick();
     return h('button', { class: 'sp-agenda', type: 'button', onclick: () => this.open('calendar') }, [
-      h('div', { class: 'sp-agenda-time', text: this.hooks.clock() }),
+      h('div', { class: 'sp-agenda-time' }, [h('small', { text: ap ?? '' }), h('b', { text: hm ?? '' }), sec]),
       h('div', { class: 'sp-agenda-date', text: this.dateLine() }),
       ...next.map((e) => h('div', { class: 'sp-agenda-row' }, [h('i', { class: `k-${e.kind}` }), h('span', { text: `${e.day === today ? '' : this.dayLabel(e.day, false) + ' '}${e.time ?? ''} ${tr(e.title)}` })])),
     ]);

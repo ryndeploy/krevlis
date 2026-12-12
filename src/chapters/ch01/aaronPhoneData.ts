@@ -22,9 +22,16 @@ const T = (ko: string, en: string): Tx => ({ ko, en });
 export const AARON_LAYOUT: HomeLayout = {
   wallpaper: 'radial-gradient(120% 70% at 25% 15%, #1c2a2a 0%, #0b1111 55%, #050707 100%)',
   top: 'agenda',
-  grid: ['mail', 'calendar', 'notes', 'recorder', 'contacts', 'gallery', 'chrome', 'internet', 'youtube', 'store', 'settings'],
-  dock: ['phone', 'messages', 'messenger', 'camera'],
-  search: false,
+  // like a real phone: a folder for work, one row of apps, a search bar, the dock
+  grid: [
+    { folder: T('업무', 'Work'), apps: ['mail', 'calendar', 'notes', 'recorder', 'contacts'] },
+    { folder: T('도구', 'Tools'), apps: ['internet', 'store', 'settings'] },
+    'gallery',
+    'youtube',
+    'camera',
+  ],
+  dock: ['phone', 'messages', 'messenger', 'chrome'],
+  search: true,
   theme: 'teal',
 };
 

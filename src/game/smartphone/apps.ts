@@ -93,6 +93,14 @@ function iconBtn(svg: string, label: string, f: () => void): HTMLElement {
   return h('button', { class: 'sp-iconbtn', type: 'button', 'aria-label': label, title: label, html: svg, onclick: f });
 }
 
+/** "2026년 2월 14일 토요일" — the date pill in a chat room. */
+function fullDay(day: string): string {
+  const d = new Date(`${day}T00:00:00`);
+  const ko = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+  const en = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return x({ ko, en });
+}
+
 /** Sorted newest first by day + time. */
 function newest<T extends { day: string; time?: string }>(list: T[]): T[] {
   // same minute: what came later in the list (logged later) comes first
@@ -283,8 +291,8 @@ function threadList(c: AppCtx, list: Thread[], app: 'messages' | 'messenger'): H
         const n = unreadIn(c, t);
         const name = threadTitle(c, t);
         const preview = last.attach && !x(last.text) ? x(T('사진', 'Photo')) : x(last.text);
-        return h('button', { class: 'sp-thread', type: 'button', onclick: () => c.os.open(app, app === 'messages' ? 'thread' : 'chat', t.id) }, [
-          avatar(t.members.length > 1 ? '#' : name, hueOf(t.id)),
+        return h('button', { class: `sp-thread${app === 'messenger' ? ' sp-thread--mg' : ''}`, type: 'button', onclick: () => c.os.open(app, app === 'messages' ? 'thread' : 'chat', t.id) }, [
+          app === 'messenger' ? mgAvatar(name, t.id, t.members.length > 1) : avatar(t.members.length > 1 ? '#' : name, hueOf(t.id)),
           h('div', { class: 'sp-row-main' }, [h('b', { text: name + (t.members.length > 1 ? `  ${t.members.length + 1}` : '') }), h('span', { class: 'sp-row-sub sp-clip2', text: preview })]),
           h('div', { class: 'sp-thread-meta' }, [h('span', { text: last.day === c.data.today ? c.os.timeLabel(last.time) : c.os.dayLabel(last.day, false) }), n ? h('b', { class: 'sp-badge sp-badge--in', text: String(n) }) : null]),
         ]);
@@ -311,15 +319,16 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     if (m.day !== day) {
       day = m.day;
       prev = '';
-      out.push(h('div', { class: 'sp-daysep', text: c.os.dayLabel(m.day) }));
+      out.push(h('div', { class: 'sp-daysep' }, [app === 'messenger' ? h('span', { class: 'sp-daypill', text: fullDay(m.day) }) : h('span', { text: c.os.dayLabel(m.day) })]));
     }
     c.os.see(`msg:${t.id}:${m.day}${m.time}`, m);
     const mine = m.from === 'me';
     const photo = m.attach ? c.os.photos().find((p) => p.id === m.attach) : undefined;
     const readMark = mine && app === 'messenger' ? (m.unread ? String(m.unread) : m === lastMine ? x(T('읽음', 'Read')) : '') : '';
     out.push(
-      h('div', { class: `sp-msg ${mine ? 'is-me' : 'is-them'}` }, [
-        !mine && group1 && prev !== m.from ? h('div', { class: 'sp-msg-from', text: c.os.nameOf(m.from) }) : null,
+      h('div', { class: `sp-msg ${mine ? 'is-me' : 'is-them'}${!mine && app === 'messenger' ? (prev !== m.from ? ' has-av' : ' no-av') : ''}` }, [
+        !mine && app === 'messenger' && prev !== m.from ? mgAvatar(c.os.nameOf(m.from), m.from) : null,
+        !mine && (group1 || app === 'messenger') && prev !== m.from ? h('div', { class: 'sp-msg-from', text: c.os.nameOf(m.from) }) : null,
         h('div', { class: 'sp-msg-line' }, [
           h('div', { class: 'sp-bubble' }, [
             photo ? h('button', { class: 'sp-attach', type: 'button', onclick: () => c.os.open('gallery', 'view', photo.id) }, [h('img', { src: photo.src, alt: '' })]) : null,
@@ -353,8 +362,30 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     }
     e.stopPropagation();
   });
-  const box = h('div', { class: 'sp-compose' }, [field, h('button', { class: 'sp-send', type: 'button', 'aria-label': 'send', html: ICONS.send, onclick: send })]);
-  const el = page(c, threadTitle(c, t), out, { cls: `sp-convo sp-convo--${app}` });
+  let box: HTMLElement;
+  if (app === 'messenger') {
+    // like a real chat app: one rounded bar with +, the field, emoji, and # that turns into send while typing
+    field.placeholder = x(T('메시지 입력', 'Message'));
+    const right = h('button', { class: 'sp-mg-in-btn sp-mg-in-hash', type: 'button', 'aria-label': 'send', html: ICONS.hash, onclick: send });
+    field.addEventListener('input', () => {
+      const on = field.value.trim().length > 0;
+      right.classList.toggle('is-send', on);
+      right.innerHTML = on ? ICONS.send : ICONS.hash;
+    });
+    box = h('div', { class: 'sp-mg-compose' }, [
+      h('button', { class: 'sp-mg-in-btn sp-mg-in-plus', type: 'button', 'aria-label': 'attach', html: ICONS.plus }),
+      field,
+      h('button', { class: 'sp-mg-in-btn sp-mg-in-emoji', type: 'button', 'aria-label': 'emoji', html: ICONS.emoji }),
+      right,
+    ]);
+  } else {
+    box = h('div', { class: 'sp-compose' }, [field, h('button', { class: 'sp-send', type: 'button', 'aria-label': 'send', html: ICONS.send, onclick: send })]);
+  }
+  const title = threadTitle(c, t) + (app === 'messenger' && t.members.length > 1 ? `  ${t.members.length + 1}` : '');
+  const el = page(c, title, out, {
+    cls: `sp-convo sp-convo--${app}`,
+    actions: app === 'messenger' ? [iconBtn(ICONS.search, x(T('검색', 'Search')), () => {}), iconBtn(ICONS.menu, x(T('메뉴', 'Menu')), () => {})] : undefined,
+  });
   el.append(box);
   requestAnimationFrame(() => {
     const sc = el.querySelector('.sp-scroll');
@@ -392,12 +423,80 @@ function messagesApp(c: AppCtx): HTMLElement {
   });
 }
 
+/** Messenger: three tabs at the bottom like a real chat app (friends, chats, more), a pill filter on the chats. */
+function messengerShell(c: AppCtx, tab: 'friends' | 'chats' | 'more', title: string, actions: HTMLElement[], body: (HTMLElement | null)[]): HTMLElement {
+  const unread = c.data.chats.reduce((n, t) => n + unreadIn(c, t), 0);
+  const navBtn = (id: 'friends' | 'chats' | 'more', svg: string, label: Tx, badge = 0) =>
+    h('button', { class: `sp-mg-tab${tab === id ? ' is-on' : ''}`, type: 'button', 'aria-label': x(label), onclick: () => c.os.swap(id === 'chats' ? 'main' : id) }, [
+      h('span', { class: 'sp-mg-tab-ico', html: svg }),
+      badge ? h('b', { class: 'sp-mg-badge', text: badge > 99 ? '99+' : String(badge) }) : null,
+    ]);
+  return h('div', { class: 'sp-page sp-mg' }, [
+    h('div', { class: 'sp-mg-head' }, [h('h2', { text: title }), h('div', { class: 'sp-actions' }, actions)]),
+    h('div', { class: 'sp-scroll sp-mg-scroll' }, body),
+    h('div', { class: 'sp-mg-nav' }, [navBtn('friends', ICONS.person, T('친구', 'Friends')), navBtn('chats', ICONS.chat, T('채팅', 'Chats'), unread), navBtn('more', ICONS.more, T('더보기', 'More'))]),
+  ]);
+}
+
+/** A square-ish avatar like a messenger profile picture; groups get a stacked mark. */
+function mgAvatar(name: string, id: string, group = false): HTMLElement {
+  return h('span', { class: `sp-mg-av${group ? ' is-group' : ''}`, style: { filter: `hue-rotate(${hueOf(id)}deg)` }, text: group ? '' : name.slice(0, 1) }, group ? [h('i'), h('i')] : []);
+}
+
+function mgFriends(c: AppCtx): HTMLElement {
+  const list = [...c.data.contacts].filter((k) => !/^\d/.test(k.number) || k.number.startsWith('010')).sort((a, b) => x(a.name).localeCompare(x(b.name)));
+  const favs = list.filter((k) => k.fav);
+  const one = (k: Contact) => {
+    const chat = c.data.chats.find((t) => t.members.length === 1 && t.members[0] === k.id);
+    return h('button', { class: 'sp-mg-friend', type: 'button', onclick: () => (chat ? c.os.open('messenger', 'chat', chat.id) : c.os.open('contacts', 'person', k.id)) }, [
+      mgAvatar(x(k.name), k.id),
+      h('div', { class: 'sp-row-main' }, [h('b', { text: x(k.name) }), k.sub ? h('span', { class: 'sp-row-sub', text: x(k.sub) }) : null]),
+    ]);
+  };
+  const section = (title: string, rows: HTMLElement[]) => h('div', { class: 'sp-mg-sec' }, [h('div', { class: 'sp-mg-sec-title', text: title }), ...rows]);
+  return messengerShell(c, 'friends', x(T('친구', 'Friends')), [iconBtn(ICONS.search, x(T('검색', 'Search')), () => {}), iconBtn(ICONS.person_add, x(T('친구 추가', 'Add friend')), () => {}), iconBtn(ICONS.gear, x(T('설정', 'Settings')), () => {})], [
+    h('div', { class: 'sp-mg-me' }, [mgAvatar(x(c.data.owner), 'me'), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: x(T('상태메시지 없음', 'No status')) })])]),
+    favs.length ? section(x({ ko: `즐겨찾기 ${favs.length}`, en: `Favourites ${favs.length}` }), favs.map(one)) : null,
+    section(x({ ko: `친구 ${list.length}`, en: `Friends ${list.length}` }), list.map(one)),
+  ]);
+}
+
+function mgChats(c: AppCtx, filter: 'all' | 'unread'): HTMLElement {
+  const unread = c.data.chats.reduce((n, t) => n + unreadIn(c, t), 0);
+  const list = filter === 'unread' ? c.data.chats.filter((t) => unreadIn(c, t) > 0) : c.data.chats;
+  const pills = h('div', { class: 'sp-mg-pills' }, [
+    h('button', { class: `sp-mg-pill${filter === 'all' ? ' is-on' : ''}`, type: 'button', text: x(T('전체', 'All')), onclick: () => c.os.swap('main') }),
+    h('button', { class: `sp-mg-pill${filter === 'unread' ? ' is-on' : ''}`, type: 'button', onclick: () => c.os.swap('unread') }, [
+      h('span', { text: x(T('안읽음', 'Unread')) }),
+      unread ? h('b', { class: 'sp-mg-badge sp-mg-badge--inline', text: String(unread) }) : null,
+    ]),
+  ]);
+  return messengerShell(c, 'chats', x(T('채팅', 'Chats')), [iconBtn(ICONS.search, x(T('검색', 'Search')), () => {}), iconBtn(ICONS.chat_add, x(T('새 채팅', 'New chat')), () => {}), iconBtn(ICONS.gear, x(T('설정', 'Settings')), () => {})], [
+    pills,
+    ...threadList(c, list, 'messenger'),
+  ]);
+}
+
+function mgMore(c: AppCtx): HTMLElement {
+  return messengerShell(c, 'more', x(T('더보기', 'More')), [iconBtn(ICONS.gear, x(T('설정', 'Settings')), () => {})], [
+    h('div', { class: 'sp-mg-me sp-mg-me--card' }, [mgAvatar(x(c.data.owner), 'me'), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: c.data.device.number })])]),
+    group(null, [
+      row(x(T('알림', 'Notifications')), x(T('켜짐 · 무음 시간 없음', 'On · no quiet hours')), null, null),
+      row(x(T('채팅 백업', 'Chat backup')), x(T('마지막 백업 2월 9일', 'Last backup Feb 9')), null, null),
+      row(x(T('저장 공간', 'Storage')), x(T('채팅 사진 1.2GB', 'Chat photos 1.2 GB')), null, null),
+    ]),
+  ]);
+}
+
 function messengerApp(c: AppCtx): HTMLElement {
-  if (c.view.page === 'chat') {
+  const p = c.view.page;
+  if (p === 'chat') {
     const t = c.data.chats.find((th) => th.id === c.view.arg);
     return t ? conversation(c, t, 'messenger') : page(c, '', [empty(T('대화 없음', 'Not found'))]);
   }
-  return page(c, x(T('채팅', 'Chats')), threadList(c, c.data.chats, 'messenger'), { big: true });
+  if (p === 'friends') return mgFriends(c);
+  if (p === 'more') return mgMore(c);
+  return mgChats(c, p === 'unread' ? 'unread' : 'all');
 }
 
 // ================================================================ mail

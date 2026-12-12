@@ -49,32 +49,31 @@
   top: 6%;
   transform: translateX(-50%);
 }
-/* Aaron holds his phone in his right hand: low on the right, tilted, breathing with the hand */
+/* Aaron holds his phone in his right hand: low on the right, upright (never tilted), a slight breath */
 .sp-device--hand {
   /* low on the right, the nav keys still on screen; subtitles stay readable to its left */
   height: 84%;
   right: 7%;
   bottom: 3%;
-  transform-origin: 60% 100%;
   animation:
-    sp-raise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    sp-sway 6s ease-in-out 0.45s infinite;
+    sp-raise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    sp-sway 6s ease-in-out 0.4s infinite;
 }
 @keyframes sp-raise {
   from {
-    transform: translateY(60%) rotate(6deg);
+    transform: translateY(60%);
   }
   to {
-    transform: translateY(0) rotate(-2deg);
+    transform: translateY(0);
   }
 }
 @keyframes sp-sway {
   0%,
   100% {
-    transform: translateY(0) rotate(-2deg);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-5px) rotate(-1.4deg);
+    transform: translateY(-4px);
   }
 }
 /* glass glare */
@@ -1615,4 +1614,352 @@ button.sp-row:hover {
 }
 .sp-cbtn--no {
   background: #a3423d;
+}
+
+/* ---------------------------------------------------------------- messenger (laid out like a real chat app) */
+.sp-mg {
+  height: 100%;
+}
+.sp-mg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30px 10px 8px 16px;
+}
+.sp-mg-head h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+}
+.sp-mg-scroll {
+  padding: 2px 0 12px;
+}
+.sp-mg-nav {
+  flex: none;
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--sp-line);
+  background: var(--sp-bg);
+}
+.sp-mg-tab {
+  position: relative;
+  width: 46px;
+  height: 38px;
+  border: 0;
+  background: none;
+  color: var(--sp-dim);
+  cursor: pointer;
+  padding: 6px 11px;
+}
+.sp-mg-tab.is-on {
+  color: var(--sp-ink);
+}
+.sp-mg-tab.is-on .sp-mg-tab-ico svg path,
+.sp-mg-tab.is-on .sp-mg-tab-ico svg circle {
+  fill: currentColor;
+}
+.sp-mg-tab-ico {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.sp-mg-badge {
+  position: absolute;
+  top: 0;
+  left: 26px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--sp-red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.sp-mg-badge--inline {
+  position: static;
+  margin-left: 5px;
+}
+.sp-mg-pills {
+  display: flex;
+  gap: 6px;
+  padding: 2px 14px 10px;
+}
+.sp-mg-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--sp-card-2);
+  color: var(--sp-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sp-mg-pill.is-on {
+  background: var(--sp-ink);
+  color: #0b0d0d;
+}
+/* profile pictures: rounded squares, like most chat apps */
+.sp-mg-av {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 15px;
+  background: linear-gradient(150deg, #5c6f6b, #2f3a39);
+  color: #e8eeec;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.sp-mg-av.is-group {
+  background: #2a3130;
+}
+.sp-mg-av.is-group i {
+  position: absolute;
+  width: 21px;
+  height: 21px;
+  border-radius: 8px;
+  background: linear-gradient(150deg, #6d7f7b, #3a4644);
+}
+.sp-mg-av.is-group i:first-child {
+  left: 4px;
+  top: 4px;
+}
+.sp-mg-av.is-group i:last-child {
+  right: 4px;
+  bottom: 4px;
+  outline: 2px solid #2a3130;
+}
+.sp-mg-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px 14px;
+}
+.sp-mg-me .sp-mg-av {
+  width: 50px;
+  height: 50px;
+  border-radius: 19px;
+  font-size: 18px;
+}
+.sp-mg-me--card {
+  margin: 0 10px 12px;
+  border-radius: 18px;
+  background: var(--sp-card);
+  padding: 14px;
+}
+.sp-mg-sec {
+  border-top: 1px solid var(--sp-line);
+  padding: 8px 0 4px;
+}
+.sp-mg-sec-title {
+  font-size: 11.5px;
+  color: var(--sp-dim);
+  padding: 4px 16px 6px;
+}
+.sp-mg-friend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.sp-mg-friend:hover {
+  background: var(--sp-card-2);
+}
+.sp-mg .sp-card--threads {
+  background: none;
+  border-radius: 0;
+}
+.sp-thread--mg {
+  border-bottom: 0;
+  padding: 9px 16px;
+}
+.sp-thread--mg .sp-badge--in {
+  background: var(--sp-red);
+  color: #fff;
+}
+/* chat room */
+.sp-convo--messenger .sp-msg.is-them {
+  position: relative;
+  padding-left: 44px;
+}
+.sp-convo--messenger .sp-msg.is-them > .sp-mg-av {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+.sp-convo--messenger .sp-msg.has-av {
+  margin-top: 10px;
+}
+.sp-convo--messenger .sp-msg-from {
+  margin-left: 0;
+}
+.sp-convo--messenger .sp-bubble {
+  border-radius: 4px 16px 16px 16px;
+}
+.sp-convo--messenger .sp-msg.is-them.no-av .sp-bubble {
+  border-radius: 16px;
+}
+.sp-convo--messenger .sp-msg.is-me .sp-bubble {
+  border-radius: 16px 4px 16px 16px;
+}
+.sp-daypill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--sp-ink);
+  opacity: 0.8;
+}
+.sp-mg-compose {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 8px 8px;
+  padding: 3px 4px;
+  border: 1.5px solid rgba(228, 232, 230, 0.85);
+  border-radius: 24px;
+  background: #000;
+}
+.sp-mg-compose .sp-input {
+  background: none;
+  padding: 8px 4px;
+  border-radius: 0;
+}
+.sp-mg-in-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  padding: 5px;
+  cursor: pointer;
+}
+.sp-mg-in-plus {
+  border: 1.5px solid currentColor;
+  padding: 4px;
+}
+.sp-mg-in-emoji {
+  background: #3a3f40;
+  padding: 5px;
+}
+.sp-mg-in-hash {
+  border: 1.5px solid currentColor;
+  padding: 5px;
+}
+.sp-mg-in-hash.is-send {
+  border-color: transparent;
+  background: var(--sp-accent);
+  color: #0b1111;
+}
+
+/* ---------------------------------------------------------------- home like a real phone: big clock, folders, search bar */
+.sp-theme--teal .sp-agenda {
+  margin: 34px 6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+}
+.sp-agenda-time {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px;
+}
+.sp-agenda-time small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.sp-agenda-time b {
+  font-size: 36px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+.sp-agenda-sec {
+  font-size: 36px;
+  font-weight: 600;
+}
+.sp-theme--teal .sp-agenda-date {
+  margin: 6px 0 8px;
+}
+.sp-theme--teal .sp-agenda-row {
+  justify-content: center;
+  opacity: 0.75;
+}
+.sp-folder {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 46px;
+  height: 46px;
+  padding: 6px;
+  border-radius: 15px;
+  background: rgba(20, 24, 24, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.sp-folder-mini {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: linear-gradient(160deg, #6c8a87, #34494a);
+  color: #dfe9e7;
+}
+.sp-folder-mini svg {
+  width: 80%;
+  height: 80%;
+}
+.sp-home {
+  position: relative;
+}
+.sp-folder-open {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  animation: sp-fade 0.18s ease-out both;
+}
+.sp-folder-panel {
+  width: 82%;
+  padding: 16px 12px 8px;
+  border-radius: 26px;
+  background: rgba(34, 38, 38, 0.95);
+}
+.sp-folder-title {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.sp-grid--folder {
+  grid-template-columns: repeat(4, 1fr);
+}
+.sp-search-text {
+  flex: 1;
+  text-align: left;
 }

@@ -53,7 +53,10 @@ export interface Settings {
     voice: number;
   };
   controls: {
+    /** 1..20, default 10 (raised from 5 on 2026-12-12; old saves at the old default move up once). */
     sensitivity: number;
+    /** Set once the old default sensitivity (5) was moved to the new one. */
+    sensDefault10?: boolean;
     invertY: boolean;
     fov: number;
     keys: Record<GameAction, string>;
@@ -69,7 +72,8 @@ export function defaultSettings(): Settings {
     graphics: { renderScale: 1, displayMode: 'windowed', vsync: 'on', quality: 'high', brightness: 1 },
     audio: { master: 80, music: 60, sfx: 70, ambience: 75, voice: 80 },
     controls: {
-      sensitivity: 5,
+      sensitivity: 10,
+      sensDefault10: true,
       invertY: false,
       fov: 75,
       keys: {
@@ -140,6 +144,8 @@ class SettingsStore {
           ...defaults.controls,
           ...parsed.controls,
           keys: { ...defaults.controls.keys, ...parsed.controls?.keys },
+          // the default went from 5 to 10: someone still on the old default gets the new one, once
+          ...(!parsed.controls?.sensDefault10 ? { sensitivity: parsed.controls?.sensitivity === 5 || parsed.controls?.sensitivity === undefined ? 10 : parsed.controls.sensitivity, sensDefault10: true } : {}),
         },
         language: parsed.language === 'en' || parsed.language === 'ko' ? parsed.language : defaults.language,
       };
