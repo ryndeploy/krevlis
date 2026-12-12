@@ -8,7 +8,6 @@ const MH = 900;
 
 interface BloodMap {
   canvas: HTMLCanvasElement; // R density · G height (blurred) · B wetness
-  drips: { x: number; y: number }[]; // uv origins (y up), at the foot of chosen strokes
 }
 
 let prepared: Promise<BloodMap> | null = null;
@@ -102,8 +101,7 @@ async function buildMap(): Promise<BloodMap> {
   blob(w, hx, hy, size * 0.35, 0.25, r);
   // a few flecks
   for (let k = 0; k < 26; k++) {
-    const above = r() < 0.6;
-    const fy = above ? base - size * (0.85 + r() * 0.3) : base + size * (0.5 + r() * 0.4);
+    const fy = base - size * (0.85 + r() * 0.3); // above the line only
     blob(d, MW * 0.15 + r() * MW * 0.7, fy, 1 + r() * 3.5, 0.5 + r() * 0.5, r);
   }
 
@@ -126,10 +124,7 @@ async function buildMap(): Promise<BloodMap> {
   }
   og.putImageData(id, 0, 0);
 
-  // drips start at the lowest wet stroke under two chosen glyphs ("묻", "둬" in Korean)
-  const pick = [Math.floor(glyphs.length * 0.68), glyphs.length - 1].map((i) => boxes[Math.min(boxes.length - 1, i)]);
-  const drips = pick.map((b, j) => lowestStroke(D, b.cx + (j ? -0.12 : 0.08) * (b.x1 - b.x0), Math.round(base - size * 0.8), Math.round(base + size * 0.42)));
-  return { canvas: out, drips };
+return { canvas: out };
 }
 
 function canvas2d(): HTMLCanvasElement {
@@ -149,21 +144,6 @@ function blob(g: CanvasRenderingContext2D, x: number, y: number, rad: number, a:
   g.restore();
 }
 
-/** The lowest dense pixel in the column at x (searching a few columns around it), as uv. */
-function lowestStroke(alpha: Uint8ClampedArray, x: number, yMin: number, yMax: number): { x: number; y: number } {
-  let best: { x: number; y: number } | null = null;
-  for (let dx = -10; dx <= 10; dx += 2) {
-    const cx = Math.round(Math.min(MW - 1, Math.max(0, x + dx)));
-    for (let y = Math.min(MH - 1, yMax); y > yMin; y--) {
-      if (alpha[(y * MW + cx) * 4 + 3] > 200) {
-        const uvY = 1 - y / MH + 0.018; // start inside the stroke, so the run leaves from it
-        if (!best || uvY < best.y) best = { x: cx / MW, y: uvY };
-        break;
-      }
-    }
-  }
-  return best ?? { x: x / MW, y: 0.42 };
-}
 
 // ------------------------------------------------------------------ shader
 
@@ -183,8 +163,6 @@ uniform float uSpot;     // beam radius (uv, aspect-corrected)
 uniform float uAmb;
 uniform float uFade;
 uniform float uTime;
-uniform vec4 uDrip[2];   // x, y (uv, y up), max length, half width
-uniform float uDripAt[2];
 const float ASPECT = 1.7778;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -195,26 +173,9 @@ float noise(vec2 p) {
 }
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-// blood density / height / wetness at uv, drips included
+// blood density / height / wetness at uv
 vec3 blood(vec2 uv) {
-  vec3 m = texture2D(uMask, uv).rgb;
-  for (int i = 0; i < 2; i++) {
-    vec4 d = uDrip[i];
-    float t = max(0.0, uTime - uDripAt[i]);
-    float len = d.z * (1.0 - exp(-t * 0.45)) * step(0.001, t);
-    float dy = d.y - uv.y;
-    float wob = sin(dy * 55.0 + float(i) * 3.0) * 0.0012;
-    float dx = abs(uv.x - d.x - wob) * ASPECT;
-    if (dy > -0.01 && dy < len + 0.012) {
-      float k = clamp(dy / max(len, 1e-4), 0.0, 1.0);
-      float wdt = d.w * mix(1.0, 0.55, k);
-      float body = (1.0 - smoothstep(wdt * 0.55, wdt, dx)) * step(0.0, dy) * step(dy, len);
-      float tip = 1.0 - smoothstep(d.w * 0.6, d.w * 1.15, length(vec2(dx, (uv.y - (d.y - len)) * 1.4)));
-      float c = max(body, tip * step(0.002, len));
-      m = max(m, vec3(c, c * 0.85, c));
-    }
-  }
-  return m;
+  return texture2D(uMask, uv).rgb;
 }
 
 void main() {
@@ -271,7 +232,7 @@ void main() {
 
 /**
  * BLOOD WRITING — the sentence on the wall, lit by a slow torch beam that finds
- * it word by word; only two strokes are still wet enough to run.
+ * it word by word.
  */
 export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number, t1: number): Promise<void> {
   const map = await prepareBloodWall();
@@ -305,7 +266,6 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
   const maskTex = new THREE.CanvasTexture(map.canvas);
   maskTex.colorSpace = THREE.NoColorSpace;
 
-  const drips = map.drips;
   const uniforms = {
     uWall: { value: wallTex },
     uMask: { value: maskTex },
@@ -315,13 +275,6 @@ export async function bloodWallShot(ctx: ShotCtx, layer: HTMLElement, t0: number
     uAmb: { value: 0.035 },
     uFade: { value: 0 },
     uTime: { value: 0 },
-    uDrip: {
-      value: [
-        new THREE.Vector4(drips[0].x, drips[0].y, 0.12, 0.0062),
-        new THREE.Vector4(drips[1].x, drips[1].y, 0.21, 0.0075),
-      ],
-    },
-    uDripAt: { value: [2.6, 4.1] },
   };
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
