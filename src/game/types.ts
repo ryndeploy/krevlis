@@ -43,6 +43,11 @@ export interface EvidenceDef {
   place?: Tx;
   /** Full write-up for the detail view and the inspect panel. */
   detail: Tx;
+  /**
+   * Required to move on (see game/progress.ts). Only what the story cannot be
+   * understood without; everything else is optional and never blocks progress.
+   */
+  required?: boolean;
 }
 
 export interface LogDef {

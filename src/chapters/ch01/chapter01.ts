@@ -27,6 +27,7 @@ import { loadAssets, mergeStats } from '../../game/assets';
 import { mergeLevel } from '../../game/mergeLevel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
+import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
@@ -83,6 +84,9 @@ export class Chapter01 implements Layer {
   private pending: (() => Promise<void>)[] = [];
   private runningEvent = false;
   private noahArmed = false;
+  private noahQueued = false;
+  /** 0 hidden, 1 inventory only, 2 inventory and phone (what the HUD dock shows now). */
+  private dockState = -1;
   private pause: PauseMenu | null = null;
   private panel: { close(sound?: boolean): void } | null = null;
   private expectUnlock = false;
@@ -152,6 +156,10 @@ export class Chapter01 implements Layer {
     if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this, merge: mergeStats, level: merge, loadMs };
 
     this.hud = new Hud(this.stage);
+    this.hud.onInventory = () => {
+      if (this.mode === 'play') this.openCase('items');
+    };
+    this.hud.onPhone = () => void this.openMyPhone();
     this.call = new CallCard(this.stage);
     this.call.onOpen = () => void this.openMyPhone();
     this.dialogue = new Dialogue(this.hud);
@@ -177,10 +185,11 @@ export class Chapter01 implements Layer {
   begin(): void {
     if (this.disposed) return;
     // a finished chapter loads straight to its closing card
-    if (this.st.flags.left) {
+    if (this.st.flags.left && this.canLeave()) {
       void this.endChapter();
       return;
     }
+    this.st.flags.left = false;
     // where the story stands
     const obj = this.currentObjective();
     if (obj) window.setTimeout(() => !this.disposed && this.hud.setObjective(tr(obj)), 1600);
@@ -191,9 +200,9 @@ export class Chapter01 implements Layer {
         await sleep(1800);
         await this.radio('arrival');
       });
-    } else if (this.st.flags.david && this.st.flags.tape && !this.st.flags.noahDone) {
-      this.queue(() => this.noahCue());
     }
+    // where the story stands: the bathroom beat waits for David and the key evidence
+    this.checkNoah();
     this.checkDavid();
     this.hud.setLookHint(true);
     void this.player.lock().then((ok) => !this.disposed && this.hud.setLookHint(!ok));
@@ -269,6 +278,11 @@ export class Chapter01 implements Layer {
     this.lastT = t;
     if (this.mode !== 'pause' && this.mode !== 'end') this.playTime += dt;
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
+    const dock = this.mode === 'play' && !this.dialogue.busy ? (this.hasItem('my_phone') ? 2 : 1) : 0;
+    if (dock !== this.dockState) {
+      this.dockState = dock;
+      this.hud.setDock(dock > 0, dock === 2);
+    }
     this.player.update(dt);
     this.inspect.update(dt);
     this.world.fridge.update(dt);
@@ -423,12 +437,17 @@ export class Chapter01 implements Layer {
       this.openCase('log');
       return true;
     }
-    if (e.code === 'KeyI') {
+    if (e.code === k.inventory) {
       this.openCase('items');
+      return true;
+    }
+    if (e.code === k.phone) {
+      void this.openMyPhone();
       return true;
     }
     if (e.code === 'KeyO') {
       this.hud.peekObjective();
+      this.showProgress();
       return true;
     }
     return false;
@@ -516,6 +535,7 @@ export class Chapter01 implements Layer {
   private inventoryItems(): InventoryItem[] {
     const missed = this.st.calls.filter((c) => c.status === 'missed').length;
     return this.st.inventory
+      .filter((e) => e.id !== 'my_phone') // the phone is its own tool (HUD button, key), never an inventory entry
       .map((e) => {
         const d = ITEMS_BY_ID.get(e.id);
         if (!d) return null;
@@ -832,6 +852,7 @@ export class Chapter01 implements Layer {
     this.st.evidenceAt[id] = LOG[id]?.time ?? this.clock();
     audio.pickup();
     if (LOG[id]) this.addLog(id);
+    if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     this.checkDavid();
     this.evidenceTag = true;
     void this.autosave();
@@ -845,6 +866,7 @@ export class Chapter01 implements Layer {
     audio.pickup();
     this.inspect.markCollected();
     if (LOG[id]) this.addLog(id);
+    if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     if (id === 'body') this.queue(async () => {
       await sleep(9000);
       await this.radio('witness');
@@ -932,12 +954,51 @@ export class Chapter01 implements Layer {
   }
 
   private async useStairs(): Promise<void> {
-    if (!this.st.flags.noahDone) {
+    if (!this.canLeave()) {
       audio.locked();
+      const pr = this.progress();
+      const lines = pr.requiredDone ? [t('prog.blocked')] : [t('prog.missing'), t('prog.blocked')];
+      this.hud.showProgress(pr.required.have, pr.required.total, lines, 'block', 6500);
       await this.say([{ who: 'self', text: OBSERVATIONS.stairs.body }]);
       return;
     }
     await this.endChapter();
+  }
+
+  // ================================================================ progress lock
+
+  private progress() {
+    return chapterProgress(this.st, EVIDENCE, Object.keys(OBSERVATIONS));
+  }
+
+  /** Leaving the scene needs every required piece of evidence and the story beat they unlock. */
+  private canLeave(): boolean {
+    return this.progress().requiredDone && !!this.st.flags.noahDone;
+  }
+
+  /** O key: the panel with the current count, and what it means. */
+  private showProgress(): void {
+    const pr = this.progress();
+    const line = this.canLeave() ? t('prog.complete') : pr.requiredDone ? '' : t('prog.left').replace('{n}', String(pr.required.total - pr.required.have));
+    this.hud.showProgress(pr.required.have, pr.required.total, line ? [line] : [], this.canLeave() ? 'done' : 'info', 4500);
+  }
+
+  private requiredSecured(): void {
+    const pr = this.progress();
+    if (pr.requiredDone) {
+      this.st.flags.requiredDone = true;
+      this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.allFound')], 'done', 6000);
+      this.checkNoah();
+    } else this.hud.showProgress(pr.required.have, pr.required.total, [], 'info', 3500);
+    void this.autosave();
+  }
+
+  /** The next story beat (the sound from the bathroom) opens once the key evidence and David's call are in. */
+  private checkNoah(): void {
+    const f = this.st.flags;
+    if (f.noahDone || this.noahQueued || !f.david || !f.tape || !this.progress().requiredDone) return;
+    this.noahQueued = true;
+    this.queue(() => this.noahCue());
   }
 
   private markExamined(id: string): void {
@@ -1095,7 +1156,7 @@ export class Chapter01 implements Layer {
     this.addLog('david');
     this.setObjective();
     await this.autosave();
-    if (this.st.flags.tape) await this.noahCue();
+    this.checkNoah();
   }
 
   private async playTape(): Promise<void> {
@@ -1114,7 +1175,7 @@ export class Chapter01 implements Layer {
     this.inspect.close();
     this.setObjective();
     void this.autosave();
-    if (this.st.flags.david) this.queue(() => this.noahCue());
+    this.checkNoah();
   }
 
   private async noahCue(): Promise<void> {
@@ -1162,10 +1223,17 @@ export class Chapter01 implements Layer {
     this.addLog('noah');
     await this.say(LINES.noahGone);
     this.setObjective();
+    const pr = this.progress();
+    this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.complete')], 'done', 6500);
     await this.autosave();
   }
 
   private async endChapter(): Promise<void> {
+    // the one way out: nothing (stairs, a loaded save, a stale flag) skips the evidence lock
+    if (!this.canLeave()) {
+      this.st.flags.left = false;
+      return;
+    }
     this.st.flags.left = true;
     this.addLog('leave', false);
     this.mode = 'end';
@@ -1178,13 +1246,14 @@ export class Chapter01 implements Layer {
     audio.step('concrete', 0.7);
     await sleep(1400);
     await this.writeSave('auto', true, 'end');
-    const ev = this.st.evidence.length;
+    const pr = this.progress();
     this.endRoot = h('div', { class: 'ch-end' }, [
       h('div', { class: 'ch-end-label', i18n: 'end.label' }),
       h('div', { class: 'ch-end-title', i18n: 'chapter.ch01' }),
       h('div', { class: 'ch-end-rule' }),
       h('div', { class: 'ch-end-stats' }, [
-        h('div', {}, [h('span', { i18n: 'end.evidence' }), h('b', { text: `${ev} / ${EVIDENCE.length}` })]),
+        h('div', {}, [h('span', { i18n: 'end.required' }), h('b', { text: `${pr.required.have} / ${pr.required.total}` })]),
+        h('div', {}, [h('span', { i18n: 'end.optional' }), h('b', { text: `${pr.optional.have} / ${pr.optional.total}` })]),
         h('div', {}, [h('span', { i18n: 'end.time' }), h('b', { text: formatPlayTime(this.playTime) })]),
       ]),
       h('div', { class: 'ch-end-next', i18n: 'end.next' }),

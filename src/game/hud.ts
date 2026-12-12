@@ -3,6 +3,12 @@ import { applyI18n, t } from '../i18n';
 import { settings, keyLabel } from '../systems/settings';
 
 export type Speaker = 'self' | 'radio' | 'phone' | 'tape' | 'noah';
+export type ProgressTone = 'info' | 'block' | 'done';
+
+const ICON_BAG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4.6C9 3.7 9.7 3 10.6 3h2.8c.9 0 1.6.7 1.6 1.6V6"/><path d="M6.5 8.5C6.5 7.1 7.6 6 9 6h6c1.4 0 2.5 1.1 2.5 2.5V19c0 1.1-.9 2-2 2h-7c-1.1 0-2-.9-2-2z"/><path d="M8.8 13.5h6.4v4H8.8z"/><path d="M10.5 10h3"/></svg>';
+const ICON_PHONE =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.8" width="10" height="18.4" rx="2"/><path d="M10.8 5.4h2.4"/><circle cx="12" cy="18.1" r=".7"/></svg>';
 
 /**
  * In-game overlay: crosshair, interact prompt, subtitles, objective line,
@@ -23,6 +29,17 @@ export class Hud {
   private notices: HTMLElement;
   private lookHint: HTMLElement;
   private objTimer = 0;
+  private prog: HTMLElement;
+  private progCount: HTMLElement;
+  private progPips: HTMLElement;
+  private progMsg: HTMLElement;
+  private progTimer = 0;
+  private dock: HTMLElement;
+  private dockInv: HTMLButtonElement;
+  private dockPhone: HTMLButtonElement;
+  /** Clicks on the HUD's own buttons (the game wires these). */
+  onInventory: () => void = () => {};
+  onPhone: () => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.dot = h('div', { class: 'g-dot' });
@@ -37,7 +54,28 @@ export class Hud {
     this.objective = h('div', { class: 'g-obj' }, [h('div', { class: 'g-obj-label', i18n: 'game.objective' }), this.objectiveText]);
     this.notices = h('div', { class: 'g-notices' });
     this.lookHint = h('div', { class: 'g-look', i18n: 'game.clickToLook' });
-    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, this.objective, this.notices, this.sub, this.lookHint]);
+    // investigation progress: counts only, never which item or where
+    this.progCount = h('span', { class: 'g-prog-count' });
+    this.progPips = h('div', { class: 'g-prog-pips' });
+    this.progMsg = h('div', { class: 'g-prog-msg' });
+    this.prog = h('div', { class: 'g-prog', role: 'status' }, [
+      h('div', { class: 'g-prog-head' }, [h('span', { class: 'g-prog-label', i18n: 'prog.label' }), h('span', { class: 'g-prog-what', i18n: 'prog.required' }), this.progCount]),
+      this.progPips,
+      this.progMsg,
+    ]);
+    // INVENTORY and PHONE: two separate tools, side by side, bottom right
+    const tool = (cls: string, icon: string, label: string) => {
+      const b = h('button', { class: `g-tool ${cls}`, type: 'button' }) as HTMLButtonElement;
+      b.innerHTML = icon;
+      b.append(h('span', { class: 'g-tool-name', i18n: label }), h('span', { class: 'g-tool-tip' }));
+      return b;
+    };
+    this.dockInv = tool('g-tool--inv', ICON_BAG, 'hud.inventory');
+    this.dockPhone = tool('g-tool--phone', ICON_PHONE, 'hud.phone');
+    this.dockInv.addEventListener('click', () => this.onInventory());
+    this.dockPhone.addEventListener('click', () => this.onPhone());
+    this.dock = h('div', { class: 'g-dock' }, [this.dockInv, this.dockPhone]);
+    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, this.objective, this.prog, this.notices, this.sub, this.lookHint, this.dock]);
     applyI18n(this.root);
     parent.append(this.root);
   }
@@ -93,6 +131,40 @@ export class Hud {
     window.setTimeout(() => el.remove(), 3200);
   }
 
+  /**
+   * The investigation progress panel: required evidence secured over the total,
+   * with optional message lines. Shows for `ms` (0 = until hidden).
+   */
+  showProgress(have: number, total: number, lines: string[] = [], tone: ProgressTone = 'info', ms = 6000): void {
+    this.progCount.textContent = `${have} / ${total}`;
+    this.progPips.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < have ? 'is-have' : '' })));
+    this.progMsg.replaceChildren(...lines.map((l) => h('div', { text: l })));
+    this.prog.dataset.tone = tone;
+    this.prog.classList.remove('is-new');
+    void this.prog.offsetWidth;
+    this.prog.classList.add('is-on', 'is-new');
+    clearTimeout(this.progTimer);
+    if (ms > 0) this.progTimer = window.setTimeout(() => this.prog.classList.remove('is-on'), ms);
+  }
+
+  hideProgress(): void {
+    clearTimeout(this.progTimer);
+    this.prog.classList.remove('is-on');
+  }
+
+  /** Shows or hides the INVENTORY / PHONE buttons; `phone` false while Aaron has no phone. */
+  setDock(on: boolean, phone = true): void {
+    this.dock.classList.toggle('is-on', on);
+    this.dockPhone.hidden = !phone;
+    const keys = settings.get().controls.keys;
+    const tip = (b: HTMLElement, name: string, key: string) => {
+      b.querySelector('.g-tool-tip')!.textContent = `${t(name as 'hud.phone')} · ${keyLabel(key)}`;
+      b.setAttribute('aria-label', `${t(name as 'hud.phone')} (${keyLabel(key)})`);
+    };
+    tip(this.dockInv, 'hud.inventory', keys.inventory);
+    tip(this.dockPhone, 'hud.phone', keys.phone);
+  }
+
   setLookHint(on: boolean): void {
     this.lookHint.classList.toggle('is-on', on);
   }
@@ -105,6 +177,7 @@ export class Hud {
 
   dispose(): void {
     clearTimeout(this.objTimer);
+    clearTimeout(this.progTimer);
     this.root.remove();
   }
 }

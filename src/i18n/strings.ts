@@ -119,6 +119,8 @@ export const STRINGS = {
     'key.flashlight': '손전등',
     'key.caseBoard': '사건 보드',
     'key.notebook': '수첩',
+    'key.inventory': '인벤토리',
+    'key.phone': '휴대폰',
 
     'settings.language': '언어',
 
@@ -138,6 +140,17 @@ export const STRINGS = {
     'game.logAdded': '수사 기록 갱신',
     'game.objective': '목표',
     'game.saved': '자동 저장됨',
+    'hud.inventory': '인벤토리',
+    'hud.phone': '휴대폰',
+    'prog.label': '수사 진행',
+    'prog.required': '필수 증거',
+    'prog.missing': '아직 확인하지 않은 단서가 있습니다.',
+    'prog.blocked': '현장 조사를 마치기 전에는 이동할 수 없습니다.',
+    'prog.allFound': '필수 증거가 모두 확보되었습니다.',
+    'prog.complete': '현장 조사가 완료되었습니다. 이동할 수 있습니다.',
+    'prog.left': '남은 필수 증거 {n}개',
+    'end.required': '필수 증거',
+    'end.optional': '선택 증거',
     'game.flashlight': '손전등',
 
     'inspect.evidence': '증거',
@@ -387,6 +400,8 @@ export const STRINGS = {
     'key.flashlight': 'Flashlight',
     'key.caseBoard': 'Case board',
     'key.notebook': 'Notebook',
+    'key.inventory': 'Inventory',
+    'key.phone': 'Phone',
 
     'settings.language': 'Language',
 
@@ -406,6 +421,17 @@ export const STRINGS = {
     'game.logAdded': 'Case log updated',
     'game.objective': 'Objective',
     'game.saved': 'Autosaved',
+    'hud.inventory': 'Inventory',
+    'hud.phone': 'Phone',
+    'prog.label': 'Investigation',
+    'prog.required': 'Key evidence',
+    'prog.missing': 'There are clues you have not checked yet.',
+    'prog.blocked': 'You cannot leave before the scene has been examined.',
+    'prog.allFound': 'All key evidence secured.',
+    'prog.complete': 'Scene examined. You can move on.',
+    'prog.left': '{n} key items still missing',
+    'end.required': 'Key evidence',
+    'end.optional': 'Other evidence',
     'game.flashlight': 'Flashlight',
 
     'inspect.evidence': 'EVIDENCE',

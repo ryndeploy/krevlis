@@ -24,6 +24,7 @@ export const N = {
 export const EVIDENCE: EvidenceDef[] = [
   {
     id: 'scrawl',
+    required: true,
     place: { ko: '거실 벽 — 침실 문 옆', en: 'Living room wall, by the bedroom door' },
     no: 'E-01',
     name: { ko: '벽의 문장', en: 'Words on the wall' },
@@ -35,6 +36,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'body',
+    required: true,
     place: { ko: '거실 바닥', en: 'Living room floor' },
     no: 'E-02',
     name: { ko: '피해자 — 네이선 콜', en: 'Victim — Nathan Cole' },
@@ -46,6 +48,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'idcard',
+    required: true,
     place: { ko: '시신 옆 바닥', en: 'Floor beside the body' },
     no: 'E-03',
     name: { ko: '신분증', en: 'ID card' },
@@ -101,6 +104,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'chain',
+    required: true,
     place: { ko: '현관 안쪽', en: 'Inside the front door' },
     no: 'E-08',
     name: { ko: '현관 도어 체인', en: 'Door chain' },
@@ -112,6 +116,7 @@ export const EVIDENCE: EvidenceDef[] = [
   },
   {
     id: 'recorder',
+    required: true,
     place: { ko: '침실 협탁', en: 'Bedside table' },
     no: 'E-09',
     name: { ko: '휴대용 녹음기', en: 'Cassette recorder' },

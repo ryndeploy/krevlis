@@ -15,7 +15,9 @@ export type GameAction =
   | 'interact'
   | 'flashlight'
   | 'caseBoard'
-  | 'notebook';
+  | 'notebook'
+  | 'inventory'
+  | 'phone';
 
 export const GAME_ACTIONS: GameAction[] = [
   'moveForward',
@@ -28,6 +30,8 @@ export const GAME_ACTIONS: GameAction[] = [
   'flashlight',
   'caseBoard',
   'notebook',
+  'inventory',
+  'phone',
 ];
 
 /** Keys reserved for menus/system and therefore not bindable. */
@@ -81,6 +85,8 @@ export function defaultSettings(): Settings {
         flashlight: 'KeyF',
         caseBoard: 'Tab',
         notebook: 'KeyJ',
+        inventory: 'KeyI',
+        phone: 'KeyP',
       },
     },
     language: lang,
