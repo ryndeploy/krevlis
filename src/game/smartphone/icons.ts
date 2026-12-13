@@ -13,7 +13,8 @@ const APP: Record<AppId, string> = {
   contacts: S('<circle cx="12" cy="9" r="3.4"/><path d="M5.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/>'),
   mail: S('<rect x="3.5" y="6" width="17" height="12.5" rx="1.6"/><path d="M4 7l8 6 8-6"/>'),
   internet: S('<circle cx="12" cy="12" r="7.5"/><path d="M4.8 9.5c3.5 1.8 10.9 1.8 14.4 0M4.8 14.5c3.5-1.8 10.9-1.8 14.4 0"/><ellipse cx="12" cy="12" rx="3.4" ry="7.5"/>'),
-  chrome: S('<circle cx="12" cy="12" r="7.8"/><circle cx="12" cy="12" r="3.1"/><path d="M12 8.9h7.2M9.3 13.6l-3.6 6.2M14.7 13.6l-3.6 6.2" />'),
+  // Harbor (app id 'chrome'): a compass rose, not a real browser's mark
+  chrome: S('<circle cx="12" cy="12" r="7.8"/><path d="M12 6.2l2 5.8-2 5.8-2-5.8z"/><path d="M12 6.2l2 5.8h-4z" fill="currentColor"/>'),
   camera: S('<rect x="3.5" y="7" width="17" height="12" rx="2.2"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/><circle cx="12" cy="13" r="3.4"/>'),
   gallery: S('<rect x="4" y="4.5" width="16" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4.5 17l5-5 3.5 3.5 2.5-2.5 4 4"/>'),
   notes: S('<path d="M6 3.8h9l3.5 3.5v12.9H6z"/><path d="M14.8 3.8v3.7h3.7M8.8 11h6.6M8.8 14h6.6M8.8 17h4"/>'),
@@ -62,6 +63,14 @@ export const ICONS = {
   picture: S('<rect x="4" y="4.5" width="16" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4.5 17l5-5 3.5 3.5 2.5-2.5 4 4"/>'),
   /** Message-bar camera button. */
   cam: S('<rect x="3.5" y="6.5" width="17" height="12.5" rx="2.6"/><circle cx="12" cy="12.8" r="3.3"/><path d="M9 6.5l1-1.8h4l1 1.8"/>'),
+  /** Browser start page: the home button. */
+  house: S('<path d="M4.5 11L12 4.5l7.5 6.5V19a1 1 0 0 1-1 1H14v-5h-4v5H5.5a1 1 0 0 1-1-1z"/>'),
+  /** Browser: a feed card's share button. */
+  share: S('<circle cx="17.5" cy="6" r="2.2"/><circle cx="6.5" cy="12" r="2.2"/><circle cx="17.5" cy="18" r="2.2"/><path d="M8.5 11l7-4M8.5 13l7 4"/>'),
+  /** Browser: bookmarks. */
+  star: S('<path d="M12 4.2l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16l-4.6 2.5.9-5.2-3.8-3.6 5.2-.7z"/>'),
+  /** Browser: the clock of the history button. */
+  clock: S('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
   /** Voice message: a short waveform. */
   wave: S('<path d="M4 11v2M7 9v6M10 6v12M13 8.5v7M16 10v4M19 11.2v1.6"/>'),
   chevron: S('<path d="M9.5 6l6 6-6 6"/>'),

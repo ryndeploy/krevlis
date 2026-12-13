@@ -22,7 +22,7 @@ import picTenement from '../../assets/phone/victim/tenement.jpg';
  *   E-11 ph_photo   the West Tenements photo, middle face scratched
  *   E-12 ph_voice   voice memo 3, "문은 내가 잠갔다"
  *   E-13 ph_draft   a deleted, unsent message (messages > trash)
- *   E-14 ph_search  what he searched an hour before (Chrome)
+ *   E-14 ph_search  what he searched an hour before (Harbor, the 'chrome' app id)
  * None of it names or points at anyone; it only says he was afraid of a visitor and locked himself in.
  */
 
@@ -355,7 +355,7 @@ export const VICTIM_PHONE: PhoneData = {
   store: {
     apps: [
       { id: 'youtube', name: T('YouTube', 'YouTube'), dev: 'Google LLC', version: '19.48.3', size: '172MB', installed: '2023-04-02', about: T('동영상 감상', 'Watch videos') },
-      { id: 'chrome', name: T('Chrome', 'Chrome'), dev: 'Google LLC', version: '132.0.6834', size: '231MB', installed: '2023-04-02', about: T('웹 브라우저', 'Web browser') },
+      { id: 'chrome', name: T('하버', 'Harbor'), dev: 'Harbor Labs', version: '41.2.1', size: '214MB', installed: '2023-04-02', about: T('웹 브라우저 · seek 검색', 'Web browser · seek search') },
       { id: 'bank', name: T('그레이브힐뱅크', 'Gravehill Bank'), dev: 'Gravehill Bank', version: '5.2.1', size: '96MB', installed: '2023-04-05', about: T('계좌 조회, 이체', 'Accounts and transfers') },
       { id: 'delivery', name: T('배달이요', 'DeliverYo'), dev: 'DY Corp', version: '12.0.4', size: '84MB', installed: '2024-01-15', about: T('음식 배달', 'Food delivery') },
       { id: 'cctvview', name: T('SecuView 모바일', 'SecuView Mobile'), dev: 'SecuView', version: '3.1.0', size: '41MB', installed: '2025-06-10', about: T('경비실 CCTV 원격 보기 (회사 계정)', 'Remote booth CCTV (company account)'), perms: T('카메라, 저장공간, 알림', 'Camera, storage, notifications') },

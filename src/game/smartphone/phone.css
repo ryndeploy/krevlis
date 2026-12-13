@@ -1009,6 +1009,310 @@ button.sp-row:hover {
   padding: 12px 14px;
 }
 
+/* browser new tab, like a phone browser's start page */
+.sp-ntp {
+  background: #1f2021;
+}
+.sp-ntp .sp-scroll {
+  padding: 0 12px 16px;
+}
+.sp-ntp-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 4px;
+}
+.sp-ntp-gap {
+  flex: 1;
+}
+.sp-ntp-ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-ntp-me {
+  border-radius: 50%;
+  background: #4a5a66;
+  padding: 6px;
+}
+.sp-ntp-tabs {
+  width: 24px;
+  height: 24px;
+  margin: 0 5px;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.sp-ntp-logo {
+  margin: 22px 0 18px;
+  text-align: center;
+  font-size: 44px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #eef0ef;
+}
+.sp-ntp-search {
+  align-items: center;
+  padding: 4px 6px 4px 14px;
+  border-radius: 28px;
+  background: #303134;
+}
+.sp-ntp-search .sp-url {
+  background: none;
+  padding: 10px 4px;
+}
+.sp-ntp-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.sp-ntp-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 0;
+  border-radius: 22px;
+  background: #303134;
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.sp-ntp-pill-ic {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.sp-ntp-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 4px;
+  margin-bottom: 12px;
+  padding: 14px 6px;
+  border-radius: 18px;
+  background: #2a2b2d;
+}
+.sp-ntp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-ntp-tile-ic {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #3a3b3e;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sp-ntp-tile.is-add .sp-ntp-tile-ic {
+  padding: 10px;
+}
+.sp-ntp-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--sp-dim);
+}
+.sp-ntp-card {
+  margin-bottom: 10px;
+  padding: 12px 12px 6px;
+  border-radius: 18px;
+  background: #2a2b2d;
+}
+.sp-ntp-card-main {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.sp-ntp-card-title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.sp-ntp-card-thumb {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3d4446, #2b3032);
+  font-size: 20px;
+  color: var(--sp-dim);
+}
+.sp-ntp-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sp-ntp-src {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef0ef;
+  color: #1f2021;
+  font-size: 10px;
+  font-weight: 700;
+}
+.sp-ntp-card-from {
+  flex: 1;
+  font-size: 11px;
+  color: var(--sp-dim);
+}
+.sp-ntp-card-foot .sp-ntp-ic {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+}
+
+/* 인터넷 (the phone maker's browser): address bar on top, square tiles, a toolbar along the bottom */
+.sp-inet {
+  background: #141617;
+}
+.sp-inet-head {
+  flex: none;
+  padding: 8px 10px 6px;
+}
+.sp-inet-bar {
+  align-items: center;
+  padding: 2px 4px 2px 12px;
+  border-radius: 12px;
+  background: #26292a;
+}
+.sp-inet-bar .sp-url {
+  background: none;
+  padding: 9px 4px;
+}
+.sp-inet .sp-scroll {
+  padding: 0 12px 12px;
+}
+.sp-inet-portal {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  margin: 26px 0 22px;
+}
+.sp-inet-portal b {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #8fb6e8;
+}
+.sp-inet-portal span {
+  font-size: 15px;
+  color: var(--sp-dim);
+}
+.sp-inet-label {
+  margin: 4px 4px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sp-dim);
+}
+.sp-inet-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 6px;
+  margin-bottom: 14px;
+}
+.sp-inet-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-inet-tile-ic {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #2b3a4a;
+  color: #cfe0f5;
+  font-size: 17px;
+  font-weight: 700;
+}
+.sp-inet-tile.is-add .sp-inet-tile-ic {
+  padding: 12px;
+  background: #25282a;
+  color: var(--sp-dim);
+}
+.sp-inet-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--sp-dim);
+}
+.sp-inet-toolbar {
+  flex: none;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 6px 4px;
+  border-top: 1px solid #222526;
+  background: #141617;
+}
+.sp-inet-tool {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-inet-count {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.8px solid currentColor;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* text messages: the bar of a real phone's messages app */
 .sp-sms-compose {
   align-items: center;

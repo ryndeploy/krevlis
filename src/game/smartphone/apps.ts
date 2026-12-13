@@ -553,9 +553,68 @@ function mailApp(c: AppCtx): HTMLElement {
 
 // ================================================================ internet / chrome
 
+/**
+ * The phone maker's own browser (인터넷): a different site and a different layout from Harbor. Address bar on top,
+ * the phone maker's portal name, square quick-access tiles, the records as a list, articles as plain rows, and a
+ * toolbar along the bottom (back · forward · home · bookmarks · tabs · menu), as on that kind of browser.
+ */
+function internetStart(
+  c: AppCtx,
+  b: BrowserData,
+  urlBar: (text: string, focus?: boolean) => HTMLElement,
+  openPage: (id: string) => void,
+  focus: boolean,
+): HTMLElement {
+  const tap = () => audio.phoneUi('tab');
+  const host = (url: string) => url.replace(/^https?:\/\//, '').split('/')[0];
+  const marks = b.bookmarks.slice(0, 8).map((id) => b.pages.find((p) => p.id === id)).filter((pg): pg is NonNullable<typeof pg> => !!pg);
+  const reads = b.pages.filter((pg) => !b.bookmarks.includes(pg.id)).slice(0, 4);
+  const tabsOpen = Math.max(1, Math.min(99, new Set(b.history.filter((v) => c.os.shows(v)).map((v) => v.page)).size));
+  const bar = urlBar('', focus);
+  bar.classList.add('sp-inet-bar');
+  bar.append(h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'voice search', html: ICONS.mic, onclick: tap }));
+  const tool = (icon: string, label: string, onclick: () => void, text?: string) =>
+    h('button', { class: `sp-inet-tool${text ? ' sp-inet-count' : ''}`, type: 'button', 'aria-label': label, html: text ? '' : icon, text, onclick });
+  return h('div', { class: 'sp-page sp-inet' }, [
+    h('div', { class: 'sp-inet-head' }, [bar]),
+    h('div', { class: 'sp-scroll' }, [
+      h('div', { class: 'sp-inet-portal' }, [h('b', { text: 'Lakeline' }), h('span', { text: x(T('인터넷', 'Internet')) })]),
+      h('div', { class: 'sp-inet-label', text: x(T('빠른 실행', 'Quick access')) }),
+      h(
+        'div',
+        { class: 'sp-inet-tiles' },
+        [
+          ...marks.map((pg) =>
+            h('button', { class: 'sp-inet-tile', type: 'button', onclick: () => openPage(pg.id) }, [
+              h('span', { class: 'sp-inet-tile-ic', text: host(pg.url).slice(0, 1).toUpperCase() }),
+              h('span', { class: 'sp-inet-tile-name', text: x(pg.title) }),
+            ]),
+          ),
+          h('button', { class: 'sp-inet-tile is-add', type: 'button', onclick: tap }, [h('span', { class: 'sp-inet-tile-ic', html: ICONS.plus }), h('span', { class: 'sp-inet-tile-name', text: x(T('추가', 'Add')) })]),
+        ],
+      ),
+      h('div', { class: 'sp-card' }, [
+        row(x(T('방문 기록', 'History')), null, '›', () => c.os.open('internet', 'history')),
+        row(x(T('북마크', 'Bookmarks')), null, '›', () => c.os.open('internet', 'bookmarks')),
+        b.searches.length ? row(x(T('검색 기록', 'Search history')), null, '›', () => c.os.open('internet', 'searches')) : null,
+      ].filter((e): e is HTMLElement => !!e)),
+      reads.length ? h('div', { class: 'sp-inet-label', text: x(T('읽을거리', 'To read')) }) : null,
+      reads.length ? h('div', { class: 'sp-card' }, reads.map((pg) => row(x(pg.title), host(pg.url), null, () => openPage(pg.id)))) : null,
+    ]),
+    h('div', { class: 'sp-inet-toolbar' }, [
+      tool(ICONS.back, 'back', () => c.os.back()),
+      tool(ICONS.chevron, 'forward', tap),
+      tool(ICONS.house, 'home', tap),
+      tool(ICONS.star, x(T('북마크', 'Bookmarks')), () => c.os.open('internet', 'bookmarks')),
+      tool('', 'tabs', () => c.os.open('internet', 'history'), String(tabsOpen)),
+      tool(ICONS.menu, 'menu', () => c.os.open('internet', 'history')),
+    ]),
+  ]);
+}
+
 function browserApp(c: AppCtx, which: 'internet' | 'chrome'): HTMLElement {
   const b: BrowserData = c.data[which];
-  const name = which === 'chrome' ? 'Chrome' : x(T('인터넷', 'Internet'));
+  const name = which === 'chrome' ? x(T('하버', 'Harbor')) : x(T('인터넷', 'Internet'));
   const urlBar = (text: string, focus = false) => {
     const f = h('input', { class: 'sp-url', type: 'text', value: text, placeholder: x(T('검색어 또는 URL 입력', 'Search or type URL')) }) as HTMLInputElement;
     const go = () => {
@@ -618,26 +677,68 @@ function browserApp(c: AppCtx, which: 'internet' | 'chrome'): HTMLElement {
       ]);
     }))));
   }
-  // start page
-  const marks = b.bookmarks.slice(0, 8).map((id) => pageById(id)).filter((pg): pg is NonNullable<typeof pg> => !!pg);
-  return page(
-    c,
-    name,
-    [
-      urlBar('', p === 'search'),
-      h(
-        'div',
-        { class: 'sp-speed' },
-        marks.map((pg) => h('button', { class: 'sp-speed-item', type: 'button', onclick: () => openPage(pg.id) }, [h('span', { class: 'sp-speed-ic', text: x(pg.title).slice(0, 1) }), h('span', { text: x(pg.title) })])),
-      ),
-      h('div', { class: 'sp-card' }, [
-        row(x(T('방문 기록', 'History')), null, '›', () => c.os.open(which, 'history')),
-        row(x(T('북마크', 'Bookmarks')), null, '›', () => c.os.open(which, 'bookmarks')),
-        b.searches.length ? row(x(T('검색 기록', 'Search history')), null, '›', () => c.os.open(which, 'searches')) : null,
-      ].filter((e): e is HTMLElement => !!e)),
-    ],
-    { big: true },
+  if (which === 'internet') return internetStart(c, b, urlBar, openPage, p === 'search');
+  // Harbor's start page, laid out like a phone browser's new tab: home · profile · tab count · menu on top, the search
+  // service's name, a round search bar (mic, lens), two big buttons, the shortcut tiles, then a news feed.
+  // The search service is the game's own ("seek"), not a real brand. History and search history stay one tap
+  // away (they hold clues): they are the two big buttons, and the menu opens the bookmarks.
+  const tap = () => audio.phoneUi('tab');
+  const marks = b.bookmarks.slice(0, 7).map((id) => pageById(id)).filter((pg): pg is NonNullable<typeof pg> => !!pg);
+  const host = (url: string) => url.replace(/^https?:\/\//, '').split('/')[0];
+  const tabsOpen = Math.max(1, Math.min(99, new Set(b.history.filter((v) => c.os.shows(v)).map((v) => v.page)).size));
+  const search = urlBar('', p === 'search');
+  search.classList.add('sp-ntp-search');
+  search.querySelector('.sp-url')?.setAttribute('placeholder', x(T('seek 검색 또는 URL 입력', 'Search seek or type URL')));
+  search.append(
+    h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'voice search', html: ICONS.mic, onclick: tap }),
+    h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'lens', html: ICONS.lens, onclick: tap }),
   );
+  const big = (icon: string, label: Tx, onclick: () => void) =>
+    h('button', { class: 'sp-ntp-pill', type: 'button', onclick }, [h('span', { class: 'sp-ntp-pill-ic', html: icon }), h('span', { text: x(label) })]);
+  const tile = (glyph: string, label: string, onclick: () => void, add = false) =>
+    h('button', { class: `sp-ntp-tile${add ? ' is-add' : ''}`, type: 'button', onclick }, [
+      h('span', { class: 'sp-ntp-tile-ic', html: add ? ICONS.plus : '', text: add ? undefined : glyph }),
+      h('span', { class: 'sp-ntp-tile-name', text: label }),
+    ]);
+  // the feed: the news on the phone first, then the other saved pages that are not shortcuts
+  const feed = [...b.pages]
+    .sort((a, z) => Number(z.url.includes('/news')) - Number(a.url.includes('/news')))
+    .filter((pg) => !b.bookmarks.includes(pg.id))
+    .slice(0, 3);
+  const card = (pg: (typeof b.pages)[number]) =>
+    h('div', { class: 'sp-ntp-card' }, [
+      h('button', { class: 'sp-ntp-card-main', type: 'button', onclick: () => openPage(pg.id) }, [
+        h('b', { class: 'sp-ntp-card-title', text: x(pg.title) }),
+        h('span', { class: 'sp-ntp-card-thumb', text: host(pg.url).slice(0, 1).toUpperCase() }),
+      ]),
+      h('div', { class: 'sp-ntp-card-foot' }, [
+        h('span', { class: 'sp-ntp-src', text: host(pg.url).slice(0, 1).toUpperCase() }),
+        h('span', { class: 'sp-ntp-card-from', text: host(pg.url) }),
+        h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'share', html: ICONS.share, onclick: tap }),
+        h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'more', html: ICONS.more, onclick: tap }),
+      ]),
+    ]);
+  return h('div', { class: 'sp-page sp-ntp' }, [
+    h('div', { class: 'sp-ntp-top' }, [
+      h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': 'home', html: ICONS.house, onclick: tap }),
+      h('span', { class: 'sp-ntp-gap' }),
+      h('button', { class: 'sp-ntp-ic sp-ntp-me', type: 'button', 'aria-label': 'profile', html: ICONS.person, onclick: tap }),
+      h('button', { class: 'sp-ntp-ic sp-ntp-tabs', type: 'button', 'aria-label': 'tabs', text: String(tabsOpen), onclick: () => c.os.open(which, 'history') }),
+      h('button', { class: 'sp-ntp-ic', type: 'button', 'aria-label': x(T('북마크', 'Bookmarks')), html: ICONS.more, onclick: () => c.os.open(which, 'bookmarks') }),
+    ]),
+    h('div', { class: 'sp-scroll' }, [
+      h('div', { class: 'sp-ntp-logo', text: 'seek' }),
+      search,
+      h('div', { class: 'sp-ntp-pills' }, [
+        big(ICONS.clock, T('방문 기록', 'History'), () => c.os.open(which, 'history')),
+        b.searches.length
+          ? big(ICONS.search, T('검색 기록', 'Searches'), () => c.os.open(which, 'searches'))
+          : big(ICONS.person, T('시크릿 모드', 'Incognito'), tap),
+      ]),
+      h('div', { class: 'sp-ntp-tiles' }, [...marks.map((pg) => tile(host(pg.url).slice(0, 1).toUpperCase(), x(pg.title), () => openPage(pg.id))), tile('', x(T('새로 추가', 'Add')), tap, true)]),
+      ...feed.map(card),
+    ]),
+  ]);
 }
 
 // ================================================================ camera
@@ -1055,7 +1156,8 @@ export const APPS: Record<AppId, AppDef> = {
   contacts: { label: T('연락처', 'Contacts'), on: () => true, render: contactsApp },
   mail: { label: T('메일', 'Mail'), on: (d) => d.mail.length > 0, badge: (c) => c.data.mail.filter((m) => m.folder === 'inbox' && c.os.shows(m) && !c.os.seen(`mail:${m.id}`)).length, render: mailApp },
   internet: { label: T('인터넷', 'Internet'), on: () => true, render: (c) => browserApp(c, 'internet') },
-  chrome: { label: T('Chrome', 'Chrome'), on: () => true, render: (c) => browserApp(c, 'chrome') },
+  // 'chrome' is the data id; on the phone it is Harbor, a browser of the game's own
+  chrome: { label: T('하버', 'Harbor'), on: () => true, render: (c) => browserApp(c, 'chrome') },
   camera: { label: T('카메라', 'Camera'), on: () => true, render: cameraApp },
   gallery: { label: T('사진첩', 'Gallery'), on: () => true, render: galleryApp },
   notes: { label: T('메모', 'Notes'), on: () => true, render: notesApp },
