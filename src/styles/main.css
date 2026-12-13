@@ -3144,3 +3144,200 @@ html:lang(ko) .evp-btn {
   left: 36%;
   max-width: 1180px;
 }
+
+/* ---------------------------------------------------------------- inventory: its own window (B), a bag of fixed slots */
+.panel--inv {
+  width: 980px;
+}
+.panel--inv::before {
+  background: var(--teal);
+}
+.panel--inv .panel-body {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+.invw {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 32px;
+  padding-top: 8px;
+}
+.invw-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.invw-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 104px);
+  grid-auto-rows: 104px;
+  gap: 8px;
+  padding: 10px;
+  background: rgba(4, 6, 6, 0.7);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.6);
+}
+.invw-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(170, 190, 186, 0.22);
+  background: linear-gradient(180deg, rgba(26, 32, 32, 0.85), rgba(12, 15, 15, 0.9));
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.invw-slot.is-empty {
+  cursor: default;
+  border-style: dashed;
+  border-color: rgba(170, 190, 186, 0.08);
+  background: rgba(10, 12, 12, 0.5);
+}
+.invw-slot:not(.is-empty):hover {
+  border-color: rgba(111, 149, 146, 0.6);
+}
+.invw-slot.is-focused {
+  border-color: var(--teal);
+  background: linear-gradient(180deg, rgba(111, 149, 146, 0.28), rgba(20, 30, 30, 0.9));
+  box-shadow: 0 0 0 1px rgba(111, 149, 146, 0.35), 0 0 18px rgba(111, 149, 146, 0.18);
+}
+.invw-slot-icon {
+  width: 46px;
+  height: 46px;
+  color: var(--ink-2);
+}
+.invw-slot.is-focused .invw-slot-icon {
+  color: var(--ink);
+}
+.invw-slot-icon svg,
+.invw-big svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.invw-slot-name {
+  max-width: 94px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--serif-kr);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.invw-slot-state {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  padding: 1px 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: rgba(111, 149, 146, 0.35);
+}
+.invw-count {
+  align-self: flex-end;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+}
+.invw-detail {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #2a3130 transparent;
+}
+.invw-big {
+  width: 150px;
+  height: 150px;
+  padding: 18px;
+  margin-bottom: 14px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: radial-gradient(circle at 50% 40%, rgba(111, 149, 146, 0.16), transparent 70%);
+}
+.invw-name {
+  margin: 0 0 6px;
+  font-family: var(--serif-kr);
+  font-weight: 400;
+  font-size: 28px;
+  color: var(--ink);
+}
+.invw-state {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  border: 1px solid rgba(111, 149, 146, 0.5);
+}
+.invw-sum {
+  margin: 0 0 10px;
+  font-family: var(--serif-kr);
+  font-size: 16px;
+  color: var(--ink);
+}
+.invw-text {
+  margin: 0 0 8px;
+  font-family: var(--serif-kr);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.invw-meta {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+.invw-meta div {
+  display: flex;
+  gap: 14px;
+}
+.invw-meta span {
+  min-width: 76px;
+  color: var(--faint);
+}
+.invw-meta b {
+  font-weight: 400;
+  font-family: var(--serif-kr);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.invw-use {
+  padding: 10px 30px;
+  font-family: var(--serif-kr);
+  font-size: 16px;
+  color: var(--ink);
+  background: rgba(111, 149, 146, 0.16);
+  border: 1px solid rgba(111, 149, 146, 0.55);
+  cursor: pointer;
+}
+.invw-use:hover,
+.invw-use:focus-visible {
+  background: rgba(111, 149, 146, 0.32);
+}
+.invw-nouse {
+  font-size: 14px;
+  color: var(--faint);
+}
+.invw-none {
+  margin: 24px 0;
+  font-family: var(--mono);
+  color: var(--dim);
+}

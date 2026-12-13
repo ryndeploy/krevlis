@@ -4,9 +4,9 @@ import { audio } from '../systems/audio';
 import { settings } from '../systems/settings';
 import { Panel } from '../ui/panel';
 import { tr, type Tx } from './text';
-import type { EvidenceDef, InventoryItem, LogDef } from './types';
+import type { EvidenceDef, LogDef } from './types';
 
-export type CaseTab = 'items' | 'evidence' | 'log' | 'radio' | 'objectives';
+export type CaseTab = 'evidence' | 'log' | 'radio' | 'objectives';
 
 /** One radio transmission as it was heard: when, and its lines with who spoke. */
 export interface RadioEntry {
@@ -24,10 +24,6 @@ export interface RelatedRef {
 
 /** What the case file reads from the running chapter. */
 export interface CaseSource {
-  /** Aaron's own things (INVENTORY). */
-  items(): InventoryItem[];
-  /** Uses an item. Returns true when the case file should close (the item opens something else). */
-  useItem(id: string): boolean;
   evidence(): EvidenceDef[];
   evidenceTotal: number;
   photo(id: string): string | undefined;
@@ -43,7 +39,6 @@ export interface CaseSource {
 }
 
 const TABS: { id: CaseTab; label: StringKey }[] = [
-  { id: 'items', label: 'case.tab.items' },
   { id: 'evidence', label: 'case.tab.evidence' },
   { id: 'log', label: 'case.tab.log' },
   { id: 'radio', label: 'case.tab.radio' },
@@ -51,9 +46,9 @@ const TABS: { id: CaseTab; label: StringKey }[] = [
 ];
 
 /**
- * The case file (Tab: evidence, I: inventory, J: log). Two separate lists: INVENTORY (Aaron's own things,
- * usable) and EVIDENCE (what the scene gave up, read-only). Plus the case log and objectives.
- * Keys: ↑↓ pick, Q/E tab, ENTER use (inventory) or enlarge the photo (evidence), ESC back.
+ * The case file (Tab: evidence, J: log): what the scene gave up (read-only), the case log, the radio log and
+ * the objectives. Aaron's own things are not here: they are the inventory, a window of its own (inventory.ts).
+ * Keys: ↑↓ pick, Q/E tab, ENTER enlarge the photo (evidence), ESC / Tab / J or a click outside close.
  */
 export class CaseFile extends Panel {
   private tab: CaseTab;
@@ -68,8 +63,9 @@ export class CaseFile extends Panel {
     private src: CaseSource,
     start: CaseTab = 'evidence',
   ) {
-    super(parent, 'case.title', 'case.sub', 'CASE 0214-K', ['hint.nav', 'hint.tab', 'hint.use', 'hint.close']);
+    super(parent, 'case.title', 'case.sub', 'CASE 0214-K', ['hint.nav', 'hint.tab', 'hint.zoom', 'hint.close']);
     this.root.classList.add('panel--wide', 'panel--case');
+    this.outsideCloses = true;
     this.tab = start;
     this.tabsEl = h('div', { class: 'tabs', role: 'tablist' });
     this.content = h('div', { class: 'case-content' });
@@ -101,81 +97,10 @@ export class CaseFile extends Panel {
 
   private render(): void {
     this.items = [];
-    if (this.tab === 'items') this.renderItems();
-    else if (this.tab === 'evidence') this.renderEvidence();
+    if (this.tab === 'evidence') this.renderEvidence();
     else if (this.tab === 'log') this.renderLog();
     else if (this.tab === 'radio') this.renderRadio();
     else this.renderObjectives();
-  }
-
-  // ---------------------------------------------------------------- INVENTORY
-
-  private renderItems(): void {
-    const list = this.src.items();
-    if (list.length === 0) {
-      this.content.replaceChildren(h('p', { class: 'panel-note', text: t('inv.none') }));
-      return;
-    }
-    const detail = h('div', { class: 'case-detail inv-detail' });
-    const col = h('div', { class: 'case-list inv-grid' });
-    this.items = list.map((it, i) => {
-      const el = h('div', { class: 'inv-tile', role: 'button', title: tr(it.summary) }, [
-        h('span', { class: 'inv-tile-icon', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
-        h('span', { class: 'inv-tile-name', text: tr(it.name) }),
-        it.state && it.id === 'my_phone' ? h('i', { class: 'inv-tile-badge' }) : null,
-      ]);
-      onHover(el, () => {
-        if (i === this.index) return;
-        audio.hover();
-        this.focus(i, false, false);
-      });
-      el.addEventListener('click', () => this.focus(i, true, false));
-      el.addEventListener('dblclick', () => this.useFocused());
-      return el;
-    });
-    col.append(...this.items);
-    this.content.replaceChildren(h('div', { class: 'case-split' }, [col, detail]));
-    this.index = Math.min(this.index, list.length - 1);
-    this.focus(this.index, false);
-  }
-
-  private showItem(it: InventoryItem): void {
-    const detail = this.content.querySelector('.case-detail');
-    if (!detail) return;
-    const useBtn = it.usable
-      ? h('button', { class: 'inv-use', type: 'button', text: tr(it.useLabel ?? { ko: '사용', en: 'Use' }) })
-      : h('div', { class: 'inv-nouse', text: t('inv.noUse') });
-    if (it.usable) useBtn.addEventListener('click', () => this.useFocused());
-    detail.replaceChildren(
-      h('div', { class: 'case-d-no', text: `${t('inv.label')}  ·  ${tr(it.state ?? { ko: '소지 중', en: 'Carried' })}` }),
-      h('h3', { class: 'case-d-name', text: tr(it.name) }),
-      h('div', { class: 'inv-preview', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
-      h('div', { class: 'case-d-meta' }, [
-        h('div', {}, [h('span', { text: t('inv.where') }), h('b', { text: tr(it.place) })]),
-        h('div', {}, [h('span', { text: t('inv.when') }), h('b', { text: it.at || '—' })]),
-        it.used ? h('div', {}, [h('span', { text: t('inv.used') }), h('b', { text: String(it.used) })]) : null,
-      ]),
-      ...tr(it.detail)
-        .split('\n')
-        .map((p) => h('p', { text: p })),
-      useBtn,
-    );
-  }
-
-  private useFocused(): void {
-    if (this.tab !== 'items') return;
-    const it = this.src.items()[this.index];
-    if (!it) return;
-    if (!it.usable) {
-      audio.locked();
-      return;
-    }
-    audio.select();
-    if (this.src.useItem(it.id)) {
-      this.close(false);
-      return;
-    }
-    this.render();
   }
 
   // ---------------------------------------------------------------- EVIDENCE
@@ -348,7 +273,6 @@ export class CaseFile extends Panel {
     this.index = i;
     this.items.forEach((el, k) => el.classList.toggle('is-focused', k === i));
     if (this.tab === 'evidence') this.showDetail(this.src.evidence()[i]);
-    else if (this.tab === 'items') this.showItem(this.src.items()[i]);
     if (reveal) this.reveal(this.items[i]);
   }
 
@@ -360,22 +284,6 @@ export class CaseFile extends Panel {
     const bottom = top + el.offsetHeight;
     if (top < box.scrollTop) box.scrollTop = top;
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
-  }
-
-  /** A click outside the file (on the game behind it) puts it away. */
-  private readonly onOutside = (e: MouseEvent) => {
-    if (e.button === 0 && e.target instanceof Node && !this.root.contains(e.target)) this.close();
-  };
-
-  override open(): void {
-    super.open();
-    // on the next tick, so the click that opened it (the dock icon) does not close it again
-    setTimeout(() => document.addEventListener('mousedown', this.onOutside), 0);
-  }
-
-  override close(sound = true): void {
-    document.removeEventListener('mousedown', this.onOutside);
-    super.close(sound);
   }
 
   onKey(e: KeyboardEvent): boolean {
@@ -413,39 +321,16 @@ export class CaseFile extends Panel {
       case 'Enter':
       case 'NumpadEnter':
       case 'Space':
-        if (this.tab === 'items') this.useFocused();
-        else if (this.tab === 'evidence') {
+        if (this.tab === 'evidence') {
           const ev = this.src.evidence()[this.index];
           if (ev) this.openZoom(ev);
         }
         return true;
       case 'Escape':
       case 'Backspace':
-      case 'Tab':
-      case 'KeyJ':
-      case 'KeyI':
         this.close();
         return true;
     }
     return true;
   }
 }
-
-/**
- * Line drawings of Aaron's things, in the case-file style (thin strokes, currentColor). Used for the list
- * and, larger, as the item preview.
- */
-const ITEM_ICONS: Record<string, string> = {
-  my_phone:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="20" y="6" width="24" height="52" rx="4"/><line x1="28" y1="11" x2="36" y2="11"/><rect x="23" y="15" width="18" height="34"/><circle cx="32" cy="53" r="1.6"/></svg>',
-  flashlight:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 26h26l8-6h8v24h-8l-8-6H10z"/><line x1="18" y1="26" x2="18" y2="38"/><rect x="24" y="29" width="6" height="6"/><path d="M54 24l6-4M56 32h6M54 40l6 4" stroke-width="1.2"/></svg>',
-  keys:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="18" cy="18" r="9"/><circle cx="18" cy="18" r="3"/><path d="M24 24l22 22M38 38l4-4M42 42l4-4"/><path d="M14 27l-2 26h6l2-8h4v-4h-4l2-12"/></svg>',
-  notebook:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="16" y="8" width="34" height="48"/><line x1="22" y1="8" x2="22" y2="56"/><line x1="27" y1="20" x2="44" y2="20"/><line x1="27" y1="27" x2="44" y2="27"/><line x1="27" y1="34" x2="40" y2="34"/><path d="M12 14h6M12 24h6M12 34h6M12 44h6"/></svg>',
-  badge:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="14" width="48" height="36" rx="2"/><rect x="13" y="20" width="14" height="18"/><circle cx="20" cy="26" r="3.5"/><path d="M15 37c1-4 9-4 10 0"/><line x1="32" y1="22" x2="50" y2="22"/><line x1="32" y1="29" x2="48" y2="29"/><line x1="32" y1="36" x2="44" y2="36"/><path d="M41 43l3 2 3-2v-4l-3-1-3 1z"/></svg>',
-  default:
-    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="14" y="14" width="36" height="36"/></svg>',
-};

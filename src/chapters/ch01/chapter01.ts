@@ -7,6 +7,8 @@ import { audio, type GameAmbience } from '../../systems/audio';
 import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
+import { Inventory } from '../../game/inventory';
+import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
 import { InspectView } from '../../game/inspect';
@@ -164,7 +166,10 @@ export class Chapter01 implements Layer {
 
     this.hud = new Hud(this.stage);
     this.hud.onInventory = () => {
-      if (this.mode === 'play') this.openCase('items');
+      if (this.mode === 'play') this.openInventory();
+    };
+    this.hud.onCaseFile = () => {
+      if (this.mode === 'play') this.openCase('evidence');
     };
     this.hud.onPhone = () => void this.openMyPhone();
     this.call = new CallCard(this.stage);
@@ -457,7 +462,7 @@ export class Chapter01 implements Layer {
       return true;
     }
     if (e.code === k.inventory) {
-      this.openCase('items');
+      this.openInventory();
       return true;
     }
     if (e.code === k.phone) {
@@ -506,8 +511,6 @@ export class Chapter01 implements Layer {
 
   private caseSource(): CaseSource {
     return {
-      items: () => this.inventoryItems(),
-      useItem: (id) => this.useItem(id),
       evidence: () => this.st.evidence.map((id) => EVIDENCE_BY_ID.get(id)!).filter(Boolean),
       evidenceTotal: EVIDENCE.length,
       photo: (id) => this.st.photos[id],
@@ -528,11 +531,20 @@ export class Chapter01 implements Layer {
   }
 
   private openCase(tab: CaseTab): void {
+    this.openPanel(new CaseFile(this.stage, this.caseSource(), tab));
+  }
+
+  /** Aaron's inventory: a window of its own, apart from the case file. */
+  private openInventory(): void {
+    this.openPanel(new Inventory(this.stage, { items: () => this.inventoryItems(), useItem: (id) => this.useItem(id) }));
+  }
+
+  /** Opens a side window (case file, inventory) over the game, which waits behind it. */
+  private openPanel(p: Panel): void {
     const prev = this.mode;
     this.mode = 'panel';
     this.hud.setCrosshair(false);
     this.release();
-    const p = new CaseFile(this.stage, this.caseSource(), tab);
     audio.inspectOpen();
     this.panel = p;
     p.onClose = () => {

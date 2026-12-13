@@ -12,6 +12,11 @@ export abstract class Panel implements Layer {
   protected footer: HTMLElement;
   private closed = false;
   onClose: () => void = () => {};
+  /** When true, a click outside the panel (on the game behind it) closes it. */
+  protected outsideCloses = false;
+  private readonly onOutside = (e: MouseEvent) => {
+    if (e.button === 0 && e.target instanceof Node && !this.root.contains(e.target)) this.close();
+  };
 
   constructor(
     protected parent: HTMLElement,
@@ -45,11 +50,14 @@ export abstract class Panel implements Layer {
     this.parent.append(this.root);
     input.push(this);
     requestAnimationFrame(() => this.root.classList.add('is-open'));
+    // on the next tick, so the click that opened it (a HUD icon) does not close it again
+    if (this.outsideCloses) setTimeout(() => !this.closed && document.addEventListener('mousedown', this.onOutside), 0);
   }
 
   close(sound = true): void {
     if (this.closed) return;
     this.closed = true;
+    document.removeEventListener('mousedown', this.onOutside);
     if (sound) audio.back();
     input.remove(this);
     this.root.classList.remove('is-open');
