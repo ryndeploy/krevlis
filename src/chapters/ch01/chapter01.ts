@@ -343,6 +343,8 @@ export class Chapter01 implements Layer {
     this.updateLights(dt, t);
     this.dust?.update(dt, this.player.camera, this.world.flashlight, this.world.flashlight.intensity / 22, this.cctv.renderer);
     for (const f of this.world.animate) f(dt);
+    // the street outside the bedroom window keeps the game clock (night, dawn, a grey morning)
+    this.world.outside.setMinutes(4 * 60 + 38 + this.playTime / 60);
     this.updateFocus();
     this.checkTriggers();
     this.runQueue();

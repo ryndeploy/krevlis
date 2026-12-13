@@ -6,6 +6,7 @@ import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
 import * as P from './props';
 import { placeBlood } from './blood';
+import { buildOutside, type Outside } from './outside';
 
 /**
  * West Tenements, 3rd floor: a short corridor and apartment 307.
@@ -63,6 +64,8 @@ export interface Ch01Scene {
   staticShadows: THREE.PointLight[];
   /** Per-frame updates for small ambient motion in the level. */
   animate: ((dt: number) => void)[];
+  /** The view out of the bedroom window; follows the game clock (see outside.ts). */
+  outside: Outside;
   dispose(): void;
 }
 
@@ -282,10 +285,60 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.wall(-5.2, -3, -1.1, -3, AH, paper);
   L.box([-6.6, 0, -3.07], [-5.2, 0.9, -2.93], paper, { collide: true, shadow: false });
   L.box([-6.6, 2.1, -3.07], [-5.2, AH, -2.93], paper, { shadow: false });
-  // window: frame, glass and the dark outside
-  L.box([-6.6, 0.88, -3.1], [-5.2, 0.94, -2.86], white, { shadow: false });
-  L.box([-5.93, 0.9, -3.02], [-5.87, 2.1, -2.98], white, { shadow: false });
-  L.box([-6.6, 0.9, -3.12], [-5.2, 2.1, -3.1], L.mat({ color: 0x06090b, emissive: 0x0d1418, emissiveIntensity: 0.7, roughness: 0.1, metalness: 0.4 }), { shadow: false });
+  // window (2026-12-14): an old double-hung window. Painted casing round the opening, a deep sill and apron, the
+  // reveal lined, two sashes (the lower one on the inner track) each split by a glazing bar, a crescent latch where
+  // they meet (locked: data.ts), clear glass with frost creeping in from the edges, and the street beyond (outside.ts)
+  {
+    const paint = L.mat({ color: 0xcfcabd, roughness: 0.55 });
+    const sashPaint = L.mat({ color: 0xbdb8ab, roughness: 0.5 });
+    const brass = L.mat({ color: 0x8c7a52, roughness: 0.35, metalness: 0.8 });
+    const X0 = -6.6;
+    const X1 = -5.2;
+    const B = 0.9;
+    const T = 2.1;
+    const s = { shadow: false };
+    // casing on the room side, sill (stool) and apron under it
+    L.box([X0 - 0.09, B - 0.02, -2.93], [X0, T + 0.09, -2.905], paint, s);
+    L.box([X1, B - 0.02, -2.93], [X1 + 0.09, T + 0.09, -2.905], paint, s);
+    L.box([X0 - 0.09, T, -2.93], [X1 + 0.09, T + 0.09, -2.905], paint, s);
+    L.box([X0 - 0.12, B - 0.035, -3.0], [X1 + 0.12, B + 0.0, -2.84], paint, s);
+    L.box([X0 - 0.06, B - 0.13, -2.93], [X1 + 0.06, B - 0.035, -2.91], paint, s);
+    // reveal: the wall's thickness lined at the sides and top
+    L.box([X0, B, -3.07], [X0 + 0.015, T, -2.93], paint, s);
+    L.box([X1 - 0.015, B, -3.07], [X1, T, -2.93], paint, s);
+    L.box([X0, T - 0.015, -3.07], [X1, T, -2.93], paint, s);
+    // outer sill, sloping out under the sashes
+    L.box([X0, B, -3.1], [X1, B + 0.03, -3.0], paint, s);
+    // sashes: lower on the inner track (z -3.0 .. -2.965), upper on the outer one (z -3.04 .. -3.005)
+    const MID = 1.52;
+    const sash = (y0: number, y1: number, z0: number, z1: number, bottomRail: number, topRail: number) => {
+      const st = 0.045;
+      L.box([X0 + 0.015, y0, z0], [X0 + 0.015 + st, y1, z1], sashPaint, s);
+      L.box([X1 - 0.015 - st, y0, z0], [X1 - 0.015, y1, z1], sashPaint, s);
+      L.box([X0 + 0.015, y0, z0], [X1 - 0.015, y0 + bottomRail, z1], sashPaint, s);
+      L.box([X0 + 0.015, y1 - topRail, z0], [X1 - 0.015, y1, z1], sashPaint, s);
+      // glazing bar down the middle
+      L.box([(X0 + X1) / 2 - 0.012, y0, z0 + 0.008], [(X0 + X1) / 2 + 0.012, y1, z1 - 0.008], sashPaint, s);
+    };
+    sash(B + 0.03, MID + 0.02, -3.0, -2.965, 0.07, 0.035);
+    sash(MID - 0.02, T - 0.015, -3.04, -3.005, 0.035, 0.05);
+    // crescent latch on the meeting rail: base on the lower sash, the cam over the upper one
+    L.box([-5.93, MID + 0.02, -2.995], [-5.87, MID + 0.032, -2.968], brass, s);
+    L.box([-5.92, MID + 0.032, -3.01], [-5.88, MID + 0.04, -2.985], brass, s);
+    L.box([-5.875, MID + 0.032, -2.982], [-5.86, MID + 0.05, -2.972], brass, s);
+    // glass: clear, a faint cool tint, and frost/grime creeping in from the edges of each pane
+    const glass = L.mat({ color: 0x9fb2b8, roughness: 0.06, metalness: 0.0, transparent: true, opacity: 0.12, depthWrite: false });
+    const frost = L.mat({ map: P.frostTexture(L), color: 0xd8e0e2, roughness: 0.9, transparent: true, opacity: 0.55, depthWrite: false });
+    const pane = (x0: number, x1: number, y0: number, y1: number, z: number) => {
+      L.box([x0, y0, z - 0.002], [x1, y1, z + 0.002], glass, s);
+      L.box([x0, y0, z + 0.0025], [x1, y1, z + 0.003], frost, s);
+    };
+    const xm = (X0 + X1) / 2;
+    for (const [a, b] of [[X0 + 0.06, xm - 0.012], [xm + 0.012, X1 - 0.06]] as const) {
+      pane(a, b, B + 0.1, MID - 0.015, -2.9825);
+      pane(a, b, MID + 0.015, T - 0.065, -3.0225);
+    }
+  }
   anchors.window = L.proxy([-5.9, 1.5, -2.85], [1.4, 1.2, 0.2]);
   focus.window = new THREE.Vector3(-5.9, 1.5, -3.0);
   // inner face of the corridor wall inside the flat: wallpaper skin
@@ -857,6 +910,10 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // no power in the flat: the fridge's light stays dark when it is opened
   fridge.setPower(false);
 
+  // the street beyond the bedroom window (final coordinates, left alone by the widening)
+  const outside = buildOutside(scene, L);
+  animate.push(outside.update);
+
   // the flat is 2 m wider than it was first laid out: move / stretch everything west of the split line
   widenFlat(L, scene, focus);
   focus.scrawl.x = SCRAWL_X;
@@ -885,6 +942,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     noah,
     spares,
     animate,
+    outside,
     dispose() {
       L.dispose();
       scene.clear();

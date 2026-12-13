@@ -40,6 +40,46 @@ const MONO = '"IBM Plex Mono", monospace';
 
 // ---------------------------------------------------------------- surfaces
 
+/**
+ * Frost and grime on a cold window pane (2026-12-14): clear in the middle, a white rime creeping in from the edges,
+ * thickest along the bottom, with a few feathered crystal streaks. Alpha carries it; the glass stays see-through.
+ */
+export function frostTexture(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 256, 256, (c) => {
+    const W = 256;
+    let seed = 1234;
+    const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    c.clearRect(0, 0, W, W);
+    for (let i = 0; i < 9000; i++) {
+      const x = r() * W;
+      const y = r() * W;
+      // distance in from the nearest edge (0 at the edge), the bottom counting double
+      const d = Math.min(x, W - x, y * 1.6, (W - y) * 0.6) / W;
+      const a = Math.max(0, 0.5 - d * 3.2) * (0.5 + r() * 0.5);
+      if (a <= 0.01) continue;
+      c.fillStyle = `rgba(235,242,245,${a.toFixed(3)})`;
+      c.fillRect(x, y, 1 + r() * 2, 1 + r() * 2);
+    }
+    // feathered streaks growing in from the bottom corners
+    c.strokeStyle = 'rgba(240,246,248,0.35)';
+    c.lineWidth = 1;
+    for (let i = 0; i < 26; i++) {
+      let x = r() < 0.5 ? r() * 60 : W - r() * 60;
+      let y = W - r() * 30;
+      let ang = -Math.PI / 2 + (x < W / 2 ? 0.6 : -0.6) * r();
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 6; k++) {
+        x += Math.cos(ang) * 7;
+        y += Math.sin(ang) * 7;
+        ang += (r() - 0.5) * 0.7;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  });
+}
+
 export function woodFloor(L: LevelBuilder, rx: number, rz: number): THREE.CanvasTexture {
   return canvasTex(
     L,
