@@ -56,6 +56,14 @@ export const ICONS = {
   plus: S('<path d="M12 5v14M5 12h14"/>'),
   emoji: S('<circle cx="12" cy="12" r="8"/><circle cx="9.3" cy="10.3" r=".9" fill="currentColor"/><circle cx="14.7" cy="10.3" r=".9" fill="currentColor"/><path d="M8.8 14.2c1.8 1.8 4.6 1.8 6.4 0"/>'),
   hash: S('<path d="M9.5 4.5L8 19.5M16 4.5l-1.5 15M5 9h14M4.5 15h14"/>'),
+  /** Sticker: a small smiling face in a shopping-bag outline, as on the text-message bar. */
+  sticker: S('<path d="M5.5 8.5h13l-1 10.5c-.1.9-.8 1.5-1.7 1.5H8.2c-.9 0-1.6-.6-1.7-1.5z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/><circle cx="10" cy="12.6" r=".8" fill="currentColor"/><circle cx="14" cy="12.6" r=".8" fill="currentColor"/><path d="M9.6 15.4c1.3 1.2 3.5 1.2 4.8 0"/>'),
+  /** Message-bar picture button: a framed picture (the gallery). */
+  picture: S('<rect x="4" y="4.5" width="16" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4.5 17l5-5 3.5 3.5 2.5-2.5 4 4"/>'),
+  /** Message-bar camera button. */
+  cam: S('<rect x="3.5" y="6.5" width="17" height="12.5" rx="2.6"/><circle cx="12" cy="12.8" r="3.3"/><path d="M9 6.5l1-1.8h4l1 1.8"/>'),
+  /** Voice message: a short waveform. */
+  wave: S('<path d="M4 11v2M7 9v6M10 6v12M13 8.5v7M16 10v4M19 11.2v1.6"/>'),
   chevron: S('<path d="M9.5 6l6 6-6 6"/>'),
   trash: S('<path d="M5 7h14M9.5 7V4.8h5V7M7 7l1 12.5h8L17 7"/>'),
   // in-call screen

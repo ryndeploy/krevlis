@@ -1009,6 +1009,65 @@ button.sp-row:hover {
   padding: 12px 14px;
 }
 
+/* text messages: the bar of a real phone's messages app */
+.sp-sms-compose {
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  background: #0b0c0c;
+}
+.sp-sms-tool {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-sms-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+  border-radius: 22px;
+  background: #222627;
+}
+.sp-sms-field .sp-input {
+  background: none;
+  padding: 10px 4px 10px 14px;
+  border-radius: 0;
+}
+.sp-sms-sticker {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 4px;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-sms-voice {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-left: 6px;
+  padding: 9px;
+  border: 0;
+  border-radius: 50%;
+  background: #2b2f30;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+.sp-sms-voice.is-send {
+  background: var(--sp-accent);
+  color: #0b1111;
+}
+
 /* mail */
 .sp-mail-subj {
   font-size: 17px;

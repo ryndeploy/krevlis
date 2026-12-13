@@ -379,7 +379,26 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
       right,
     ]);
   } else {
-    box = h('div', { class: 'sp-compose' }, [field, h('button', { class: 'sp-send', type: 'button', 'aria-label': 'send', html: ICONS.send, onclick: send })]);
+    // like a real text-message bar: gallery, camera and + on the left, the field with a sticker button inside,
+    // and a round voice button that becomes send while there is text. The gallery and camera open those apps;
+    // +, sticker and voice only answer the touch (nothing to attach or record at a crime scene).
+    const tap = () => audio.phoneUi('tab');
+    const tool = (icon: string, label: string, onclick: () => void) =>
+      h('button', { class: 'sp-sms-tool', type: 'button', 'aria-label': label, html: icon, onclick });
+    const voice = h('button', { class: 'sp-sms-voice', type: 'button', 'aria-label': 'voice', html: ICONS.wave, onclick: () => (field.value.trim() ? send() : tap()) });
+    field.addEventListener('input', () => {
+      const on = field.value.trim().length > 0;
+      voice.classList.toggle('is-send', on);
+      voice.innerHTML = on ? ICONS.send : ICONS.wave;
+      voice.setAttribute('aria-label', on ? 'send' : 'voice');
+    });
+    box = h('div', { class: 'sp-compose sp-sms-compose' }, [
+      tool(ICONS.picture, 'gallery', () => c.os.open('gallery')),
+      tool(ICONS.cam, 'camera', () => c.os.open('camera')),
+      tool(ICONS.plus, 'attach', tap),
+      h('div', { class: 'sp-sms-field' }, [field, h('button', { class: 'sp-sms-sticker', type: 'button', 'aria-label': 'sticker', html: ICONS.sticker, onclick: tap })]),
+      voice,
+    ]);
   }
   const title = threadTitle(c, t) + (app === 'messenger' && t.members.length > 1 ? `  ${t.members.length + 1}` : '');
   const el = page(c, title, out, {
