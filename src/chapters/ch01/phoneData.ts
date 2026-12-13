@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { Tx } from '../../game/text';
 import type { HomeLayout, PhoneData } from '../../game/smartphone/types';
 import westTenements from '../../assets/photo/west_tenements_2021.jpg';
@@ -28,8 +27,6 @@ import picTenement from '../../assets/phone/victim/tenement.jpg';
 
 const T = (ko: string, en: string): Tx => ({ ko, en });
 
-/** Where the handset sits on the coffee table (matches scene.ts). */
-export const PHONE_FOCUS = new THREE.Vector3(-2.92, 0.5, 5.62);
 export const PHONE_PASSCODE = '1985';
 
 /** Samsung-like: black wallpaper, big clock, grey icons, search bar, four apps in the dock. */

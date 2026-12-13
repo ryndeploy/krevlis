@@ -14,7 +14,7 @@ import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
 import { InspectView } from '../../game/inspect';
 import { PhoneView } from '../../game/phone';
-import { PHONE_FOCUS, PHONE_PASSCODE, VICTIM_LAYOUT, VICTIM_PHONE } from './phoneData';
+import { PHONE_PASSCODE, VICTIM_LAYOUT, VICTIM_PHONE } from './phoneData';
 import { AARON_LAYOUT, AARON_PHONE } from './aaronPhoneData';
 import type { CallRec, Photo } from '../../game/smartphone/types';
 import type { PhoneHooks } from '../../game/smartphone/os';
@@ -1065,7 +1065,7 @@ export class Chapter01 implements Layer {
   }
 
   /**
-   * The victim's phone. The camera turns to it and the phone screen takes over;
+   * The victim's phone. The camera stays where the player aimed it (no turn, no zoom) and the phone screen takes over;
    * whatever is found on it goes to the case file when the phone is put away.
    */
   private async openPhone(): Promise<void> {
@@ -1094,7 +1094,6 @@ export class Chapter01 implements Layer {
           hasEvidence: (id) => this.st.evidence.includes(id),
         },
       },
-      PHONE_FOCUS,
     );
     this.phoneView = view;
     await view.run();
