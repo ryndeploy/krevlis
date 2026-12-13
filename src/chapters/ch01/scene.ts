@@ -457,7 +457,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     anchors.calendar = L.proxy([-1.3, 1.5, 1.75], [0.15, 0.5, 0.4]);
     focus.calendar = new THREE.Vector3(-1.215, 1.5, 1.75);
   }
-  // the sentence on the wall, left of the bedroom doorway
+  // the sentence on the wall, left of the bedroom doorway: centred on the wall (SCRAWL_X, final coordinates)
   {
     // the words sit in the top 0.55 m, as before; the plane runs on down the wall
     // so the blood can run with it
@@ -466,8 +466,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const ppm = P.SCRAWL_W / 2.2;
     const h = P.SCRAWL_H / ppm;
     const w = new THREE.Mesh(L.track(new THREE.PlaneGeometry(2.2, h)), material);
-    w.position.set(-4.75, top - h / 2, 1.08);
+    w.position.set(SCRAWL_X, top - h / 2, 1.08);
     w.userData.noRay = true;
+    w.userData.placed = true; // already in final (widened) coordinates
     w.userData.flow = flow;
     L.root.add(w);
     // Aaron's perception, not the record (E-01 stays "black permanent marker"):
@@ -496,8 +497,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
       // the runs only move while he is seeing them; what has run stays run
       if (s.value > 0.1) flow.time.value += dt;
     });
-    anchors.scrawl = L.proxy([-4.75, 1.6, 1.15], [2.2, 0.7, 0.12]);
-    focus.scrawl = new THREE.Vector3(-4.75, 1.6, 1.08);
+    anchors.scrawl = L.proxy([SCRAWL_X, 1.6, 1.15], [2.2, 0.7, 0.12]);
+    anchors.scrawl.userData.placed = true;
+    focus.scrawl = new THREE.Vector3(SCRAWL_X, 1.6, 1.08); // set again after the widening (see widenFlat call)
   }
   // the body, under a sheet, head toward the door; blood under the head, and
   // blood dragged from it out through the doorway into the corridor
@@ -841,6 +843,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
 
   // the flat is 2 m wider than it was first laid out: move / stretch everything west of the split line
   widenFlat(L, scene, focus);
+  focus.scrawl.x = SCRAWL_X;
 
   return {
     L,
@@ -995,6 +998,12 @@ function sheetGeometryCached(L: LevelBuilder): THREE.BufferGeometry {
  * the body, the blood trail and the bedroom doorway keep their places.
  */
 export const WIDEN_SPLIT = -4.5;
+/**
+ * The sentence on the living room's north wall, in final (widened) coordinates: the middle of the wall between
+ * the corner at the bathroom (x -8.0) and the bedroom doorway (x -3.4). Before 2026-12-14 it was laid out at
+ * -4.75 and the widening moved it whole to -6.75, into the corner.
+ */
+const SCRAWL_X = -5.7;
 export const WIDEN = 2;
 export const widenX = (x: number): number => (x < WIDEN_SPLIT ? x - WIDEN : x);
 
@@ -1026,6 +1035,7 @@ function stretchMesh(m: THREE.Mesh, seen: WeakSet<THREE.BufferGeometry>): void {
 
 /** Moves or stretches one subtree. Whole objects move (so hinges and pivots stay with their doors). */
 export function widenTree(o: THREE.Object3D, seen: WeakSet<THREE.BufferGeometry>): void {
+  if (o.userData.placed) return; // laid out in final coordinates already
   o.updateMatrixWorld(true);
   _box.setFromObject(o);
   if (_box.isEmpty()) {
