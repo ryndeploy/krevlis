@@ -1307,23 +1307,32 @@ button.sp-row:hover {
   padding-left: 0;
   padding-right: 0;
 }
+/* the whole photo at its own proportions, nothing to scroll: as wide as the screen, a tall one capped in height
+   and centred (a tap zooms in, and only then can it be dragged around) */
 .sp-photo-frame {
+  display: flex;
+  justify-content: center;
   background: #000;
-  overflow: auto;
+  overflow: hidden;
   cursor: zoom-in;
-  max-height: 58%;
 }
 .sp-photo {
   display: block;
-  width: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 440px;
 }
 .sp-photo-frame.is-zoom {
+  display: block;
+  overflow: auto;
   cursor: zoom-out;
-  max-height: 70vh;
+  max-height: 440px;
 }
 .sp-photo-frame.is-zoom .sp-photo {
   width: 230%;
   max-width: none;
+  max-height: none;
 }
 .sp-photo-nav {
   display: flex;
