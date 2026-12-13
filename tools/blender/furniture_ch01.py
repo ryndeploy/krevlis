@@ -379,15 +379,18 @@ def extras():
     part("plant_pot", (-1.55, 0.0, 6.52), (-1.20, 0.38, 6.88), WHITE, bevel=0.02)
     part("plant_leaves", (-1.50, 0.38, 6.55), (-1.25, 0.95, 6.85), WOOD_D, bevel=0.06)
 
-    # bedroom: desk with a stool, rug by the bed
-    part("desk_top", (-3.20, 0.72, -2.20), (-2.30, 0.76, -1.50), WOOD_M)
-    for i, (x, z) in enumerate([(-3.15, -2.15), (-2.35, -2.15), (-3.15, -1.55), (-2.35, -1.55)]):
+    # bedroom: desk with a stool, beside the bookshelf (west of it, against the north wall: 2026-12-14; it stood in
+    # front of the shelf and hid the photo frame), rug by the bed
+    DX0, DX1, DZ0, DZ1 = -4.25, -3.35, -2.93, -2.28
+    part("desk_top", (DX0, 0.72, DZ0), (DX1, 0.76, DZ1), WOOD_M)
+    for i, (x, z) in enumerate([(DX0 + 0.05, DZ0 + 0.05), (DX1 - 0.05, DZ0 + 0.05), (DX0 + 0.05, DZ1 - 0.05), (DX1 - 0.05, DZ1 - 0.05)]):
         part(f"desk_leg_{i}", (x - 0.025, 0.0, z - 0.025), (x + 0.025, 0.72, z + 0.025), WOOD_D, bevel=0.003)
-    collider("desk", (-3.20, 0.0, -2.20), (-2.30, 0.76, -1.50))
-    part("stool_seat", (-2.95, 0.42, -1.25), (-2.55, 0.46, -0.85), WOOD_M, bevel=0.01)
-    for i, (x, z) in enumerate([(-2.92, -1.22), (-2.58, -1.22), (-2.92, -0.88), (-2.58, -0.88)]):
+    collider("desk", (DX0, 0.0, DZ0), (DX1, 0.76, DZ1))
+    SX0, SZ0 = -4.00, -2.12
+    part("stool_seat", (SX0, 0.42, SZ0), (SX0 + 0.40, 0.46, SZ0 + 0.40), WOOD_M, bevel=0.01)
+    for i, (x, z) in enumerate([(SX0 + 0.03, SZ0 + 0.03), (SX0 + 0.37, SZ0 + 0.03), (SX0 + 0.03, SZ0 + 0.37), (SX0 + 0.37, SZ0 + 0.37)]):
         part(f"stool_leg_{i}", (x - 0.02, 0.0, z - 0.02), (x + 0.02, 0.42, z + 0.02), WOOD_D, bevel=0.002)
-    collider("stool", (-2.95, 0.0, -1.25), (-2.55, 0.46, -0.85))
+    collider("stool", (SX0, 0.0, SZ0), (SX0 + 0.40, 0.46, SZ0 + 0.40))
     # wholly west of the widening line (x -4.5, fringe included): a rug across it is split by the merged meshes
     rug("rug_bedroom", -6.70, -2.20, -4.60, -0.95, RUG_FIELD_B, RUG_BORDER_B, RUG_LINE_B, fringe_along_x=True)
 

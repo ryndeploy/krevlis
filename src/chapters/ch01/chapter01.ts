@@ -148,6 +148,18 @@ export class Chapter01 implements Layer {
     // evidence, the body and anything that moves or hides stay separate: see game/mergeLevel.ts)
     showProgress('merge');
     const W = this.world;
+    // everything inside the flat takes shadows: a mesh that does not (three's default for a plain new Mesh, e.g. the
+    // ceiling fittings' glass domes) is lit by the corridor lights straight through the walls, a faint shape on the
+    // ceiling with every light off. The flat is west of the corridor wall (x < -1.1).
+    {
+      const box = new THREE.Box3();
+      W.scene.updateMatrixWorld(true);
+      W.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.receiveShadow) return;
+        if (box.setFromObject(m).max.x < -1.1) m.receiveShadow = true;
+      });
+    }
     const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
@@ -858,6 +870,11 @@ export class Chapter01 implements Layer {
       () => this.call.end(),
     );
     await this.say(lines);
+    // the lines are over but the line stays open: the player hangs up (the end button, Q), as on a real phone.
+    // Hanging up from here on counts as a finished call, not a cut one.
+    if (!cut && !this.disposed && this.call.state === 'line') {
+      await new Promise<void>((done) => (this.call.onEnd = () => done()));
+    }
     const dur = this.call.seconds;
     this.call.hangup();
     this.call.onEnd = () => {};
@@ -1424,8 +1441,10 @@ export class Chapter01 implements Layer {
     const lines = this.st.flags.tape ? LINES.davidCallAfterTape : LINES.davidCall;
     let res: CallStatus;
     if (mode === 'out') {
-      audio.phoneVibration()();
-      await this.wait(1600);
+      // the ringback tone on Aaron's end until David picks up
+      const stopTone = audio.ringback();
+      await this.wait(3400);
+      stopTone();
       res = await this.talk('david', lines, true);
     } else {
       await this.wait(mode === 'in' ? 2200 : 400);

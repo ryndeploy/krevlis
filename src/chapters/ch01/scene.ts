@@ -80,6 +80,10 @@ export function buildCh01(quality: Quality): Ch01Scene {
 
   // ---------------------------------------------------------------- materials
   const corridorWall = L.mat({ map: P.plainPaint(L, '#7d8275', 3, 3, 1), roughness: 0.92 });
+  // the corridor lights' shadow maps take this wall's near (corridor) face, not three's default back face: with the
+  // back face the stored depth sat 3 cm from the flat's surfaces, and everything within ~10 cm of the shared wall
+  // inside the flat (ceiling edge, wall corners, floor, cabinet tops) caught a line of corridor light
+  corridorWall.shadowSide = THREE.FrontSide;
   const wainscot = L.mat({ map: tileTexture(6, 1, 19), roughness: 0.7 });
   const concrete = L.mat({ map: concreteTexture(2, 6), roughness: 0.95 });
   const ceiling = L.mat({ map: P.plainPaint(L, '#5c5f58', 8, 4, 4), roughness: 1 });
@@ -105,9 +109,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.plane(-1.1, -1, 1.1, 12.4, 0, concrete);
   L.plane(-1.1, -1, 1.1, 12.4, CH, ceiling, true);
   L.surface(-1.1, 1.1, -1, 12.4, 'concrete');
-  // the wall shared with the flat goes up to the flat's ceiling (AH, above the corridor's CH): any lower and the
-  // corridor lights shine over its top onto the flat's ceiling and walls (a bright band, lights on or off)
-  L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], Math.max(CH, AH), 2.1, corridorWall);
+  L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], CH, 2.1, corridorWall);
+  // along the flat only (z -1 .. its north wall at 7.07) the shared wall carries on above the corridor ceiling to
+  // 0.5 m past the flat's ceiling, hidden above both: any lower and the corridor lights shine over its top onto the
+  // flat's ceiling edge. Not the whole corridor length: past the flat nothing hides it.
+  L.wall(-1.1, -1, -1.1, 7.07, AH + 0.5 - CH, corridorWall, 0.14, CH);
   L.wall(1.1, -1, 1.1, 12.4, CH, corridorWall);
   L.wall(-1.1, -1, 1.1, -1, CH, corridorWall);
   L.wall(-1.1, 12.4, 1.1, 12.4, CH, corridorWall);

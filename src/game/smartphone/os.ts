@@ -3,6 +3,7 @@ import { audio } from '../../systems/audio';
 import { settings } from '../../systems/settings';
 import type { PhoneState } from '../../systems/save';
 import { tr, type Tx } from '../text';
+import { earlyHint } from '../earlyHint';
 import { APPS, renderApp, type AppCtx } from './apps';
 import { ICONS, icon } from './icons';
 import type { AppId, CallRec, Clue, Contact, HomeFolder, HomeLayout, Photo, PhoneData } from './types';
@@ -120,7 +121,8 @@ export class Smartphone implements Layer {
     ]);
     this.root = h('div', { class: `sp sp--${spec.variant}`, role: 'dialog', 'aria-modal': 'true' }, [
       device,
-      h('div', { class: 'sp-hint', text: tr(UI.hint) }),
+      // the key line under the phone only the first few times it comes up; then it is in the briefing
+      earlyHint('phone') ? h('div', { class: 'sp-hint', text: tr(UI.hint) }) : null,
     ]);
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) this.spec.hooks.close();
@@ -172,6 +174,12 @@ export class Smartphone implements Layer {
       return true;
     }
     if (typing && e.code !== 'Escape' && e.code !== 'Enter' && e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return false;
+    // Q hangs up a live call on the call screen, as the hint says (the call card's own Q never sees the key while
+    // the phone is up: the phone takes the keys first)
+    if (e.code === 'KeyQ' && !e.repeat && this.callLayer?.classList.contains('sp-in-call')) {
+      this.callLayer.querySelector<HTMLElement>('.sp-lc-end')?.click();
+      return true;
+    }
     // the phone key (R by default) puts the phone away again; not in the middle of a call
     if (e.code === settings.get().controls.keys.phone && !e.repeat) {
       if (!this.callLayer) this.spec.hooks.close();
@@ -640,7 +648,9 @@ export class Smartphone implements Layer {
     this.callLayer = el;
     if (el) {
       this.screen.parentElement?.append(el);
-      requestAnimationFrame(() => el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }));
+      // keyboard focus goes to the call's main button: end on a live call (never the decorative record button,
+      // whose focus box read as a stray square), the first button on the ringing screen
+      requestAnimationFrame(() => (el.querySelector<HTMLElement>('.sp-lc-end') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }));
     }
   }
 
@@ -723,7 +733,7 @@ export class Smartphone implements Layer {
     };
     const status = h('div', { class: 'sp-lc-status', text: tr(UI.calling) });
     this.setCall(this.liveCall(who, number, status, end));
-    const stop = audio.phoneVibration();
+    const stop = audio.ringback();
     this.after(5200, () => {
       stop();
       if (!this.callLayer) return;

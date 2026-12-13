@@ -661,6 +661,60 @@ class AudioEngine {
     return stop;
   }
 
+  /**
+   * Ringback heard while a call goes out ("calling…"): a clean 440 + 480 Hz pair, 2 s on and 4 s off, through a
+   * phone-earpiece band. Built to sit apart from the game's low drone and sliding unease (it used to be the
+   * 165 Hz vibration buzz, which blurred into them). Loops until the returned stop function is called.
+   */
+  ringback(): () => void {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700;
+    bp.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    const oscs = [440, 480].map((f) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      o.connect(bp);
+      return o;
+    });
+    bp.connect(g).connect(this.buses.sfx);
+    const t0 = ctx.currentTime + 0.25;
+    const cycles = 20; // two minutes at most; the caller stops it long before
+    for (let i = 0; i < cycles; i++) {
+      const s = t0 + i * 6;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.linearRampToValueAtTime(0.05, s + 0.03);
+      g.gain.setValueAtTime(0.05, s + 1.97);
+      g.gain.linearRampToValueAtTime(0.0001, s + 2);
+    }
+    oscs.forEach((o) => {
+      o.start(t0);
+      o.stop(t0 + cycles * 6);
+    });
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = ctx.currentTime;
+      g.gain.cancelScheduledValues(n);
+      g.gain.setValueAtTime(g.gain.value, n);
+      g.gain.linearRampToValueAtTime(0.0001, n + 0.04);
+      oscs.forEach((o) => {
+        try {
+          o.stop(n + 0.06);
+        } catch {
+          /* already stopped */
+        }
+      });
+      setTimeout(() => (bp.disconnect(), g.disconnect()), 200);
+    };
+  }
+
   /** Phone vibrating on a table (prologue). Returns a stop function. */
   phoneVibration(): () => void {
     const ctx = this.ctx;

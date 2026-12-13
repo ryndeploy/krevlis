@@ -1,6 +1,7 @@
 import { h } from '../core/stage';
 import { applyI18n, t } from '../i18n';
 import { settings, keyLabel } from '../systems/settings';
+import { earlyHint } from './earlyHint';
 
 export type Speaker = 'self' | 'radio' | 'phone' | 'tape' | 'noah';
 export type ProgressTone = 'info' | 'block' | 'done';
@@ -217,8 +218,11 @@ export class Hud {
     g.title = label;
   }
 
+  /** The look hint only in the first few play sessions; after that it is in the briefing's controls page. */
+  private readonly lookHintEarly = earlyHint('look');
+
   setLookHint(on: boolean): void {
-    this.lookHint.classList.toggle('is-on', on);
+    this.lookHint.classList.toggle('is-on', on && this.lookHintEarly);
   }
 
   /** Hide crosshair and prompt (inspection, cutscenes). */

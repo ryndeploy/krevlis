@@ -71,7 +71,12 @@ export class BriefingScene implements Layer {
     const rows = GAME_ACTIONS.map((a) =>
       h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: keyLabel(keys[a]) }), h('span', { i18n: `key.${a}` })]),
     );
-    rows.unshift(h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'MOUSE' }), h('span', { i18n: 'brief.mouse' })]));
+    rows.unshift(
+      h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'MOUSE' }), h('span', { i18n: 'brief.mouse' })]),
+      // the on-screen hints for these two show only the first few times (earlyHint): this page keeps them
+      h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'DRAG' }), h('span', { i18n: 'brief.drag' })]),
+    );
+    rows.push(h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'PHONE' }), h('span', { i18n: 'brief.phone' })]));
     return this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), h('div', { class: 'brief-keys' }, rows)]);
   }
 
