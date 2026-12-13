@@ -3046,15 +3046,18 @@ html:lang(ko) .evp-btn {
 }
 
 /* loading progress over the black fade while a chapter starts (see game/loadProgress.ts) */
+/* inside the game frame (not the window): with a window of another shape the frame has black bars,
+   and the line must not sit in them. Above #fade (50), so it is a sibling of the stage, placed by the frame vars. */
 #load-progress {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 9vh;
+  left: var(--frame-x, 0px);
+  width: var(--frame-w, 100vw);
+  top: calc(var(--frame-y, 0px) + var(--frame-h, 100vh) * 0.91);
+  transform: translateY(-100%);
   z-index: 51;
   text-align: center;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: max(11px, calc(18px * var(--ui-scale, 1)));
   letter-spacing: 0.18em;
   color: var(--dim);
   pointer-events: none;
