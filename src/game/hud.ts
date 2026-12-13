@@ -99,7 +99,11 @@ export class Hud {
       this.gearKey,
       h('div', { class: 'g-gear-row' }, [icon, h('div', { class: 'g-gear-cells' }, this.gearCells), this.gearPct]),
     ]);
-    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, this.objective, this.prog, this.notices, this.sub, this.lookHint, this.gear, this.dock]);
+    // top left: the objective, and the progress box under it with a gap. The box flows below the objective
+    // (however many lines it has) instead of sitting at a fixed height; its slot folds to nothing while hidden.
+    const progSlot = h('div', { class: 'g-prog-slot' }, [h('div', { class: 'g-prog-fold' }, [this.prog])]);
+    const topLeft = h('div', { class: 'g-tl' }, [this.objective, progSlot]);
+    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, topLeft, this.notices, this.sub, this.lookHint, this.gear, this.dock]);
     applyI18n(this.root);
     parent.append(this.root);
   }

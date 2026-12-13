@@ -1906,10 +1906,33 @@ html:lang(ko) .g-sub[data-speaker='self'] .g-sub-text {
   color: #e2d7c2;
 }
 
-.g-obj {
+/* top left column: the objective, then investigation progress (when shown) below it with a gap */
+.g-tl {
   position: absolute;
   left: 90px;
   top: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.g-prog-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows 0.5s ease,
+    margin-top 0.5s ease;
+}
+.g-prog-slot:has(.g-prog.is-on) {
+  grid-template-rows: 1fr;
+  margin-top: 26px;
+}
+.g-prog-fold {
+  min-height: 0;
+  overflow: hidden;
+}
+.g-obj {
+  position: relative;
   max-width: 640px;
   opacity: 0;
   transform: translateX(-10px);
@@ -2006,9 +2029,7 @@ html:lang(ko) .g-notice {
 
 /* investigation progress — counts only, never names or places */
 .g-prog {
-  position: absolute;
-  left: 90px;
-  top: 178px;
+  position: relative;
   min-width: 300px;
   max-width: 520px;
   padding: 12px 16px 13px;
@@ -3145,6 +3166,13 @@ html:lang(ko) .evp-btn {
 /* while a phone is up, no subtitles: the phone screen is what is being read */
 #stage:has(.sp-device) .g-sub {
   visibility: hidden;
+}
+/* except during a call: the call is heard, so its lines show, in the free space left of the phone
+   (the phone takes about the right 520 px of the 1920 px stage, in the hand or held up from the table) */
+#stage:has(.sp-device .sp-in-call) .g-sub {
+  visibility: visible;
+  left: 700px;
+  max-width: 1240px;
 }
 
 /* ---------------------------------------------------------------- inventory: its own window (B), a bag of fixed slots */

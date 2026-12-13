@@ -688,7 +688,10 @@ export class Smartphone implements Layer {
   /** The in-call screen. `elapsed` gives the call's seconds (the game's call clock, which a pause holds). */
   showInCall(who: Contact | undefined, number: string, elapsed: () => number, end: () => void): void {
     const timer = h('div', { class: 'sp-lc-status', text: '00:00' });
-    this.setCall(this.liveCall(who, number, timer, end));
+    const el = this.liveCall(who, number, timer, end);
+    // marks a call in progress: the game shows the call's subtitles beside the phone (main.css)
+    el.classList.add('sp-in-call');
+    this.setCall(el);
     const tick = () => {
       const s = Math.max(0, Math.floor(elapsed()));
       timer.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

@@ -76,7 +76,8 @@ export const ICONS = {
   chevron: S('<path d="M9.5 6l6 6-6 6"/>'),
   trash: S('<path d="M5 7h14M9.5 7V4.8h5V7M7 7l1 12.5h8L17 7"/>'),
   // in-call screen
-  c_record: S('<rect x="3" y="6.5" width="18" height="11" rx="2.2"/><circle cx="8.6" cy="12" r="2.2"/><circle cx="15.4" cy="12" r="2.2"/><path d="M8.6 14.2h6.8"/>'),
+  // record: a ring with a dot (the cassette it was read as an empty box at this size)
+  c_record: S('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>'),
   c_video: S('<rect x="3.5" y="7" width="11.5" height="10" rx="1.6"/><path d="M15 10.6l5.5-3v8.8l-5.5-3z"/>'),
   c_bt: S('<path d="M7.5 8l9 8-4.5 4V4l4.5 4-9 8"/>'),
   c_speaker: S('<path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/><path d="M14.5 9.5c1.3 1.4 1.3 3.6 0 5M17 7.5c2.4 2.5 2.4 6.5 0 9"/>'),
