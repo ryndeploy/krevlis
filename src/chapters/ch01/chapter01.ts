@@ -51,8 +51,12 @@ const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' |
   // the back has the pencilled "West apartments, winter 2021"
   photo: { mode: 'pickup', sides: 'both' },
 };
-/** Zoom (camera FOV) when looking at evidence in place; 0 = no zoom, just turn to it. */
-const FOCUS_FOV: Record<string, number> = { body: 46, cups: 0, scrawl: 0 }; // the wall: turn to it, no push-in
+/**
+ * Evidence looked at in place keeps the camera exactly where the player aimed it. Only very small things listed
+ * here get the view turned to them and the lens narrowed (value = camera FOV). None of the evidence is that small
+ * now; the food in the fridge is (inspectFridgeItem).
+ */
+const SMALL_FOCUS_FOV: Record<string, number> = {};
 
 /**
  * CHAPTER 01 — THE FIRST FACE. Owns the level, the player and every
@@ -1054,7 +1058,7 @@ export class Chapter01 implements Layer {
       model,
       tilt: TILT[id],
       flip: how?.sides === 'both',
-      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: FOCUS_FOV[id] ?? 38 },
+      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: SMALL_FOCUS_FOV[id] ?? 0, small: id in SMALL_FOCUS_FOV },
       action: id === 'recorder' ? (this.st.flags.tape ? null : 'play') : 'collect',
       collected: !fresh,
       onAction: () => (id === 'recorder' ? void this.playTape() : this.collect(id)),
@@ -1189,7 +1193,7 @@ export class Chapter01 implements Layer {
       kind: 'observation',
       title: tr(info.name),
       body: tr(info.body),
-      focus: { target: at, fov: 30 },
+      focus: { target: at, fov: 30, small: true },
     });
   }
 

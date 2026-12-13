@@ -17,8 +17,11 @@ export interface InspectRequest {
   body: string;
   /** Rotate-able object shown on its own (cloned, normalised). */
   model?: THREE.Object3D;
-  /** Or: turn the player's view to this world point and narrow the lens. */
-  focus?: { target: THREE.Vector3; fov: number };
+  /**
+   * Or: look at it where it lies. The view stays where the player put it (they aimed at it to examine it);
+   * only a very small thing (`small`) has the view turned to this world point and the lens narrowed.
+   */
+  focus?: { target: THREE.Vector3; fov: number; small?: boolean };
   /** Starting tilt toward the camera (radians), e.g. ~1.1 for flat things lying down. */
   tilt?: number;
   /**
@@ -217,8 +220,9 @@ export class InspectView implements Layer {
       while (yaw - from > Math.PI) from += Math.PI * 2;
       while (yaw - from < -Math.PI) from -= Math.PI * 2;
       this.focusFrom = { yaw: from, pitch: this.player.pitch, fov: this.player.camera.fov };
-      this.focusTo = { yaw, pitch, fov: req.focus.fov || this.player.camera.fov };
-      this.focusT = 0;
+      // anything but a very small thing: the camera does not move at all
+      this.focusTo = req.focus.small ? { yaw, pitch, fov: req.focus.fov || this.player.camera.fov } : { ...this.focusFrom };
+      this.focusT = req.focus.small ? 0 : 1;
     }
     // left click acts (log / play) in every inspect view; a drag only rotates
     this.openedAt = performance.now();
