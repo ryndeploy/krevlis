@@ -18,10 +18,11 @@ export interface InspectRequest {
   /** Rotate-able object shown on its own (cloned, normalised). */
   model?: THREE.Object3D;
   /**
-   * Or: look at it where it lies. The view stays where the player put it (they aimed at it to examine it);
-   * only a very small thing (`small`) has the view turned to this world point and the lens narrowed.
+   * Or: look at it where it lies. The player already aimed at it to examine it, so the camera never moves:
+   * no turn, no zoom, whatever its size, and nothing is restored on close. `target`/`fov` are kept for the
+   * callers' data only.
    */
-  focus?: { target: THREE.Vector3; fov: number; small?: boolean };
+  focus?: { target: THREE.Vector3; fov: number };
   /** Starting tilt toward the camera (radians), e.g. ~1.1 for flat things lying down. */
   tilt?: number;
   /**
@@ -211,18 +212,10 @@ export class InspectView implements Layer {
       this.distTarget = 0.95;
       window.addEventListener('wheel', this.onWheel, { passive: true });
     } else if (req.focus) {
-      const eye = this.player.camera.position;
-      const d = req.focus.target.clone().sub(eye);
-      const yaw = Math.atan2(-d.x, -d.z);
-      const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-      // turn the shorter way round
-      let from = this.player.yaw;
-      while (yaw - from > Math.PI) from += Math.PI * 2;
-      while (yaw - from < -Math.PI) from -= Math.PI * 2;
-      this.focusFrom = { yaw: from, pitch: this.player.pitch, fov: this.player.camera.fov };
-      // anything but a very small thing: the camera does not move at all
-      this.focusTo = req.focus.small ? { yaw, pitch, fov: req.focus.fov || this.player.camera.fov } : { ...this.focusFrom };
-      this.focusT = req.focus.small ? 0 : 1;
+      // the camera stays exactly as the player left it
+      this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
+      this.focusTo = { ...this.focusFrom };
+      this.focusT = 1;
     }
     // left click acts (log / play) in every inspect view; a drag only rotates
     this.openedAt = performance.now();
@@ -290,11 +283,8 @@ export class InspectView implements Layer {
     this.root.classList.remove('is-open');
     window.setTimeout(() => this.root.remove(), instant ? 0 : 240);
     if (this.req.focus && !instant) {
-      // keep looking where the camera points now; only the zoom eases back
-      this.focusFrom = { yaw: this.player.yaw, pitch: this.player.pitch, fov: this.player.camera.fov };
-      this.focusTo = { yaw: this.player.yaw, pitch: this.player.pitch, fov: settings.get().controls.fov };
-      this.focusT = 0;
-      window.setTimeout(() => this.finish(), 380);
+      // the view was never moved, so nothing is restored: control returns after the panel fades
+      window.setTimeout(() => this.finish(), 240);
     } else {
       this.finish();
     }

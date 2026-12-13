@@ -13,7 +13,7 @@ const APP: Record<AppId, string> = {
   contacts: S('<circle cx="12" cy="9" r="3.4"/><path d="M5.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/>'),
   mail: S('<rect x="3.5" y="6" width="17" height="12.5" rx="1.6"/><path d="M4 7l8 6 8-6"/>'),
   internet: S('<circle cx="12" cy="12" r="7.5"/><path d="M4.8 9.5c3.5 1.8 10.9 1.8 14.4 0M4.8 14.5c3.5-1.8 10.9-1.8 14.4 0"/><ellipse cx="12" cy="12" rx="3.4" ry="7.5"/>'),
-  // Harbor (app id 'chrome'): a compass rose, not a real browser's mark
+  // WEB (app id 'chrome'): a compass rose, not a real browser's mark
   chrome: S('<circle cx="12" cy="12" r="7.8"/><path d="M12 6.2l2 5.8-2 5.8-2-5.8z"/><path d="M12 6.2l2 5.8h-4z" fill="currentColor"/>'),
   camera: S('<rect x="3.5" y="7" width="17" height="12" rx="2.2"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/><circle cx="12" cy="13" r="3.4"/>'),
   gallery: S('<rect x="4" y="4.5" width="16" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4.5 17l5-5 3.5 3.5 2.5-2.5 4 4"/>'),

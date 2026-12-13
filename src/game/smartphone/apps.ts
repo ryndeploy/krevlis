@@ -554,7 +554,7 @@ function mailApp(c: AppCtx): HTMLElement {
 // ================================================================ internet / chrome
 
 /**
- * The phone maker's own browser (인터넷): a different site and a different layout from Harbor. Address bar on top,
+ * The phone maker's own browser (인터넷): a different site and a different layout from WEB. Address bar on top,
  * the phone maker's portal name, square quick-access tiles, the records as a list, articles as plain rows, and a
  * toolbar along the bottom (back · forward · home · bookmarks · tabs · menu), as on that kind of browser.
  */
@@ -614,7 +614,7 @@ function internetStart(
 
 function browserApp(c: AppCtx, which: 'internet' | 'chrome'): HTMLElement {
   const b: BrowserData = c.data[which];
-  const name = which === 'chrome' ? x(T('하버', 'Harbor')) : x(T('인터넷', 'Internet'));
+  const name = which === 'chrome' ? x(T('WEB', 'WEB')) : x(T('인터넷', 'Internet'));
   const urlBar = (text: string, focus = false) => {
     const f = h('input', { class: 'sp-url', type: 'text', value: text, placeholder: x(T('검색어 또는 URL 입력', 'Search or type URL')) }) as HTMLInputElement;
     const go = () => {
@@ -678,7 +678,7 @@ function browserApp(c: AppCtx, which: 'internet' | 'chrome'): HTMLElement {
     }))));
   }
   if (which === 'internet') return internetStart(c, b, urlBar, openPage, p === 'search');
-  // Harbor's start page, laid out like a phone browser's new tab: home · profile · tab count · menu on top, the search
+  // WEB's start page, laid out like a phone browser's new tab: home · profile · tab count · menu on top, the search
   // service's name, a round search bar (mic, lens), two big buttons, the shortcut tiles, then a news feed.
   // The search service is the game's own ("seek"), not a real brand. History and search history stay one tap
   // away (they hold clues): they are the two big buttons, and the menu opens the bookmarks.
@@ -1156,8 +1156,8 @@ export const APPS: Record<AppId, AppDef> = {
   contacts: { label: T('연락처', 'Contacts'), on: () => true, render: contactsApp },
   mail: { label: T('메일', 'Mail'), on: (d) => d.mail.length > 0, badge: (c) => c.data.mail.filter((m) => m.folder === 'inbox' && c.os.shows(m) && !c.os.seen(`mail:${m.id}`)).length, render: mailApp },
   internet: { label: T('인터넷', 'Internet'), on: () => true, render: (c) => browserApp(c, 'internet') },
-  // 'chrome' is the data id; on the phone it is Harbor, a browser of the game's own
-  chrome: { label: T('하버', 'Harbor'), on: () => true, render: (c) => browserApp(c, 'chrome') },
+  // 'chrome' is the data id; on the phone it is WEB, a browser of the game's own
+  chrome: { label: T('WEB', 'WEB'), on: () => true, render: (c) => browserApp(c, 'chrome') },
   camera: { label: T('카메라', 'Camera'), on: () => true, render: cameraApp },
   gallery: { label: T('사진첩', 'Gallery'), on: () => true, render: galleryApp },
   notes: { label: T('메모', 'Notes'), on: () => true, render: notesApp },

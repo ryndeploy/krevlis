@@ -295,7 +295,7 @@ export const AARON_PHONE: PhoneData = {
       { id: 'portal', name: T('경찰 업무포털', 'Police portal'), dev: 'Gravehill PD', version: '2.4.7', size: '58MB', installed: '2024-09-12', about: T('업무 메일, 결재, 보안 인증 (기관 전용)', 'Work mail, approvals, security certificate (agency only)'), perms: T('카메라, 위치, 저장공간', 'Camera, location, storage') },
       { id: 'map', name: T('그레이브힐 지도', 'Gravehill Maps'), dev: 'MapCo', version: '6.1.3', size: '142MB', installed: '2022-03-01', about: T('길찾기, 대중교통', 'Directions, transit') },
       { id: 'youtube', name: T('YouTube', 'YouTube'), dev: 'Google LLC', version: '19.48.3', size: '172MB', installed: '2022-03-01', about: T('동영상 감상', 'Watch videos') },
-      { id: 'chrome', name: T('하버', 'Harbor'), dev: 'Harbor Labs', version: '41.2.1', size: '214MB', installed: '2022-03-01', about: T('웹 브라우저 · seek 검색', 'Web browser · seek search') },
+      { id: 'chrome', name: T('WEB', 'WEB'), dev: 'WEB', version: '41.2.1', size: '214MB', installed: '2022-03-01', about: T('웹 브라우저 · seek 검색', 'Web browser · seek search') },
       { id: 'scanner', name: T('문서 스캐너', 'Doc Scanner'), dev: 'ScanLab', version: '4.0.2', size: '36MB', installed: '2025-02-20', about: T('서류를 PDF로', 'Papers to PDF') },
     ],
     updates: [

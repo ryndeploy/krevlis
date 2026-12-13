@@ -178,12 +178,12 @@ EVIDENCE.push(
   {
     id: 'ph_search',
     no: 'E-14',
-    place: { ko: '피해자의 휴대폰 — 하버 기록', en: "Victim's phone — Harbor history" },
+    place: { ko: '피해자의 휴대폰 — WEB 기록', en: "Victim's phone — WEB history" },
     name: { ko: '검색 기록 "도어체인"', en: 'Search: "door chain"' },
     summary: { ko: '"도어체인 밖에서 여는 법". 어젯밤 23:51, 그리고 오늘 03:02에 다시.', en: '"Open door chain from outside". 23:51 last night, and again at 03:02.' },
     detail: {
-      ko: '하버 검색: "도어체인 밖에서 여는 법" (어젯밤 23:51).\n같은 질문 글을 오늘 03:02에 한 번 더 열었다. 사망 추정 시각 직전이다.\n9일에는 체인 설치 나사를 검색했고, 철물점에서 체인을 샀다. 닷새 전에 단 체인이었다.',
-      en: 'Harbor search: "open door chain from outside" (23:51 last night).\nHe opened the same Q&A page again at 03:02 today, just before the estimated time of death.\nOn the 9th he searched for chain screws and bought a chain at the hardware store. The chain was five days old.',
+      ko: 'WEB 검색: "도어체인 밖에서 여는 법" (어젯밤 23:51).\n같은 질문 글을 오늘 03:02에 한 번 더 열었다. 사망 추정 시각 직전이다.\n9일에는 체인 설치 나사를 검색했고, 철물점에서 체인을 샀다. 닷새 전에 단 체인이었다.',
+      en: 'WEB search: "open door chain from outside" (23:51 last night).\nHe opened the same Q&A page again at 03:02 today, just before the estimated time of death.\nOn the 9th he searched for chain screws and bought a chain at the hardware store. The chain was five days old.',
     },
   },
 );

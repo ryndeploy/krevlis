@@ -43,7 +43,8 @@ const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8,
 /**
  * How each evidence item is inspected. 'pickup': lifted to the centre of the screen and turned with the
  * mouse (small hand-held things: cards, photos, letters, notes, keys). Anything not listed is 'fixed':
- * the camera turns to it where it lies (cups, furniture, calendar, the recorder on the nightstand).
+ * looked at where it lies, with the camera left exactly where the player aimed it (cups, furniture,
+ * calendar, the recorder on the nightstand): no automatic turn or zoom, whatever the size.
  */
 const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' | 'both' }> = {
   // the card's back carries nothing for the case: front only
@@ -51,12 +52,6 @@ const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' |
   // the back has the pencilled "West apartments, winter 2021"
   photo: { mode: 'pickup', sides: 'both' },
 };
-/**
- * Evidence looked at in place keeps the camera exactly where the player aimed it. Only very small things listed
- * here get the view turned to them and the lens narrowed (value = camera FOV). None of the evidence is that small
- * now; the food in the fridge is (inspectFridgeItem).
- */
-const SMALL_FOCUS_FOV: Record<string, number> = {};
 
 /**
  * CHAPTER 01 — THE FIRST FACE. Owns the level, the player and every
@@ -1058,7 +1053,7 @@ export class Chapter01 implements Layer {
       model,
       tilt: TILT[id],
       flip: how?.sides === 'both',
-      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: SMALL_FOCUS_FOV[id] ?? 0, small: id in SMALL_FOCUS_FOV },
+      focus: model ? undefined : { target: this.world.focus[id] ?? this.world.anchors[id].position, fov: 0 },
       action: id === 'recorder' ? (this.st.flags.tape ? null : 'play') : 'collect',
       collected: !fresh,
       onAction: () => (id === 'recorder' ? void this.playTape() : this.collect(id)),
@@ -1193,7 +1188,7 @@ export class Chapter01 implements Layer {
       kind: 'observation',
       title: tr(info.name),
       body: tr(info.body),
-      focus: { target: at, fov: 30, small: true },
+      focus: { target: at, fov: 30 },
     });
   }
 
