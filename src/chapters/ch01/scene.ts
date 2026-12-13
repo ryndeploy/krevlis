@@ -253,7 +253,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
   anchors.blood_hall = L.proxy([0.93, 0.25, 4.55], [0.2, 0.45, 0.6]);
 
   // ---------------------------------------------------------------- apartment shell
-  const AH = 2.6;
+  // flat ceiling height: 2.8 m (2026-12-14, was 2.6). The detective is tall (eye 1.62 m) and the widened
+  // rooms read low under 2.6; walls, the window and the ceiling lights all follow AH
+  const AH = 2.8;
   L.plane(-8.2, -3, -1.1, 7, 0, wood);
   L.plane(-8.2, -3, -1.1, 7, AH, L.mat({ map: P.plainPaint(L, '#6b6a62', 11, 4, 4), roughness: 1 }), true);
   L.surface(-8.2, -1.1, -3, 7, 'wood');
@@ -278,11 +280,14 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // inner face of the corridor wall inside the flat: wallpaper skin
   L.box([-1.2, 0, -1], [-1.18, AH, APT_DOOR_Z[0]], paper, { shadow: false });
   L.box([-1.2, 0, APT_DOOR_Z[1]], [-1.18, AH, 7], paper, { shadow: false });
+  // and over the front door (door top 2.1 up to the ceiling), else the bare corridor wall shows from inside
+  L.box([-1.2, 2.1, APT_DOOR_Z[0]], [-1.18, AH, APT_DOOR_Z[1]], paper, { shadow: false });
   // bedroom divider (doorway x -3.4 … -2.5)
   L.wallWithGaps('x', 1.0, -8.2, -1.1, [[-3.4, -2.5]], AH, 2.05, paper);
   // bathroom
   L.wallWithGaps('z', -6.0, 1.0, 3.6, [[2.5, 3.3]], AH, 2.05, paper);
-  L.wall(-8.2, 3.6, -6.0, 3.6, AH, paper);
+  // runs on to the bathroom wall's outer face (x -5.93): ending at -6.0 left a 7 cm notch in the outside corner
+  L.wall(-8.2, 3.6, -5.93, 3.6, AH, paper);
   // tiles on the inside faces only
   L.box([-6.09, 0, 1.07], [-6.07, AH, 2.5], bathTile, { shadow: false });
   L.box([-6.09, 0, 3.3], [-6.07, AH, 3.53], bathTile, { shadow: false });
