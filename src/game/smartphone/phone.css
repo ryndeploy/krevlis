@@ -210,10 +210,16 @@
   color: inherit;
 }
 .sp button:focus-visible,
-.sp input:focus-visible,
 .sp [tabindex="0"]:focus-visible {
   outline: 2px solid var(--sp-accent);
   outline-offset: -2px;
+}
+/* text fields take the caret only: no box drawn round them when clicked (as on a real phone) */
+.sp input,
+.sp input:focus,
+.sp input:focus-visible,
+.sp textarea:focus {
+  outline: none;
 }
 
 /* lock */

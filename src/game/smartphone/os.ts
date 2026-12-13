@@ -1,5 +1,6 @@
 import { h, input, type Layer } from '../../core/stage';
 import { audio } from '../../systems/audio';
+import { settings } from '../../systems/settings';
 import type { PhoneState } from '../../systems/save';
 import { tr, type Tx } from '../text';
 import { APPS, renderApp, type AppCtx } from './apps';
@@ -171,6 +172,11 @@ export class Smartphone implements Layer {
       return true;
     }
     if (typing && e.code !== 'Escape' && e.code !== 'Enter' && e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return false;
+    // the phone key (R by default) puts the phone away again; not in the middle of a call
+    if (e.code === settings.get().controls.keys.phone && !e.repeat) {
+      if (!this.callLayer) this.spec.hooks.close();
+      return true;
+    }
     switch (e.code) {
       case 'Escape':
       case 'Backspace':

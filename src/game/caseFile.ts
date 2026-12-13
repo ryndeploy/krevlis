@@ -1,6 +1,7 @@
 import { h, onHover } from '../core/stage';
 import { applyI18n, t, type StringKey } from '../i18n';
 import { audio } from '../systems/audio';
+import { settings } from '../systems/settings';
 import { Panel } from '../ui/panel';
 import { tr, type Tx } from './text';
 import type { EvidenceDef, InventoryItem, LogDef } from './types';
@@ -361,10 +362,32 @@ export class CaseFile extends Panel {
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   }
 
+  /** A click outside the file (on the game behind it) puts it away. */
+  private readonly onOutside = (e: MouseEvent) => {
+    if (e.button === 0 && e.target instanceof Node && !this.root.contains(e.target)) this.close();
+  };
+
+  override open(): void {
+    super.open();
+    // on the next tick, so the click that opened it (the dock icon) does not close it again
+    setTimeout(() => document.addEventListener('mousedown', this.onOutside), 0);
+  }
+
+  override close(sound = true): void {
+    document.removeEventListener('mousedown', this.onOutside);
+    super.close(sound);
+  }
+
   onKey(e: KeyboardEvent): boolean {
     // the enlarged photo is a screen of its own: ESC (or anything) steps back from it first
     if (this.zoom) {
       if (['Escape', 'Backspace', 'Enter', 'NumpadEnter', 'Space', 'Tab'].includes(e.code)) this.closeZoom();
+      return true;
+    }
+    // the key that opens the file (case board, notebook, inventory: whatever they are set to) also shuts it
+    const k = settings.get().controls.keys;
+    if (e.code === k.caseBoard || e.code === k.notebook || e.code === k.inventory) {
+      this.close();
       return true;
     }
     const n = this.items.length;

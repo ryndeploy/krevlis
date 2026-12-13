@@ -59,6 +59,8 @@ export interface Settings {
     sensDefault10?: boolean;
     /** Set once the phone key moved from P to R (closer to the movement keys). */
     phoneKeyR?: boolean;
+    /** Set once the inventory key moved from I to B. */
+    invKeyB?: boolean;
     invertY: boolean;
     fov: number;
     keys: Record<GameAction, string>;
@@ -77,6 +79,7 @@ export function defaultSettings(): Settings {
       sensitivity: 10,
       sensDefault10: true,
       phoneKeyR: true,
+      invKeyB: true,
       invertY: false,
       fov: 75,
       keys: {
@@ -92,7 +95,7 @@ export function defaultSettings(): Settings {
         flashlight: 'KeyF',
         caseBoard: 'Tab',
         notebook: 'KeyJ',
-        inventory: 'KeyI',
+        inventory: 'KeyB', // was I
         phone: 'KeyR', // near WASD (was P)
       },
     },
@@ -146,8 +149,9 @@ class SettingsStore {
         controls: {
           ...defaults.controls,
           ...parsed.controls,
-          keys: movePhoneKey(parsed.controls, { ...defaults.controls.keys, ...parsed.controls?.keys }),
+          keys: moveInvKey(parsed.controls, movePhoneKey(parsed.controls, { ...defaults.controls.keys, ...parsed.controls?.keys })),
           phoneKeyR: true,
+          invKeyB: true,
           // the default went from 5 to 10: someone still on the old default gets the new one, once
           ...(!parsed.controls?.sensDefault10 ? { sensitivity: parsed.controls?.sensitivity === 5 || parsed.controls?.sensitivity === undefined ? 10 : parsed.controls.sensitivity, sensDefault10: true } : {}),
         },
@@ -175,6 +179,13 @@ function movePhoneKey(old: Partial<Settings['controls']> | undefined, keys: Reco
   if (old?.phoneKeyR || keys.phone !== 'KeyP') return keys;
   if (Object.entries(keys).some(([a, k]) => a !== 'phone' && k === 'KeyR')) return keys;
   return { ...keys, phone: 'KeyR' };
+}
+
+/** The inventory key moved from I to B: someone still on I gets B, once, unless B already does something else. */
+function moveInvKey(old: Partial<Settings['controls']> | undefined, keys: Record<GameAction, string>): Record<GameAction, string> {
+  if (old?.invKeyB || keys.inventory !== 'KeyI') return keys;
+  if (Object.entries(keys).some(([a, k]) => a !== 'inventory' && k === 'KeyB')) return keys;
+  return { ...keys, inventory: 'KeyB' };
 }
 
 export function keyLabel(code: string): string {
