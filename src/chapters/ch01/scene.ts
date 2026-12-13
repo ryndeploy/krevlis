@@ -651,7 +651,12 @@ export function buildCh01(quality: Quality): Ch01Scene {
   lamp.add(shade);
   // bookshelf with the photo
   tagNew(L, 'bedroom', () => {
-    L.box([-3.2, 0, -2.95], [-2.2, 1.6, -2.65], darkWood, { collide: true });
+    // an open case (sides, back, top, plinth): the photo on the middle shelf and the books must show
+    L.box([-3.2, 0, -2.95], [-3.17, 1.6, -2.65], darkWood, { collide: true });
+    L.box([-2.23, 0, -2.95], [-2.2, 1.6, -2.65], darkWood, { collide: true });
+    L.box([-3.17, 0, -2.95], [-2.23, 1.6, -2.93], darkWood, { collide: true });
+    L.box([-3.17, 1.575, -2.93], [-2.23, 1.6, -2.65], darkWood);
+    L.box([-3.17, 0, -2.93], [-2.23, 0.06, -2.65], darkWood, { collide: true });
     for (const y of [0.4, 0.8, 1.2]) L.box([-3.17, y, -2.94], [-2.23, y + 0.025, -2.66], midWood, { shadow: false });
     for (let i = 0; i < 9; i++) {
       const w = 0.03 + (i % 3) * 0.01;
@@ -660,10 +665,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
     }
   });
   const photo = P.makePhoto(L);
-  photo.position.set(-2.7, 0.92, -2.78);
+  // standing on the middle shelf (top at y 0.825), leaning back a little on its stand
+  photo.position.set(-2.7, 0.935, -2.78);
   photo.rotation.x = -0.12;
   L.root.add(photo);
-  anchors.photo = L.proxy([-2.7, 0.92, -2.72], [0.32, 0.26, 0.2]);
+  anchors.photo = L.proxy([-2.7, 0.935, -2.72], [0.32, 0.26, 0.2]);
   // wardrobe
   tagNew(L, 'bedroom', () => {
     L.box([-1.75, 0, -2.93], [-1.2, 2.0, -1.6], darkWood, { collide: true });

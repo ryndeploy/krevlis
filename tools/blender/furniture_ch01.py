@@ -146,8 +146,13 @@ def bedroom():
     part("wardrobe_pull_r", (-1.78, 1.00, -2.22), (-1.74, 1.05, -2.18), METAL, bevel=0.002)
     collider("wardrobe", (-1.75, 0.0, -2.93), (-1.20, 2.00, -1.60))
 
-    # bookshelf: side panels, three shelves, a row of books
-    part("shelf_body", (-3.20, 0.0, -2.95), (-2.20, 1.60, -2.65), WOOD_D)
+    # bookshelf: an open case (two sides, back, top, plinth) so what stands on the shelves shows: three
+    # shelves, a row of books on the lowest, the framed photo (code prop) on the middle one
+    part("shelf_side_w", (-3.20, 0.0, -2.95), (-3.17, 1.60, -2.65), WOOD_D)
+    part("shelf_side_e", (-2.23, 0.0, -2.95), (-2.20, 1.60, -2.65), WOOD_D)
+    part("shelf_back", (-3.17, 0.0, -2.95), (-2.23, 1.60, -2.93), WOOD_D)
+    part("shelf_top", (-3.17, 1.575, -2.93), (-2.23, 1.60, -2.65), WOOD_D)
+    part("shelf_plinth", (-3.17, 0.0, -2.93), (-2.23, 0.06, -2.65), WOOD_D)
     for i, y in enumerate([0.40, 0.80, 1.20]):
         part(f"shelf_{i}", (-3.17, y, -2.94), (-2.23, y + 0.025, -2.66), WOOD_M, bevel=0.002)
     for i in range(9):
@@ -613,8 +618,11 @@ def doors():
     # into the bedroom so the leaf stands along x = -3.4 (z 1.0 -> 0.12), clear of the walkway
     casing_z("bed_casing", 1.0, -3.4, -2.5, 2.05)
     part("bed_door_leaf", (-3.395, 0.01, 0.12), (-3.355, 2.03, 0.98), DOOR_LEAF, bevel=0.006)
+    # the same two raised panels on both faces of the leaf (west face, then east face)
     part("bed_door_panel_a", (-3.40, 0.25, 0.22), (-3.395, 0.95, 0.88), CASING, bevel=0.0)
     part("bed_door_panel_b", (-3.40, 1.1, 0.22), (-3.395, 1.9, 0.88), CASING, bevel=0.0)
+    part("bed_door_panel_c", (-3.355, 0.25, 0.22), (-3.35, 0.95, 0.88), CASING, bevel=0.0)
+    part("bed_door_panel_d", (-3.355, 1.1, 0.22), (-3.35, 1.9, 0.88), CASING, bevel=0.0)
     lever("bed_door_lever", -3.375, 1.0, 0.2, False)
     for k, y in enumerate((0.2, 1.8)):
         part(f"bed_door_hinge_{k}", (-3.40, y, 0.975), (-3.35, y + 0.09, 0.995), METAL, bevel=0.002)
@@ -625,7 +633,9 @@ def doors():
     # z = 2.5 (x -6.0 -> -5.22), flat against nothing in the living room's walkway.
     casing_x("bath_casing", -6.0, 2.5, 3.3, 2.05)
     part("bath_door_leaf", (-5.98, 0.01, 2.505), (-5.22, 2.03, 2.545), DOOR_LEAF, bevel=0.006)
+    # the same panel on both faces (south face, then north face)
     part("bath_door_panel", (-5.88, 0.25, 2.545), (-5.32, 1.9, 2.55), CASING, bevel=0.0)
+    part("bath_door_panel_n", (-5.88, 0.25, 2.50), (-5.32, 1.9, 2.505), CASING, bevel=0.0)
     # frosted strip near the top, as on many bathroom doors
     part("bath_door_glass", (-5.8, 1.55, 2.50), (-5.4, 1.85, 2.552), GLASS, bevel=0.0)
     lever("bath_door_lever", -5.30, 1.0, 2.525, True)
