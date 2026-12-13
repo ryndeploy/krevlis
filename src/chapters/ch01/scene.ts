@@ -99,10 +99,15 @@ export function buildCh01(quality: Quality): Ch01Scene {
 
   // ---------------------------------------------------------------- corridor
   const CH = 2.7;
+  // flat ceiling height: 2.8 m (2026-12-14, was 2.6). The detective is tall (eye 1.62 m) and the widened
+  // rooms read low under 2.6; walls, the window and the ceiling lights all follow AH
+  const AH = 2.8;
   L.plane(-1.1, -1, 1.1, 12.4, 0, concrete);
   L.plane(-1.1, -1, 1.1, 12.4, CH, ceiling, true);
   L.surface(-1.1, 1.1, -1, 12.4, 'concrete');
-  L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], CH, 2.1, corridorWall);
+  // the wall shared with the flat goes up to the flat's ceiling (AH, above the corridor's CH): any lower and the
+  // corridor lights shine over its top onto the flat's ceiling and walls (a bright band, lights on or off)
+  L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], Math.max(CH, AH), 2.1, corridorWall);
   L.wall(1.1, -1, 1.1, 12.4, CH, corridorWall);
   L.wall(-1.1, -1, 1.1, -1, CH, corridorWall);
   L.wall(-1.1, 12.4, 1.1, 12.4, CH, corridorWall);
@@ -253,9 +258,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   anchors.blood_hall = L.proxy([0.93, 0.25, 4.55], [0.2, 0.45, 0.6]);
 
   // ---------------------------------------------------------------- apartment shell
-  // flat ceiling height: 2.8 m (2026-12-14, was 2.6). The detective is tall (eye 1.62 m) and the widened
-  // rooms read low under 2.6; walls, the window and the ceiling lights all follow AH
-  const AH = 2.8;
+  // (AH, the flat's ceiling height, is set with the corridor above)
   L.plane(-8.2, -3, -1.1, 7, 0, wood);
   L.plane(-8.2, -3, -1.1, 7, AH, L.mat({ map: P.plainPaint(L, '#6b6a62', 11, 4, 4), roughness: 1 }), true);
   L.surface(-8.2, -1.1, -3, 7, 'wood');
