@@ -50,6 +50,39 @@ export class Inventory extends Panel {
       h('span', { text: `${keyLabel(k.inventory)} · ESC ${t('inv.hintClose')}` }),
     );
     this.render();
+    // the battery drains while the window is open (game time runs): keep the slots and the detail in step
+    this.timer = window.setInterval(() => this.refresh(), 400);
+  }
+
+  private timer = 0;
+  /** What the detail currently shows for the focused item (redrawn when it changes). */
+  private shown = '';
+
+  override close(sound = true): void {
+    window.clearInterval(this.timer);
+    super.close(sound);
+  }
+
+  /** Re-reads the shared state: slot badges and gauges in place, the detail when its item changed. */
+  private refresh(): void {
+    const list = this.src.items();
+    if (list.length !== this.slots.filter((s) => !s.classList.contains('is-empty')).length) {
+      this.render();
+      return;
+    }
+    list.forEach((it, i) => {
+      const el = this.slots[i];
+      const st = el.querySelector('.invw-slot-state');
+      if (st && it.state) st.textContent = tr(it.state);
+      const m = el.querySelector<HTMLElement>('.invw-slot-meter i');
+      if (m && it.meter !== undefined) {
+        m.style.width = `${it.meter}%`;
+        m.parentElement!.classList.toggle('is-low', it.meter < 20 && it.meter >= 8);
+        m.parentElement!.classList.toggle('is-critical', it.meter < 8);
+      }
+    });
+    const cur = list[this.index];
+    if (cur && sig(cur) !== this.shown) this.focus(this.index, false);
   }
 
   private render(): void {
@@ -61,6 +94,7 @@ export class Inventory extends Panel {
         h('span', { class: 'invw-slot-icon', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
         h('span', { class: 'invw-slot-name', text: tr(it.name) }),
         it.state ? h('span', { class: 'invw-slot-state', text: tr(it.state) }) : null,
+        it.meter !== undefined ? meterBar(it.meter, 'invw-slot-meter') : null,
       ]);
       onHover(el, () => {
         if (i === this.index) return;
@@ -85,9 +119,10 @@ export class Inventory extends Panel {
     if (sound && i !== this.index) audio.move();
     this.index = i;
     this.slots.forEach((el, k) => el.classList.toggle('is-focused', k === i));
+    this.shown = sig(it);
     const use = it.usable
       ? h('button', { class: 'invw-use', type: 'button', text: tr(it.useLabel ?? { ko: '사용', en: 'Use' }), onclick: () => this.useFocused() })
-      : h('div', { class: 'invw-nouse', text: t('inv.noUse') });
+      : h('div', { class: 'invw-nouse', text: it.noUseText ? tr(it.noUseText) : t('inv.noUse') });
     const parts: (HTMLElement | null)[] = [
       h('div', { class: 'invw-big', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
       h('h3', { class: 'invw-name', text: tr(it.name) }),
@@ -97,9 +132,12 @@ export class Inventory extends Panel {
         .split('\n')
         .filter(Boolean)
         .map((p) => h('p', { class: 'invw-text', text: p })),
+      it.meter !== undefined
+        ? h('div', { class: 'invw-battery' }, [h('span', { text: t('gear.battery') }), meterBar(it.meter, 'invw-detail-meter'), h('b', { text: `${it.meter}%` })])
+        : null,
       h('div', { class: 'invw-meta' }, [
         h('div', {}, [h('span', { text: t('inv.where') }), h('b', { text: tr(it.place) })]),
-        h('div', {}, [h('span', { text: t('inv.when') }), h('b', { text: it.at || '—' })]),
+        it.at ? h('div', {}, [h('span', { text: t('inv.when') }), h('b', { text: it.at })]) : null,
         it.used ? h('div', {}, [h('span', { text: t('inv.used') }), h('b', { text: String(it.used) })]) : null,
       ]),
       use,
@@ -164,7 +202,20 @@ export class Inventory extends Panel {
 /**
  * Line drawings of Aaron's things (thin strokes, currentColor). Used in the slots and, larger, as the preview.
  */
+/** Signature of what the detail shows for an item; a change redraws it. */
+function sig(it: InventoryItem): string {
+  return `${it.id}|${it.state ? tr(it.state) : ''}|${it.usable}|${it.meter ?? ''}|${it.count ?? ''}`;
+}
+
+/** A thin battery gauge (0..100); amber under 20, muted red under 8. */
+function meterBar(v: number, cls: string): HTMLElement {
+  const tone = v < 8 ? ' is-critical' : v < 20 ? ' is-low' : '';
+  return h('span', { class: `invw-meter ${cls}${tone}` }, [h('i', { style: { width: `${v}%` } })]);
+}
+
 export const ITEM_ICONS: Record<string, string> = {
+  spare_battery:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="10" y="22" width="40" height="20" rx="3"/><rect x="50" y="27" width="4" height="10"/><line x1="36" y1="22" x2="36" y2="42"/><path d="M18 32h8M22 28v8"/></svg>',
   my_phone:
     '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="20" y="6" width="24" height="52" rx="4"/><line x1="28" y1="11" x2="36" y2="11"/><rect x="23" y="15" width="18" height="34"/><circle cx="32" cy="53" r="1.6"/></svg>',
   flashlight:

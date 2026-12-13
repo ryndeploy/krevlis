@@ -1112,6 +1112,109 @@ class AudioEngine {
     this.cleanup(n, hp, g);
   }
 
+  /** A short tone through a filter, used by the flashlight sounds. */
+  private tone(t: number, type: OscillatorType, f0: number, f1: number, dur: number, peak: number, cutoff = 4000): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = cutoff;
+    const g = ctx.createGain();
+    this.env(g, t, 0.003, peak, dur);
+    o.connect(lp).connect(g).connect(this.buses.sfx);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    this.cleanup(o, lp, g);
+  }
+
+  /** A short band of noise (a click, a scrape, a rattle). */
+  private grain(t: number, freq: number, q: number, dur: number, peak: number, attack = 0.002): void {
+    const ctx = this.ctx!;
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    this.env(g, t, attack, peak, dur);
+    n.connect(bp).connect(g).connect(this.buses.sfx);
+    n.start(t, rand(0, 3), attack + dur + 0.02);
+    this.cleanup(n, bp, g);
+  }
+
+  /** Flashlight tail switch pressed ON: a firm two-stage click, the second one bright. */
+  flashOn(): void {
+    if (!this.ctx || !this.cool('flash', 110)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 2400, 3, 0.025, 0.09);
+    this.grain(t + 0.035, 4200, 5, 0.03, 0.12);
+    this.tone(t + 0.035, 'square', 2600, 2400, 0.012, 0.012, 6000);
+  }
+
+  /** Switch released OFF: the same switch, lower and duller. */
+  flashOff(): void {
+    if (!this.ctx || !this.cool('flash', 110)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1700, 3, 0.03, 0.1);
+    this.grain(t + 0.03, 900, 2, 0.04, 0.06);
+  }
+
+  /** Switch pressed with a flat battery: the click with nothing after it, soft and dead. */
+  flashDead(): void {
+    if (!this.ctx || !this.cool('flashDead', 250)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1100, 2, 0.035, 0.07);
+  }
+
+  /**
+   * Low battery: the bulb's filament sagging (a soft low hum that drops), not a UI beep. Played once at
+   * the low mark and once at the critical mark.
+   */
+  batteryLow(critical = false): void {
+    if (!this.ctx || !this.cool('batLow', 2000)) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'sawtooth', critical ? 150 : 190, critical ? 70 : 110, critical ? 0.9 : 0.6, critical ? 0.05 : 0.035, 420);
+    this.grain(t + 0.05, 5200, 8, 0.35, critical ? 0.012 : 0.008, 0.08);
+  }
+
+  /** The beam dying when the cell runs out. */
+  flashDie(): void {
+    if (!this.ctx || !this.cool('flashDie', 500)) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'sawtooth', 140, 45, 0.7, 0.05, 380);
+    this.grain(t, 4800, 6, 0.25, 0.012, 0.05);
+  }
+
+  /** Battery swap, first half: the tail cap unscrewed (a few thread ticks) and the old cell sliding out. */
+  batteryOut(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (let k = 0; k < 4; k++) this.grain(t + k * 0.075 + rand(0, 0.02), rand(2800, 3600), 6, 0.02, 0.05);
+    this.grain(t + 0.36, 700, 1.4, 0.22, 0.06, 0.03);
+    this.grain(t + 0.58, 1400, 2, 0.05, 0.09);
+  }
+
+  /** Battery swap, second half: the new cell pushed in against the spring, the cap screwed on, a tight click. */
+  batteryIn(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 650, 1.3, 0.2, 0.06, 0.03);
+    this.tone(t + 0.18, 'triangle', 520, 380, 0.06, 0.02, 1800);
+    for (let k = 0; k < 4; k++) this.grain(t + 0.26 + k * 0.07 + rand(0, 0.015), rand(3000, 3800), 6, 0.02, 0.05);
+    this.grain(t + 0.58, 2000, 3, 0.03, 0.12);
+  }
+
+  /** A spare battery picked up off a surface. */
+  batteryPick(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1600, 2.5, 0.05, 0.07);
+    this.tone(t + 0.02, 'triangle', 900, 760, 0.05, 0.015, 2500);
+  }
+
   private keyVoice: GainNode | null = null;
 
   /**

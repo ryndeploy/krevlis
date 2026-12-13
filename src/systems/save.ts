@@ -5,6 +5,7 @@
  * contract the in-game systems (case board, memory reconstruction, ending
  * judgement) will read and write.
  */
+import { newGear, normalizeGear, type GearState } from '../game/gear';
 
 export const SAVE_VERSION = 3;
 export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3', 'slot4'] as const;
@@ -47,6 +48,8 @@ export interface GameState {
   aaronPhone: PhoneState;
   /** Radio traffic heard, for the case file: line-set id and game clock. */
   radio: { id: string; at: string }[];
+  /** Equipment that works in real time (flashlight on/off, battery, spare cells). Added to v3 saves; older ones get the defaults. */
+  gear: GearState;
 }
 
 export interface InventoryEntry {
@@ -136,6 +139,7 @@ export function newGameState(): GameState {
     calls: [],
     aaronPhone: { unlocked: true, seen: [] },
     radio: [],
+    gear: newGear(),
   };
 }
 
@@ -161,6 +165,7 @@ export function normalizeState(raw: GameState): GameState {
   if (!st.aaronPhone || typeof st.aaronPhone !== 'object') st.aaronPhone = { unlocked: true, seen: [] };
   if (!Array.isArray(st.aaronPhone.seen)) st.aaronPhone.seen = [];
   if (!Array.isArray(st.radio)) st.radio = [];
+  st.gear = normalizeGear((raw as Partial<GameState>).gear);
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

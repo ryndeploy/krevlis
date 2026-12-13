@@ -77,4 +77,10 @@ export interface InventoryItem {
   useLabel?: Tx;
   /** Short state line (e.g. "On", "1 missed call"). */
   state?: Tx;
+  /** A 0..100 gauge shown on the slot and in the detail (the flashlight battery). */
+  meter?: number;
+  /** Why it cannot be used now, when it differs from the general line. */
+  noUseText?: Tx;
+  /** Count shown on the slot (spare batteries). */
+  count?: number;
 }

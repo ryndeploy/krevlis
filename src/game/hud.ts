@@ -7,6 +7,8 @@ export type ProgressTone = 'info' | 'block' | 'done';
 
 const ICON_BAG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4.6C9 3.7 9.7 3 10.6 3h2.8c.9 0 1.6.7 1.6 1.6V6"/><path d="M6.5 8.5C6.5 7.1 7.6 6 9 6h6c1.4 0 2.5 1.1 2.5 2.5V19c0 1.1-.9 2-2 2h-7c-1.1 0-2-.9-2-2z"/><path d="M8.8 13.5h6.4v4H8.8z"/><path d="M10.5 10h3"/></svg>';
+const ICON_TORCH =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10h9l3-2h2v8h-2l-3-2h-9z"/><path d="M6.5 10v4"/><path class="g-gear-beam" d="M19.5 9.2l2-1.2M20 12h2M19.5 14.8l2 1.2"/></svg>';
 const ICON_FILE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5V19c0 .6.4 1 1 1h14c.6 0 1-.4 1-1V8.5c0-.6-.4-1-1-1h-7.2L10 5.5H5c-.6 0-1 .4-1 1z"/><path d="M8 12h8M8 15.5h5"/></svg>';
 const ICON_PHONE =
@@ -41,6 +43,11 @@ export class Hud {
   private dockInv: HTMLButtonElement;
   private dockPhone: HTMLButtonElement;
   /** Clicks on the HUD's own buttons (the game wires these). */
+  private gear: HTMLElement;
+  private gearKey: HTMLElement;
+  private gearCells: HTMLElement[];
+  private gearPct: HTMLElement;
+  private gearState = '';
   onInventory: () => void = () => {};
   onCaseFile: () => void = () => {};
   onPhone: () => void = () => {};
@@ -82,7 +89,17 @@ export class Hud {
     this.dockInv.addEventListener('click', () => this.onInventory());
     this.dockPhone.addEventListener('click', () => this.onPhone());
     this.dock = h('div', { class: 'g-dock' }, [this.dockCase, this.dockInv, this.dockPhone]);
-    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, this.objective, this.prog, this.notices, this.sub, this.lookHint, this.dock]);
+    // FLASHLIGHT: on/off and battery, left of the dock (one state shared with the inventory, see game/gear.ts)
+    this.gearKey = h('span', { class: 'g-tool-key' });
+    this.gearCells = Array.from({ length: 5 }, () => h('i'));
+    this.gearPct = h('span', { class: 'g-gear-pct' });
+    const icon = h('span', { class: 'g-gear-icon' });
+    icon.innerHTML = ICON_TORCH;
+    this.gear = h('div', { class: 'g-gear', role: 'status' }, [
+      this.gearKey,
+      h('div', { class: 'g-gear-row' }, [icon, h('div', { class: 'g-gear-cells' }, this.gearCells), this.gearPct]),
+    ]);
+    this.root = h('div', { class: 'g-hud' }, [this.dot, this.prompt, this.objective, this.prog, this.notices, this.sub, this.lookHint, this.gear, this.dock]);
     applyI18n(this.root);
     parent.append(this.root);
   }
@@ -172,6 +189,28 @@ export class Hud {
     tip(this.dockCase, 'hud.caseFile', keys.caseBoard);
     tip(this.dockInv, 'hud.inventory', keys.inventory);
     tip(this.dockPhone, 'hud.phone', keys.phone);
+  }
+
+  /**
+   * The flashlight chip: hidden until Aaron has the flashlight. Shows ON/OFF, five battery cells and the
+   * percentage; amber when low, a muted red when nearly flat (no blinking), "교체 중" while a cell is swapped.
+   */
+  setGear(v: { show: boolean; on: boolean; pct: number; stage: 'ok' | 'low' | 'critical' | 'empty'; swapping: boolean; key: string }): void {
+    const sig = `${v.show}|${v.on}|${v.pct}|${v.stage}|${v.swapping}|${v.key}`;
+    if (sig === this.gearState) return;
+    this.gearState = sig;
+    const g = this.gear;
+    g.classList.toggle('is-on', v.show);
+    g.classList.toggle('is-lit', v.on);
+    g.classList.toggle('is-swap', v.swapping);
+    g.dataset.stage = v.stage;
+    this.gearKey.textContent = keyLabel(v.key);
+    const lit = v.pct <= 0 ? 0 : Math.max(1, Math.ceil(v.pct / 20));
+    this.gearCells.forEach((c, i) => c.classList.toggle('is-full', i < lit));
+    this.gearPct.textContent = v.swapping ? t('gear.swapping') : `${v.on ? 'ON' : 'OFF'} ${v.pct}%`;
+    const label = `${t('game.flashlight')} ${v.on ? 'ON' : 'OFF'} · ${t('gear.battery')} ${v.pct}%`;
+    g.setAttribute('aria-label', label);
+    g.title = label;
   }
 
   setLookHint(on: boolean): void {

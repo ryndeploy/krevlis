@@ -8,6 +8,7 @@ import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallS
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
+import { GEAR, batteryPct, batteryStage, beamLevel } from '../../game/gear';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
@@ -85,7 +86,12 @@ export class Chapter01 implements Layer {
   private rayTargets: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private focused: Interactable | null = null;
-  private flashOn = true;
+  /** Flashlight on (the shared equipment state, saved with the game; see game/gear.ts). */
+  private get flashOn(): boolean {
+    return this.hasItem('flashlight') && this.st.gear.flashlight.on;
+  }
+  /** A battery swap is under way: the switch and a second swap are ignored until it ends. */
+  private swapping = false;
   private sceneLevel = 1;
   private sceneLevelTarget = 1;
   private playTime: number;
@@ -310,6 +316,7 @@ export class Chapter01 implements Layer {
     this.player.update(dt);
     this.inspect.update(dt);
     this.world.fridge.update(dt);
+    this.updateGear(dt);
     this.updateLights(dt, t);
     for (const f of this.world.animate) f(dt);
     this.updateFocus();
@@ -339,7 +346,11 @@ export class Chapter01 implements Layer {
       if (l.tube) l.tube.emissiveIntensity = (l.tubeBase ?? 1) * v;
     }
     const fl = this.world.flashlight;
-    fl.intensity = this.flashOn ? 22 * (0.35 + 0.65 * this.sceneLevel) : 0;
+    const b = this.st.gear.flashlight.battery;
+    // weaker as the cell runs down; nearly flat, the filament breathes slowly (no strobing)
+    const breathe = b < GEAR.critical ? 0.9 + 0.1 * Math.sin(t * 1.3) : 1;
+    fl.intensity = this.flashOn ? 22 * (0.35 + 0.65 * this.sceneLevel) * beamLevel(b) * breathe : 0;
+    fl.color.setHex(b < GEAR.low ? 0xeedcbc : 0xf1ead8);
   }
 
   private isNear(p: THREE.Vector3, d: number): boolean {
@@ -369,6 +380,11 @@ export class Chapter01 implements Layer {
       add({ id, name: OBSERVATIONS[id].name, hit: A[id], onUse: () => void this.observe(id) });
     }
     add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, verb: 'check', onUse: () => void this.useFridge() });
+    // spare flashlight batteries: equipment, taken straight into gear (not evidence, not the inventory list)
+    for (const id of Object.keys(this.world.spares)) {
+      if (this.st.gear.picked.includes(id)) this.world.spares[id].visible = false;
+      add({ id, name: { ko: '예비 배터리', en: 'Spare battery' }, hit: A[id], enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
+    }
     // food inside the fridge: only reachable while the doors are open (the closed doors block the ray)
     for (const it of this.world.fridge.items) {
       add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, onUse: () => void this.inspectFridgeItem(it) });
@@ -580,8 +596,16 @@ export class Chapter01 implements Layer {
         if (!d) return null;
         const it: InventoryItem = { id: d.id, name: d.name, summary: d.summary, detail: d.detail, place: d.place, at: e.at, used: e.used, usable: d.use !== null };
         if (d.use === 'flashlight') {
-          it.state = this.flashOn ? { ko: '켜짐', en: 'On' } : { ko: '꺼짐', en: 'Off' };
+          const g = this.st.gear;
+          const pct = batteryPct(g.flashlight.battery);
+          it.state = this.flashOn ? { ko: `켜짐 · ${pct}%`, en: `On · ${pct}%` } : { ko: `꺼짐 · ${pct}%`, en: `Off · ${pct}%` };
           it.useLabel = this.flashOn ? { ko: '끄기', en: 'Turn off' } : { ko: '켜기', en: 'Turn on' };
+          it.meter = pct;
+          if (!this.flashOn && g.flashlight.battery <= 0) {
+            it.usable = false;
+            it.noUseText = { ko: '배터리가 다 됐다. 예비 배터리로 갈아 끼워야 한다.', en: 'The battery is flat. Swap in a spare.' };
+          }
+          if (this.swapping) it.usable = false;
         } else if (d.use === 'phone') {
           it.useLabel = { ko: '휴대폰 열기', en: 'Open phone' };
           if (missed) it.state = { ko: `부재중 전화 ${missed}통`, en: `${missed} missed` };
@@ -589,11 +613,52 @@ export class Chapter01 implements Layer {
         return it;
       })
       .filter((x): x is InventoryItem => x !== null)
-      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id));
+      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id))
+      .concat(this.spareItem() ?? []);
+  }
+
+  /**
+   * Spare batteries as the inventory shows them: equipment data (gear.spares), not an inventory entry.
+   * Listed once one has been picked up; with none left the slot stays and the swap is refused.
+   */
+  private spareItem(): InventoryItem | null {
+    const g = this.st.gear;
+    if (!g.picked.length && !g.spares) return null;
+    const n = g.spares;
+    const it: InventoryItem = {
+      id: 'spare_battery',
+      name: { ko: '예비 배터리', en: 'Spare battery' },
+      summary: { ko: `손전등용 D형 건전지. ${n}개 남음.`, en: `D cells for the flashlight. ${n} left.` },
+      detail: {
+        ko: '손전등 뒤 뚜껑을 돌려 열고 다 쓴 전지를 빼낸 뒤 새 전지를 넣는다. 갈아 끼우는 동안은 불이 꺼진다.',
+        en: 'Unscrew the tail cap, drop the spent cell, slide a new one in. The light is out while you swap.',
+      },
+      place: { ko: '공동주택 안에서 주움', en: 'Found in the building' },
+      at: '',
+      used: 0,
+      usable: n > 0 && !this.swapping,
+      useLabel: { ko: '배터리 교체', en: 'Swap battery' },
+      state: { ko: `${n}개`, en: `×${n}` },
+      count: n,
+    };
+    if (n <= 0) it.noUseText = { ko: '예비 배터리가 없다.', en: 'No spare battery.' };
+    return it;
   }
 
   /** Uses an inventory item. Returns true when the case file should close for what the item opens. */
   private useItem(id: string): boolean {
+    if (id === 'spare_battery') {
+      if (this.swapping || this.st.gear.spares <= 0) {
+        audio.locked();
+        return false;
+      }
+      // close the inventory first, so the swap is seen in the world and on the HUD
+      this.afterPanel = () => {
+        void this.relock();
+        void this.replaceBattery();
+      };
+      return true;
+    }
     const d = ITEMS_BY_ID.get(id);
     const e = this.st.inventory.find((x) => x.id === id);
     if (!d || !e || !d.use) return false;
@@ -611,9 +676,98 @@ export class Chapter01 implements Layer {
     return true;
   }
 
+  /**
+   * The flashlight switch (F, or the inventory button). Nothing happens without the flashlight, or while a
+   * battery is being swapped; a flat battery gives only a dead click.
+   */
   private toggleFlashlight(): void {
-    this.flashOn = !this.flashOn;
-    audio.click();
+    if (!this.hasItem('flashlight') || this.swapping) return;
+    const f = this.st.gear.flashlight;
+    if (f.on) {
+      f.on = false;
+      audio.flashOff();
+    } else if (f.battery <= 0) {
+      audio.flashDead();
+      return;
+    } else {
+      f.on = true;
+      audio.flashOn();
+    }
+    const e = this.st.inventory.find((x) => x.id === 'flashlight');
+    if (e) e.used++;
+  }
+
+  /** Game time drains the battery while the beam is on (never when off, never while paused: frame() stops first). */
+  private updateGear(dt: number): void {
+    const f = this.st.gear.flashlight;
+    if (this.flashOn && !this.swapping && this.mode !== 'end') {
+      const before = f.battery;
+      f.battery = Math.max(0, f.battery - dt * GEAR.drainPerSec);
+      if (before >= GEAR.low && f.battery < GEAR.low) {
+        audio.batteryLow(false);
+        this.hud.notice(t('gear.low'), 'log');
+      } else if (before >= GEAR.critical && f.battery < GEAR.critical) {
+        audio.batteryLow(true);
+        this.hud.notice(t('gear.critical'), 'log');
+      }
+      if (f.battery <= 0) {
+        f.on = false;
+        audio.flashDie();
+        this.hud.notice(t('gear.dead'), 'log');
+        void this.autosave();
+      }
+    }
+    const show = this.hasItem('flashlight') && (this.mode === 'play' || this.mode === 'event' || this.mode === 'panel');
+    this.hud.setGear({
+      show,
+      on: this.flashOn,
+      pct: batteryPct(f.battery),
+      stage: batteryStage(f.battery),
+      swapping: this.swapping,
+      key: settings.get().controls.keys.flashlight,
+    });
+  }
+
+  /**
+   * Swaps in a spare cell: the beam goes out, the cap comes off and the old cell out, the new one in and
+   * the cap on (two sounds, about 1.4 s of game time), then a full battery. One swap at a time.
+   */
+  private async replaceBattery(): Promise<void> {
+    const g = this.st.gear;
+    if (this.swapping) return;
+    if (g.spares <= 0) {
+      audio.locked();
+      this.hud.notice(t('gear.noSpare'), 'log');
+      return;
+    }
+    this.swapping = true;
+    const relight = g.flashlight.on || g.flashlight.battery <= 0;
+    g.flashlight.on = false;
+    audio.batteryOut();
+    await this.wait(GEAR.swapOutMs);
+    audio.batteryIn();
+    await this.wait(GEAR.swapInMs);
+    if (this.disposed) return;
+    g.spares -= 1;
+    g.flashlight.battery = 100;
+    g.flashlight.on = relight;
+    if (relight) audio.flashOn();
+    this.swapping = false;
+    this.hud.notice(t('gear.swapped'), 'log');
+    void this.autosave();
+  }
+
+  /** Picks up a spare battery lying in the level. */
+  private pickSpare(id: string): void {
+    const g = this.st.gear;
+    if (g.picked.includes(id)) return;
+    g.picked.push(id);
+    g.spares += 1;
+    const cell = this.world.spares[id];
+    if (cell) cell.visible = false;
+    audio.batteryPick();
+    this.hud.notice(t('gear.picked'), 'log');
+    void this.autosave();
   }
 
   // ================================================================ Aaron's phone
