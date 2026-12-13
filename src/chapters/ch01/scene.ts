@@ -110,10 +110,12 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.plane(-1.1, -1, 1.1, 12.4, CH, ceiling, true);
   L.surface(-1.1, 1.1, -1, 12.4, 'concrete');
   L.wallWithGaps('z', -1.1, -1, 12.4, [APT_DOOR_Z], CH, 2.1, corridorWall);
-  // along the flat only (z -1 .. its north wall at 7.07) the shared wall carries on above the corridor ceiling to
-  // 0.5 m past the flat's ceiling, hidden above both: any lower and the corridor lights shine over its top onto the
-  // flat's ceiling edge. Not the whole corridor length: past the flat nothing hides it.
-  L.wall(-1.1, -1, -1.1, 7.07, AH + 0.5 - CH, corridorWall, 0.14, CH);
+  // along the flat the shared wall carries on above the corridor ceiling to 0.5 m past the flat's ceiling, hidden
+  // above both: any lower and the corridor lights shine over its top onto the flat's ceiling edge. It runs a little
+  // past both ends of the flat (z -3.07 .. 8.0): a lamp at z 9.5 otherwise shines over the corridor wall just past the
+  // flat's north wall and grazes that wall's top (a white line in the ceiling corner); every such ray crosses x -1.1
+  // before z 7.8. Not the whole corridor length: past that nothing hides it.
+  L.wall(-1.1, -3.07, -1.1, 8.0, AH + 0.5 - CH, corridorWall, 0.14, CH);
   L.wall(1.1, -1, 1.1, 12.4, CH, corridorWall);
   L.wall(-1.1, -1, 1.1, -1, CH, corridorWall);
   L.wall(-1.1, 12.4, 1.1, 12.4, CH, corridorWall);
