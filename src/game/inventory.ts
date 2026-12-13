@@ -1,4 +1,4 @@
-import { h, onHover } from '../core/stage';
+import { h } from '../core/stage';
 import { t } from '../i18n';
 import { audio } from '../systems/audio';
 import { keyLabel, settings } from '../systems/settings';
@@ -18,6 +18,8 @@ export interface InventorySource {
 const COLS = 4;
 const ROWS = 3;
 const SLOTS = COLS * ROWS;
+/** How long (ms) the pointer must rest on a slot before it becomes the selected one. */
+const HOVER_DWELL = 250;
 
 /**
  * Aaron's inventory (B): a window of its own, apart from the case file. A fixed grid of slots on the left
@@ -96,11 +98,19 @@ export class Inventory extends Panel {
         it.state ? h('span', { class: 'invw-slot-state', text: tr(it.state) }) : null,
         it.meter !== undefined ? meterBar(it.meter, 'invw-slot-meter') : null,
       ]);
-      onHover(el, () => {
-        if (i === this.index) return;
-        audio.hover();
-        this.focus(i, false);
+      // the pointer only selects a slot it rests on (HOVER_DWELL ms), never while a button is held: sweeping or
+      // dragging across the bag left the selection and the big picture flicking from slot to slot
+      let dwell = 0;
+      el.addEventListener('mouseenter', (e) => {
+        clearTimeout(dwell);
+        if (e.buttons !== 0 || i === this.index) return;
+        dwell = window.setTimeout(() => {
+          if (i === this.index || !el.matches(':hover')) return;
+          audio.hover();
+          this.focus(i, false);
+        }, HOVER_DWELL);
       });
+      el.addEventListener('mouseleave', () => clearTimeout(dwell));
       el.addEventListener('click', () => this.focus(i, true));
       el.addEventListener('dblclick', () => this.useFocused());
       return el;

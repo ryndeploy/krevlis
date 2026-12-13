@@ -39,7 +39,8 @@ export class Dialogue {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
       if (my !== this.token) return;
       const text = tr(line.text);
-      const dur = line.dur ?? Math.min(6.5, Math.max(2.2, text.length * (text.match(/[가-힣]/) ? 0.11 : 0.055)));
+      // on screen just long enough to read once (about 14 Korean characters a second), then gone
+      const dur = line.dur ?? Math.min(4.5, Math.max(1.6, 0.8 + text.length * (text.match(/[가-힣]/) ? 0.07 : 0.035)));
       this.hud.showLine(line.who, line.name ? tr(line.name) : '', text);
       this.stopVoice();
       const kind = VOICE[line.who];

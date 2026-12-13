@@ -3139,10 +3139,9 @@ html:lang(ko) .evp-btn {
   pointer-events: none;
 }
 
-/* while a phone is up (on the right), subtitles move into the space to its left so none run under it */
+/* while a phone is up, no subtitles: the phone screen is what is being read */
 #stage:has(.sp-device) .g-sub {
-  left: 36%;
-  max-width: 1180px;
+  visibility: hidden;
 }
 
 /* ---------------------------------------------------------------- inventory: its own window (B), a bag of fixed slots */
@@ -3257,10 +3256,10 @@ html:lang(ko) .evp-btn {
   scrollbar-color: #2a3130 transparent;
 }
 .invw-big {
-  width: 150px;
-  height: 150px;
-  padding: 18px;
-  margin-bottom: 14px;
+  width: 92px;
+  height: 92px;
+  padding: 14px;
+  margin-bottom: 10px;
   color: var(--ink);
   border: 1px solid var(--line);
   background: radial-gradient(circle at 50% 40%, rgba(111, 149, 146, 0.16), transparent 70%);

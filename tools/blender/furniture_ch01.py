@@ -208,7 +208,8 @@ def kitchen():
     collider("dining", (-6.50, 0.0, 4.95), (-5.50, 0.76, 5.75))
 
     # two chairs, each a group turned to match the code placement
-    for idx, (cx, cz, back, rot) in enumerate([(-6.00, 4.62, -1, 0.15), (-5.85, 6.15, 1, -0.6)]):
+    # pushed in under the table (same as CHAIRS in scene.ts; the game also moves them there on load)
+    for idx, (cx, cz, back, rot) in enumerate([(-6.00, 5.00, -1, 0.0), (-5.95, 5.70, 1, 0.0)]):
         g = empty(f"chair_{idx}", (cx, 0.0, cz), rot)
         part(f"chair_{idx}_seat", (-0.21, 0.44, -0.21), (0.21, 0.48, 0.21), WOOD_D, parent=g)
         part(f"chair_{idx}_back", (-0.21, 0.48, 0.18 * back - 0.02), (0.21, 0.95, 0.18 * back + 0.02), WOOD_D, parent=g)
@@ -581,14 +582,17 @@ def casing_z(name, z, x0, x1, h):
 
 
 def lever(name, x, y, z, along_x):
-    """Lever handle: round rose and a short bar, on both faces of the leaf."""
-    for k, off in enumerate((-0.035, 0.035)):
+    """Lever handle: round rose and a short bar, on both faces of the leaf.
+    The rose (16 mm thick) sits flat on the 40 mm leaf: centre 24 mm from the leaf's middle; the bar 36 mm.
+    (x, z) is the handle's centre, about 8 cm in from the leaf's free edge."""
+    for k, s in enumerate((-1, 1)):
+        off, bar = 0.024 * s, 0.036 * s
         if along_x:   # leaf lies in an x-y plane (thin in z)
             cyl(f"{name}_rose_{k}", x, y - 0.03, z + off, 0.028, 0.008, 0.06, METAL, verts=16)
-            part(f"{name}_bar_{k}", (x - 0.11, y - 0.008, z + off * 1.4 - 0.008), (x, y + 0.008, z + off * 1.4 + 0.008), METAL, bevel=0.004)
+            part(f"{name}_bar_{k}", (x - 0.11, y - 0.008, z + bar - 0.008), (x, y + 0.008, z + bar + 0.008), METAL, bevel=0.004)
         else:         # leaf lies in a z-y plane (thin in x)
             cyl(f"{name}_rose_{k}", x + off, y - 0.03, z, 0.008, 0.028, 0.06, METAL, verts=16)
-            part(f"{name}_bar_{k}", (x + off * 1.4 - 0.008, y - 0.008, z), (x + off * 1.4 + 0.008, y + 0.008, z + 0.11), METAL, bevel=0.004)
+            part(f"{name}_bar_{k}", (x + bar - 0.008, y - 0.008, z), (x + bar + 0.008, y + 0.008, z + 0.11), METAL, bevel=0.004)
 
 
 def shoe(name, x, z, ang, m, length=0.28):
@@ -624,7 +628,7 @@ def doors():
     part("bath_door_panel", (-5.88, 0.25, 2.545), (-5.32, 1.9, 2.55), CASING, bevel=0.0)
     # frosted strip near the top, as on many bathroom doors
     part("bath_door_glass", (-5.8, 1.55, 2.50), (-5.4, 1.85, 2.552), GLASS, bevel=0.0)
-    lever("bath_door_lever", -5.18, 1.0, 2.525, True)
+    lever("bath_door_lever", -5.30, 1.0, 2.525, True)
     for k, y in enumerate((0.2, 1.8)):
         part(f"bath_door_hinge_{k}", (-6.0, y, 2.50), (-5.975, y + 0.09, 2.55), METAL, bevel=0.002)
     collider("bath_door", (-6.0, 0.0, 2.50), (-5.22, 2.03, 2.55))

@@ -72,6 +72,8 @@ export class Chapter01 implements Layer {
   private myPhone: PhoneView | null = null;
   private fridgeOpenedOnce = false;
   private phoneOpen = false;
+  /** When the last "already logged" notice went up, so holding E does not stack them. */
+  private alreadyAt = -1e9;
   private lastT = 0;
   /** Game time in seconds: it stands still while the game is paused (events, lights and timers run on it). */
   private gameTime = 0;
@@ -181,7 +183,7 @@ export class Chapter01 implements Layer {
       if (this.mode === 'play') this.openInventory();
     };
     this.hud.onCaseFile = () => {
-      if (this.mode === 'play') this.openCase('evidence');
+      if (this.mode === 'play') this.openCase('objectives');
     };
     this.hud.onPhone = () => void this.openMyPhone();
     this.call = new CallCard(this.stage);
@@ -316,7 +318,9 @@ export class Chapter01 implements Layer {
     }
     if (this.mode !== 'end') this.playTime += dt;
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
-    const dock = this.mode === 'play' && !this.dialogue.busy ? (this.hasItem('my_phone') ? 2 : 1) : 0;
+    // the dock stays up through lines, windows (inventory, case file) and examining things; it goes only while a
+    // phone is in hand (and in the ending; a paused frame returns before this, the pause menu covering the game)
+    const dock = !this.phoneUp() && this.mode !== 'end' ? (this.hasItem('my_phone') ? 2 : 1) : 0;
     if (dock !== this.dockState) {
       this.dockState = dock;
       this.hud.setDock(dock > 0, dock === 2);
@@ -394,6 +398,9 @@ export class Chapter01 implements Layer {
     }
     add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, verb: 'check', onUse: () => void this.checkBreaker() });
     add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, verb: 'check', onUse: () => void this.useFridge() });
+    // the doors themselves open and close it too: swung open, they stand outside the fridge's ray box
+    const fridgeIt = this.byHit.get(A.fridge)!;
+    for (const d of this.world.fridge.doors()) this.byHit.set(d, fridgeIt);
     // spare flashlight batteries: equipment, taken straight into gear (not evidence, not the inventory list)
     for (const id of Object.keys(this.world.spares)) {
       if (this.st.gear.picked.includes(id)) this.world.spares[id].visible = false;
@@ -436,11 +443,12 @@ export class Chapter01 implements Layer {
         if (it && it.enabled && !it.enabled()) continue;
         // the fridge's ray box wraps the whole fridge, food included: look past it for a food item,
         // stopping at the first other solid thing (a closed door, a shelf in front)
-        if (it?.id === 'fridge') {
+        if (it?.id === 'fridge' && hits[i].object === it.hit) {
           for (const h of hits.slice(i + 1)) {
             const j = owner(h.object);
             if (j?.id.startsWith('fridge_')) { found = j; break; }
-            if (!j) break;
+            // stop at anything solid that is not food, the fridge's own doors included (a closed door hides the food)
+            if (!j || j.id === 'fridge') break;
           }
           if (found) break;
         }
@@ -484,7 +492,7 @@ export class Chapter01 implements Layer {
       return true;
     }
     if (e.code === k.caseBoard) {
-      this.openCase('evidence');
+      this.openCase('objectives');
       return true;
     }
     if (e.code === k.notebook) {
@@ -562,6 +570,11 @@ export class Chapter01 implements Layer {
 
   private openCase(tab: CaseTab): void {
     this.openPanel(new CaseFile(this.stage, this.caseSource(), tab));
+  }
+
+  /** A phone is in hand: Aaron's own, or the victim's on the table. */
+  private phoneUp(): boolean {
+    return !!this.myPhone || this.phoneOpen;
   }
 
   /** Aaron's inventory: a window of its own, apart from the case file. */
@@ -731,7 +744,7 @@ export class Chapter01 implements Layer {
         void this.autosave();
       }
     }
-    const show = this.hasItem('flashlight') && (this.mode === 'play' || this.mode === 'event' || this.mode === 'panel');
+    const show = this.hasItem('flashlight') && !this.phoneUp() && this.mode !== 'pause' && this.mode !== 'end';
     this.hud.setGear({
       show,
       on: this.flashOn,
@@ -1015,6 +1028,17 @@ export class Chapter01 implements Layer {
 
   private async examineEvidence(id: string): Promise<void> {
     const ev = EVIDENCE_BY_ID.get(id)!;
+    // evidence already in the case file opens no window again: a short notice and back to the room
+    // (the recorder still opens while its tape has not been played: that is the only thing left to do with it)
+    if (this.st.evidence.includes(id) && !(id === 'recorder' && !this.st.flags.tape)) {
+      const now = performance.now();
+      if (now - this.alreadyAt > 1200) {
+        this.alreadyAt = now;
+        audio.hover();
+        this.hud.notice(t('evidence.already'), 'log');
+      }
+      return;
+    }
     const first = !this.st.examined.includes(id);
     this.markExamined(id);
     if (id === 'body' && first) await this.bodyFlash();

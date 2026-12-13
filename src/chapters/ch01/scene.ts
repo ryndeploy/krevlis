@@ -412,8 +412,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22 });
   };
   tagNew(L, 'kitchen', () => {
-    chair(-6.0, 4.62, -1, 0.15);
-    chair(-5.85, 6.15, 1, -0.6);
+    for (const c of CHAIRS) chair(c.x, c.z, c.back, c.rot);
   });
   const cups = P.makeCups(L);
   cups.position.set(-6.0, 0.76, 5.35);
@@ -853,7 +852,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
       // small props: swap the code-built ones in the level and the inspect copies for the Blender models
       props: (root: THREE.Object3D) => P.swapInProps(L, root, [L.root, ...Object.values(models)]),
     },
-    transform: (root: THREE.Object3D) => widenTree(root, new WeakSet()),
+    transform: (root: THREE.Object3D) => {
+      tuckChairs(root);
+      seatLevers(root);
+      widenTree(root, new WeakSet());
+    },
     noah,
     spares,
     animate,
@@ -862,6 +865,66 @@ export function buildCh01(quality: Quality): Ch01Scene {
       scene.clear();
     },
   };
+}
+
+/**
+ * The two dining chairs, pushed in under the table (seat under the top, back just outside its edge). Pulled out
+ * (z 4.62 and 6.15, turned) they caught the player between the table, the counter and the kitchen door.
+ * Pre-widen coordinates; the table top is x -6.5 … -5.5, z 4.95 … 5.75.
+ */
+const CHAIRS: { x: number; z: number; back: 1 | -1; rot: number }[] = [
+  { x: -6.0, z: 5.0, back: -1, rot: 0 },
+  { x: -5.95, z: 5.7, back: 1, rot: 0 },
+];
+
+/** Puts the kitchen model's chair groups (chair_0, chair_1, their COL_ boxes inside) where CHAIRS says. */
+function tuckChairs(root: THREE.Object3D): void {
+  CHAIRS.forEach((c, i) => {
+    const g = root.getObjectByName(`chair_${i}`);
+    if (!g?.parent) return;
+    const p = g.parent.worldToLocal(new THREE.Vector3(c.x, 0, c.z));
+    g.position.set(p.x, g.position.y, p.z);
+    g.rotation.y = c.rot;
+  });
+  root.updateMatrixWorld(true);
+}
+
+/**
+ * Door levers in furniture_doors.glb as exported: each rose floated 7 mm off its face of the leaf, and the bathroom
+ * lever hung 4 cm past the leaf's free edge (x -5.18, edge -5.22). Puts roses flat on the leaf and the bathroom
+ * lever 8 cm inside the edge, as tools/blender/furniture_ch01.py now builds them (a re-export makes this a no-op:
+ * each part is placed from the leaf, not moved by a fixed step).
+ */
+function seatLevers(root: THREE.Object3D): void {
+  const doors: { name: string; thin: 'x' | 'z'; along: 'x' | 'z'; at?: number }[] = [
+    { name: 'bed_door', thin: 'x', along: 'z' },
+    { name: 'bath_door', thin: 'z', along: 'x', at: -5.3 },
+  ];
+  const box = new THREE.Box3();
+  const c = new THREE.Vector3();
+  for (const d of doors) {
+    const leaf = root.getObjectByName(`${d.name}_leaf`);
+    if (!leaf?.parent) continue;
+    box.setFromObject(leaf);
+    const mid = (box.min[d.thin] + box.max[d.thin]) / 2;
+    for (let k = 0; k < 2; k++) {
+      const s = k === 0 ? -1 : 1;
+      for (const [part, off] of [
+        ['rose', 0.024],
+        ['bar', 0.036],
+      ] as const) {
+        const o = root.getObjectByName(`${d.name}_lever_${part}_${k}`);
+        if (!o?.parent) continue;
+        box.setFromObject(o).getCenter(c);
+        const w = o.parent.localToWorld(o.position.clone());
+        w[d.thin] += mid + s * off - c[d.thin];
+        // the bar runs 11 cm from the rose centre toward the hinge; both shift together along the leaf
+        if (d.at !== undefined) w[d.along] += d.at - (part === 'rose' ? c[d.along] : c[d.along] + 0.055);
+        o.position.copy(o.parent.worldToLocal(w));
+      }
+    }
+  }
+  root.updateMatrixWorld(true);
 }
 
 /** A D-size cell (placeholder model): radius and length in metres. */

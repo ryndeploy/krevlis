@@ -38,11 +38,12 @@ export interface CaseSource {
   completed(): Tx[];
 }
 
+// the objective comes first: opening the file answers "what am I doing now" before "what have I found"
 const TABS: { id: CaseTab; label: StringKey }[] = [
+  { id: 'objectives', label: 'case.tab.objectives' },
   { id: 'evidence', label: 'case.tab.evidence' },
   { id: 'log', label: 'case.tab.log' },
   { id: 'radio', label: 'case.tab.radio' },
-  { id: 'objectives', label: 'case.tab.objectives' },
 ];
 
 /**
@@ -61,7 +62,7 @@ export class CaseFile extends Panel {
   constructor(
     parent: HTMLElement,
     private src: CaseSource,
-    start: CaseTab = 'evidence',
+    start: CaseTab = 'objectives',
   ) {
     super(parent, 'case.title', 'case.sub', 'CASE 0214-K', ['hint.nav', 'hint.tab', 'hint.zoom', 'hint.close']);
     this.root.classList.add('panel--wide', 'panel--case');

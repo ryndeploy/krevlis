@@ -1180,6 +1180,8 @@ export interface Fridge {
   bindModel(root: THREE.Object3D): void;
   /** Opens or closes the doors. Returns true when they are now open. */
   toggle(): boolean;
+  /** The door hinge nodes (code doors, or the model's DOOR_* after bindModel): their meshes open and close it too. */
+  doors(): THREE.Object3D[];
   /** Advances the door swing and the interior light; call every frame. */
   update(dt: number): void;
 }
@@ -1316,6 +1318,9 @@ export function makeFridge(L: LevelBuilder): Fridge {
     toggle() {
       open = !open;
       return open;
+    },
+    doors() {
+      return doors;
     },
     setPower(on) {
       powered = on;
