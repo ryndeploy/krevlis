@@ -110,8 +110,8 @@ export class CallCard {
     clearTimeout(this.ringTimeout);
     const res = this.resolveRing;
     this.resolveRing = null;
-    if (r === 'answered') audio.select();
-    else audio.back();
+    if (r === 'answered') audio.phoneUi('open');
+    else audio.phoneUi('close');
     if (r !== 'answered') this.clear();
     res(r);
   }
@@ -153,7 +153,7 @@ export class CallCard {
 
   private endByPlayer(): void {
     if (this.state !== 'line') return;
-    audio.back();
+    audio.phoneUi('close');
     this.onEnd();
   }
 

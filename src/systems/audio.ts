@@ -1246,6 +1246,8 @@ class AudioEngine {
   }
 
   private keyVoice: GainNode | null = null;
+  /** The phone interface sound still ringing, faded out when the next one starts. */
+  private uiVoice: GainNode | null = null;
 
   /**
    * Phone keypad, synthesized clean (no noise, no radio): a dry fingertip tick for
@@ -1306,6 +1308,88 @@ class AudioEngine {
       if (this.keyVoice === out) this.keyVoice = null;
       out.disconnect();
     }, 450);
+  }
+
+  /**
+   * The phone's own interface sounds, in the keypad's clean style: a fingertip on glass, quiet, dry, no
+   * static and no room (the game's menu select ends in a glitch crackle, which on the phone read as interference).
+   * open: an app or page comes up · close: back / home · tab: a tab inside an app · focus: moving the
+   * selection with the keys · toggle: a switch in the quick settings · send: a message goes · shutter: the camera.
+   */
+  phoneUi(kind: 'open' | 'close' | 'tab' | 'focus' | 'toggle' | 'send' | 'shutter'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (kind === 'focus' && !this.cool('phoneFocus', 45)) return;
+    const t = ctx.currentTime;
+    if (this.uiVoice && kind !== 'send') {
+      const g = this.uiVoice.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + 0.006);
+    }
+    const out = ctx.createGain();
+    out.connect(this.buses.sfx);
+    this.uiVoice = out;
+    const tone = (type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t + at);
+      o.frequency.exponentialRampToValueAtTime(f1, t + at + dur);
+      const g = ctx.createGain();
+      this.env(g, t + at, 0.0015, peak, dur);
+      o.connect(g).connect(out);
+      o.start(t + at);
+      o.stop(t + at + dur + 0.02);
+      this.cleanup(o, g);
+    };
+    /** A short band of air: the swish of a sent message, the blades of a shutter. */
+    const air = (type: BiquadFilterType, f0: number, f1: number, at: number, dur: number, peak: number, q = 1.2) => {
+      const n = this.noiseSource();
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t + at);
+      f.frequency.exponentialRampToValueAtTime(f1, t + at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t + at);
+      g.gain.linearRampToValueAtTime(peak, t + at + dur * 0.35);
+      g.gain.linearRampToValueAtTime(0, t + at + dur);
+      n.connect(f).connect(g).connect(out);
+      n.start(t + at, rand(0, 3), dur + 0.02);
+    };
+    const v = 1 + (Math.random() - 0.5) * 0.05;
+    switch (kind) {
+      case 'open':
+        tone('sine', 1900 * v, 1300 * v, 0, 0.018, 0.065);
+        tone('triangle', 880 * v, 760 * v, 0, 0.03, 0.035);
+        break;
+      case 'close':
+        tone('sine', 1350 * v, 950 * v, 0, 0.016, 0.05);
+        tone('triangle', 600 * v, 480 * v, 0, 0.03, 0.03);
+        break;
+      case 'tab':
+        tone('sine', 1700 * v, 1250 * v, 0, 0.014, 0.045);
+        break;
+      case 'focus':
+        tone('sine', 2600 * v, 2100 * v, 0, 0.01, 0.022);
+        break;
+      case 'toggle':
+        tone('sine', 2100 * v, 1600 * v, 0, 0.012, 0.05);
+        tone('sine', 1500 * v, 1150 * v, 0.032, 0.012, 0.04);
+        break;
+      case 'send':
+        air('bandpass', 700, 3200, 0, 0.22, 0.05, 0.9);
+        tone('sine', 1180, 1760, 0.03, 0.12, 0.03);
+        break;
+      case 'shutter':
+        air('highpass', 3500, 2500, 0, 0.03, 0.09);
+        air('highpass', 3000, 2200, 0.07, 0.035, 0.07);
+        break;
+    }
+    window.setTimeout(() => {
+      if (this.uiVoice === out) this.uiVoice = null;
+      out.disconnect();
+    }, 500);
   }
 
   /** Light tube crackle for in-game flickers (no title ambience needed). */

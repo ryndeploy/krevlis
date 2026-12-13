@@ -222,7 +222,7 @@ export class Smartphone implements Layer {
     const next = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
     next.focus();
     next.scrollIntoView({ block: 'nearest' });
-    audio.hover();
+    audio.phoneUi('focus');
   }
 
   // ------------------------------------------------------------ navigation
@@ -233,18 +233,18 @@ export class Smartphone implements Layer {
     else this.stack = [];
     this.recent = [app, ...this.recent.filter((a) => a !== app)].slice(0, 6);
     this.show({ kind: 'app', view: { app, page, arg } });
-    audio.select();
+    audio.phoneUi('open');
   }
 
   /** Replaces the current page without growing the back stack (tabs inside an app). */
   swap(page: string, arg?: string): void {
     if (this.cur.kind !== 'app') return;
     this.show({ kind: 'app', view: { app: this.cur.view.app, page, arg } });
-    audio.move();
+    audio.phoneUi('tab');
   }
 
   back(): void {
-    audio.back();
+    audio.phoneUi('close');
     if (this.cur.kind === 'home') {
       this.spec.hooks.close();
       return;
@@ -261,14 +261,14 @@ export class Smartphone implements Layer {
 
   home(): void {
     if (this.cur.kind === 'lock') return;
-    audio.back();
+    audio.phoneUi('close');
     this.stack = [];
     this.show({ kind: 'home' });
   }
 
   private showRecents(): void {
     if (this.cur.kind === 'lock') return;
-    audio.select();
+    audio.phoneUi('open');
     this.show({ kind: 'recents' });
   }
 
@@ -546,7 +546,7 @@ export class Smartphone implements Layer {
       n > 0 ? h('b', { class: 'sp-badge', text: String(n) }) : null,
     ]);
     btn.addEventListener('click', () => {
-      audio.select();
+      audio.phoneUi('open');
       const home = btn.closest('.sp-home');
       if (!home) return;
       const panel = h('div', { class: 'sp-folder-open' }, [
@@ -581,7 +581,7 @@ export class Smartphone implements Layer {
   }
 
   private showDrawer(): void {
-    audio.select();
+    audio.phoneUi('open');
     this.show({ kind: 'drawer' });
   }
 
@@ -665,7 +665,7 @@ export class Smartphone implements Layer {
         h('span', { class: 'sp-lc-ic', html: ICONS[ic as keyof typeof ICONS] }),
         h('span', { text: tr(label) }),
       ]);
-      if (!off) b.addEventListener('click', () => (b.classList.toggle('is-on'), audio.select()));
+      if (!off) b.addEventListener('click', () => (b.classList.toggle('is-on'), audio.phoneUi('toggle')));
       return b;
     };
     const hang = h('button', { class: 'sp-lc-end', type: 'button', 'aria-label': tr(UI.end), html: ICONS.c_hangup, onclick: end });
@@ -713,10 +713,10 @@ export class Smartphone implements Layer {
     const st = this.state;
     st.dialed = [...(st.dialed ?? []), { who: who?.id ?? number, time: this.hooks.clock() }];
     this.hooks.changed();
-    audio.select();
+    audio.phoneUi('open');
     const end = () => {
       this.clearCall();
-      audio.back();
+      audio.phoneUi('close');
     };
     const status = h('div', { class: 'sp-lc-status', text: tr(UI.calling) });
     this.setCall(this.liveCall(who, number, status, end));

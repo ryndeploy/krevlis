@@ -184,7 +184,7 @@ function keypad(c: AppCtx, bar: HTMLElement): HTMLElement {
       text: k,
       onclick: () => {
         val = (val + k).slice(0, 16);
-        audio.click();
+        audio.phoneKey('digit');
         update(val);
       },
     }),
@@ -347,7 +347,7 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     if (!v) return;
     c.state.sent = [...(c.state.sent ?? []), { thread: t.id, text: v, time: c.hooks.clock() }];
     c.hooks.changed();
-    audio.select();
+    audio.phoneUi('send');
     c.os.refresh();
     requestAnimationFrame(() => {
       const sc = document.querySelector('.sp-scroll');
@@ -644,7 +644,7 @@ function cameraApp(c: AppCtx): HTMLElement {
     onclick: () => {
       const s = c.hooks.snapshot?.();
       if (!s) return;
-      audio.click();
+      audio.phoneUi('shutter');
       flash.classList.remove('is-on');
       void flash.offsetWidth;
       flash.classList.add('is-on');
@@ -883,7 +883,7 @@ function settingsApp(c: AppCtx): HTMLElement {
   const set = (k: 'wifi' | 'silent' | 'airplane', v: boolean) => {
     st[k] = v;
     c.hooks.changed();
-    audio.click();
+    audio.phoneUi('toggle');
     c.os.refresh();
   };
   const sw = (label: Tx, sub: Tx | null, on: boolean, f: (v: boolean) => void) => h('div', { class: 'sp-row' }, [h('div', { class: 'sp-row-main' }, [h('b', { text: x(label) }), sub ? h('span', { class: 'sp-row-sub', text: x(sub) }) : null]), toggle(on, f)]);
