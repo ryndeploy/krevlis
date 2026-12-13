@@ -188,6 +188,19 @@ EVIDENCE.push(
   },
 );
 
+// found in the flat with the flashlight (2026-12-13). Optional: it never blocks progress.
+EVIDENCE.push({
+  id: 'blood_door',
+  no: 'E-15',
+  place: { ko: '현관문 안쪽 — 문짝 아래와 가장자리', en: 'Front door, inner face — low on the leaf and its edge' },
+  name: { ko: '현관문의 혈흔', en: 'Blood on the front door' },
+  summary: { ko: '문짝 안쪽 아래, 무릎보다 낮은 곳에 쓸린 핏자국', en: 'Blood brushed onto the inner face, below the knee' },
+  detail: {
+    ko: '현관문 문짝 안쪽 면 아래쪽과 열리는 쪽 가장자리에 쓸린 핏자국. 모두 무릎보다 낮다.\n쓸린 결이 바닥의 끌린 자국과 같은 방향이다. 바깥 면 아래에도 작은 방울 몇 개.\n손으로 짚은 자국은 없다.',
+    en: 'Blood brushed onto the lower inner face of the door and along its opening edge, all of it below the knee.\nThe streaks run the same way as the drag marks on the floor. A few small drops low on the outer face too.\nNo hand marks.',
+  },
+});
+
 export const EVIDENCE_BY_ID = new Map(EVIDENCE.map((e) => [e.id, e]));
 
 /**
@@ -335,6 +348,8 @@ export const LOG: Record<string, LogDef> = {
   phone: { id: 'phone', time: '04:48', text: { ko: '피해자, 04:10 강력계로 발신. 0초.', en: 'Victim called Homicide at 04:10. Zero seconds.' } },
   photo: { id: 'photo', time: '04:50', text: { ko: '사진 속 가운데 인물, 얼굴이 지워져 있음. 2021년 겨울.', en: 'Middle figure in the photo scratched out. Winter 2021.' } },
   cups: { id: 'cups', time: '04:51', text: { ko: '컵 두 개 — 방문자가 있었다.', en: 'Two cups — there was a visitor.' } },
+  power: { id: 'power', time: '04:42', text: { ko: '307호 전기 끊김 — 분전반 메인 차단기가 내려가 있음. 현장 보존, 손대지 않음.', en: 'No power in 307 — the main breaker is down. Left as found.' } },
+  blood_door: { id: 'blood_door', time: '04:44', text: { ko: '현관문 아래쪽 혈흔 — 끌린 자국과 같은 방향.', en: 'Blood low on the front door — same direction as the drag marks.' } },
   chain: { id: 'chain', time: '04:52', text: { ko: '체인과 창문 모두 안에서 잠김. 밀실.', en: 'Chain and window both locked from inside. A closed room.' } },
   witness4: { id: 'witness4', time: '04:53', text: { ko: '엘리스(메신저): 아래층 306호, 4시쯤 위층 문 닫히는 소리 한 번.', en: 'Ellis (chat): 306 below heard a door upstairs shut once, around four.' } },
   ph_cal: { id: 'ph_cal', time: '04:49', text: { ko: '피해자 캘린더: 오늘 04:00, 제목 없는 일정.', en: 'Victim calendar: an untitled event today at 04:00.' } },
@@ -355,7 +370,10 @@ export const LINES = {
     { who: 'radio', name: N.ellis, text: { ko: '체인이 안에서 걸려 있어서 잘랐어. 손댄 건 그것뿐이야.', en: 'The chain was on from the inside, so we cut it. That is all we touched.' } },
     { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." } },
   ] satisfies Line[],
-  enter: [{ who: 'self', text: { ko: '…공기가 차다. 창문은 닫혀 있는데.', en: '…The air is cold. The windows are shut.' } }] satisfies Line[],
+  enter: [
+    { who: 'self', text: { ko: '…불이 하나도 안 켜져 있다.', en: '…Not a single light on.' } },
+    { who: 'self', text: { ko: '…공기가 차다. 창문은 닫혀 있는데.', en: '…The air is cold. The windows are shut.' } },
+  ] satisfies Line[],
   bodyFlash: [
     { who: 'self', text: { ko: '……', en: '……' }, dur: 1.4 },
     { who: 'self', text: { ko: '한순간, 내 얼굴이었다.', en: 'For a second it was my face.' } },
@@ -405,6 +423,7 @@ export const FIRST_LOOK: Record<string, Line[]> = {
   photo: [{ who: 'self', text: { ko: '가운데 얼굴만. 누군지 알고 지운 거다.', en: 'Only the middle face. Whoever did this knew who it was.' } }],
   cups: [{ who: 'self', text: { ko: '손님이 있었다.', en: 'He had company.' } }],
   chain: [{ who: 'self', text: { ko: '안에서 걸린 체인. 그럼 나간 사람은 없다.', en: 'Chained from inside. Then nobody left.' } }],
+  blood_door: [{ who: 'self', text: { ko: '무릎 아래에만 묻어 있다.', en: 'Only below the knee.' } }],
 };
 
 /** Things to look at that are not evidence. */
@@ -431,11 +450,28 @@ export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   stairs: { name: { ko: '계단실 문', en: 'Stairwell door' }, body: { ko: '아직 현장을 다 보지 못했다.', en: "I'm not done with the scene yet." } },
   window: { name: { ko: '침실 창문', en: 'Bedroom window' }, body: { ko: '안에서 걸쇠가 잠겨 있다. 바깥은 3층 높이, 발 디딜 곳이 없다.', en: 'Latched from inside. Three floors up, nothing to stand on outside.' } },
   mirror: { name: { ko: '욕실 거울', en: 'Bathroom mirror' }, body: { ko: '김이 서렸던 자국이 마르고 있다. 비친 건 나뿐이다.', en: 'Old condensation drying on the glass. Only me in it.' } },
-  tv: { name: { ko: '텔레비전', en: 'Television' }, body: { ko: '꺼져 있다. 화면에 먼지가 없다. 최근까지 켜져 있었다.', en: 'Off. No dust on the screen — it was on until recently.' } },
-  fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '우유, 달걀, 반쯤 남은 케이크. 생일이었나.', en: 'Milk, eggs, half a cake. A birthday?' } },
+  tv: { name: { ko: '텔레비전', en: 'Television' }, body: { ko: '꺼져 있다. 대기 전원 불빛도 없다. 화면에 먼지가 없다. 최근까지 켜져 있었다.', en: 'Off, not even the standby light. No dust on the screen — it was on until recently.' } },
+  fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '안쪽 불이 켜지지 않는다. 그래도 아직 서늘하다. 우유, 달걀, 반쯤 남은 케이크. 생일이었나.', en: 'The light inside stays off. Still cool, though. Milk, eggs, half a cake. A birthday?' } },
+  microwave: { name: { ko: '전자레인지', en: 'Microwave' }, body: { ko: '시계 창이 꺼져 있다. 버튼을 눌러도 아무 반응이 없다.', en: 'The clock is dark. The buttons do nothing.' } },
+  breaker: { name: { ko: '분전반', en: 'Breaker panel' }, body: { ko: '메인 차단기가 내려가 있다. 나머지는 다 올라가 있는데, 집 안 어디에도 전기가 안 들어온다.\n감식이 끝날 때까지 손대지 않는다.', en: 'The main breaker is down. The rest are up, and nothing in the flat has power.\nNot touching it until forensics are done.' } },
+  blood_hall: { name: { ko: '복도 벽의 혈흔', en: 'Blood on the corridor wall' }, body: { ko: '벽 아래쪽 타일에 쓸린 핏자국. 바닥의 끌린 자국이 여기까지 와서 벽에 닿았다.', en: 'Blood brushed low on the tiles. The drag marks on the floor reach the wall here.' } },
+  blood_kitchen: { name: { ko: '부엌 바닥의 핏방울', en: 'Drops on the kitchen floor' }, body: { ko: '조리대 앞에 둥근 핏방울 몇 개. 위에서 곧게 떨어졌다. 거실의 끌린 자국과는 이어지지 않는다.', en: 'A few round drops in front of the counter, fallen straight down. They do not join the drag marks in the living room.' } },
   bed: { name: { ko: '침대', en: 'Bed' }, body: { ko: '잠든 흔적이 없다. 이불이 각 잡혀 개어져 있다.', en: 'Not slept in. The blanket is folded with corners.' } },
   tub: { name: { ko: '욕조', en: 'Bathtub' }, body: { ko: '말라 있다. 배수구 근처에 물방울 몇 개.', en: 'Dry. A few drops near the drain.' } },
 };
+
+/**
+ * The flat's wall light switches (the flat has no power: none of them lights anything). Each flips with its
+ * own sound; the first one tried anywhere says what is wrong, after that each switch has its own line.
+ * Not observations: they do not count toward what has been looked at.
+ */
+export const SWITCHES: Record<string, { name: Tx; sound: 'click' | 'dead' | 'buzz'; line: Tx }> = {
+  sw_entry: { name: { ko: '조명 스위치', en: 'Light switch' }, sound: 'click', line: { ko: '딸깍. 천장 등이 켜지지 않는다.', en: 'Click. The ceiling light stays dark.' } },
+  sw_bed: { name: { ko: '침실 조명 스위치', en: 'Bedroom light switch' }, sound: 'dead', line: { ko: '스위치가 힘없이 넘어간다. 침실도 깜깜하다.', en: 'The switch flops over. The bedroom stays dark.' } },
+  sw_bath: { name: { ko: '욕실 조명 스위치', en: 'Bathroom light switch' }, sound: 'click', line: { ko: '딸깍. 욕실 전구도 죽어 있다.', en: 'Click. The bathroom bulb is dead too.' } },
+  sw_kitchen: { name: { ko: '부엌 조명 스위치', en: 'Kitchen light switch' }, sound: 'buzz', line: { ko: '윙, 하고 아주 잠깐 울리다 끊긴다. 불은 안 들어온다.', en: 'A faint hum, for a moment, then nothing. No light.' } },
+};
+export const SWITCH_FIRST: Tx = { ko: '…전기가 안 들어온다. 집 전체가.', en: "…No power. The whole flat." };
 
 /**
  * Radio traffic: plays by itself while Aaron keeps working, through the radio filter, and stays readable in

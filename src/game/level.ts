@@ -52,7 +52,10 @@ export class LevelBuilder {
     const ht = t / 2;
     const min: [number, number, number] = [Math.min(x0, x1) - (x0 === x1 ? ht : 0), y0, Math.min(z0, z1) - (z0 === z1 ? ht : 0)];
     const max: [number, number, number] = [Math.max(x0, x1) + (x0 === x1 ? ht : 0), y0 + h, Math.max(z0, z1) + (z0 === z1 ? ht : 0)];
-    return this.box(min, max, material, { collide: y0 < 1, shadow: false });
+    const m = this.box(min, max, material, { collide: y0 < 1, shadow: false });
+    // walls always cast shadows, whatever the quality: lights (the flashlight above all) must not shine through them
+    m.castShadow = true;
+    return m;
   }
 
   /** Wall along X or Z with door openings ([from, to] along the wall). */

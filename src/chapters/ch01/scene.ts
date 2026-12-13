@@ -5,6 +5,7 @@ import { LevelBuilder } from '../../game/level';
 import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
 import * as P from './props';
+import { placeBlood } from './blood';
 
 /**
  * West Tenements, 3rd floor: a short corridor and apartment 307.
@@ -56,6 +57,10 @@ export interface Ch01Scene {
   transform: (root: THREE.Object3D) => void;
   /** Spare flashlight batteries lying in the level (pickup id → the cell), hidden once taken. */
   spares: Record<string, THREE.Object3D>;
+  /** The flat's wall light switches (id → the rocker, which flips; no light comes on: the flat has no power). */
+  switches: Record<string, THREE.Object3D>;
+  /** Lights whose shadow maps are drawn once, not every frame (nothing they see moves): redraw with needsUpdate. */
+  staticShadows: THREE.PointLight[];
   /** Per-frame updates for small ambient motion in the level. */
   animate: ((dt: number) => void)[];
   dispose(): void;
@@ -243,6 +248,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.root.add(P.makeTape(L, tape, [V(1.08, 0.48, 0.47), V(0.35, 0.92, 0.47), V(-0.35, 1.3, 0.47), V(-1.08, 1.72, 0.47)], faceZ, { twist: 0.3 }));
     L.colliders.push({ minX: -1.1, maxX: 1.1, minZ: 0.36, maxZ: 0.48 });
   }
+  // blood on the corridor's east wall, low on the tiles where the drag trail meets the wall
+  placeBlood(L, { kind: 'swipe', surface: 'tile', w: 0.55, h: 0.3, seed: 6, dir: 0.1, age: 0.6, amount: 0.6 }, '-x', [1.0, 0.2, 4.55]);
+  anchors.blood_hall = L.proxy([0.93, 0.25, 4.55], [0.2, 0.45, 0.6]);
 
   // ---------------------------------------------------------------- apartment shell
   const AH = 2.6;
@@ -337,6 +345,17 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const chainAt = leaf.localToWorld(new THREE.Vector3(-0.78, 1.4, -0.05));
     anchors.chain = L.proxy([chainAt.x, chainAt.y, chainAt.z], [0.3, 0.4, 0.3]);
     focus.chain = chainAt.clone();
+    // blood on the door (evidence E-15): brushed on low, below the knee, on the inner face and along the free
+    // edge, the way whatever was dragged out went past it; a few flecks low on the outer face. The levers and
+    // the lock stay clean (the chain was on from inside: no hand on this door is shown).
+    placeBlood(L, { kind: 'swipe', surface: 'door', w: 0.56, h: 0.42, seed: 3, dir: 0.12, age: 0.55, amount: 1 }, '-z', [-0.6, 0.3, -0.025], leaf);
+    placeBlood(L, { kind: 'spatter', surface: 'door', w: 0.36, h: 0.26, seed: 14, dir: -0.35, age: 0.5, amount: 0.55 }, '-z', [-0.3, 0.2, -0.025], leaf);
+    placeBlood(L, { kind: 'smear', surface: 'door', w: 0.045, h: 0.44, seed: 4, dir: Math.PI / 2, age: 0.6, amount: 0.8 }, '-x', [-0.94, 0.3, 0], leaf);
+    placeBlood(L, { kind: 'spatter', surface: 'door', w: 0.22, h: 0.15, seed: 5, dir: 0.2, age: 0.65, amount: 0.35 }, '+z', [-0.8, 0.13, 0.025], leaf);
+    leaf.updateMatrixWorld(true);
+    const doorBlood = leaf.localToWorld(new THREE.Vector3(-0.55, 0.3, -0.12));
+    anchors.blood_door = L.proxy([doorBlood.x, doorBlood.y, doorBlood.z], [0.6, 0.45, 0.3]);
+    focus.blood_door = leaf.localToWorld(new THREE.Vector3(-0.55, 0.32, -0.03));
   }
 
   // ---------------------------------------------------------------- living room
@@ -405,6 +424,19 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([-8.13, 0, 4.1], [-7.55, 0.88, 6.25], L.mat({ color: 0x3f4440, roughness: 0.7 }), { collide: true });
     L.box([-8.13, 0.88, 4.1], [-7.5, 0.92, 6.25], L.mat({ color: 0x6d6a62, roughness: 0.4 }));
   });
+  // the microwave's door window and clock (furniture_extra.glb has the box): dark, no power
+  {
+    const glass = L.mat({ color: 0x0b0d0d, roughness: 0.12, metalness: 0.2 });
+    L.box([-7.6, 0.96, 4.45], [-7.597, 1.09, 4.74], glass, { shadow: false });
+    L.box([-7.6, 1.06, 4.78], [-7.596, 1.085, 4.87], L.mat({ color: 0x050606, roughness: 0.08 }), { shadow: false });
+    anchors.microwave = L.proxy([-7.66, 1.02, 4.65], [0.2, 0.24, 0.55]);
+  }
+  // kitchen blood: drops fallen in a line in front of the counter, a smear on the steel top and a run down
+  // the cabinet front under it
+  placeBlood(L, { kind: 'drops', surface: 'wood', w: 0.5, h: 0.9, seed: 11, dir: Math.PI / 2, age: 0.5, amount: 0.85 }, 'up', [-7.15, 0.0025, 5.0]);
+  anchors.blood_kitchen = L.proxy([-7.15, 0.05, 5.0], [0.5, 0.12, 0.9]);
+  placeBlood(L, { kind: 'smear', surface: 'metal', w: 0.22, h: 0.3, seed: 12, dir: Math.PI / 2 + 0.3, age: 0.35, amount: 0.5 }, 'up', [-7.63, 0.92, 5.35]);
+  placeBlood(L, { kind: 'run', surface: 'paint', w: 0.16, h: 0.42, seed: 13, age: 0.5, amount: 0.55 }, '+x', [-7.55, 0.655, 5.33]);
   // two-door fridge with doors that swing open (props.ts makeFridge); opened with the ray
   let fridge!: P.Fridge;
   tagNew(L, 'fridge', () => {
@@ -507,6 +539,15 @@ export function buildCh01(quality: Quality): Ch01Scene {
       m.userData.noRay = true;
       L.root.add(m);
     }
+    // round drops on the floor just short of the rug by the coffee table (marker 3 stands at the rug's edge) and
+    // two soaked into the rug, a few flecks on the table top, a fingertip smudge on the sofa's arm, and spatter
+    // low on the wall east of the bedroom door. The rug (furniture_extra.glb): x -3.55 … -2.10, z 5.00 … 6.60,
+    // top 12–13.5 mm; floor stains sit above the drag trail plane (3.5 mm).
+    placeBlood(L, { kind: 'drops', surface: 'wood', w: 0.6, h: 0.4, seed: 7, dir: 0.3, age: 0.45, amount: 0.55 }, 'up', [-2.95, 0.0025, 4.72]);
+    placeBlood(L, { kind: 'drops', surface: 'fabric', w: 0.28, h: 0.2, seed: 15, dir: 0.2, age: 0.6, amount: 0.3 }, 'up', [-3.0, 0.0136, 5.32]);
+    placeBlood(L, { kind: 'spatter', surface: 'wood', w: 0.2, h: 0.15, seed: 8, dir: -0.5, age: 0.4, amount: 0.35 }, 'up', [-3.08, 0.42, 5.42]);
+    placeBlood(L, { kind: 'contact', surface: 'fabric', w: 0.14, h: 0.1, seed: 9, dir: -Math.PI / 2, age: 0.7, amount: 0.6 }, 'up', [-3.78, 0.6, 4.99]);
+    placeBlood(L, { kind: 'spatter', surface: 'paint', w: 0.6, h: 0.4, seed: 10, dir: -0.2, age: 0.6, amount: 0.5 }, '+z', [-1.95, 0.42, 1.07]);
   }
   // shoes and a coat hook by the door
   L.box([-1.55, 0, 1.25], [-1.3, 0.1, 1.38], black);
@@ -606,7 +647,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.root.add(lamp);
   P.tagProp(lamp, 'lamp', {});
   L.box([-0.04, 0, -0.04], [0.04, 0.23, 0.04], metal, { shadow: false, parent: lamp });
-  const shade = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.07, 0.11, 0.14, 16, 1, true)), L.mat({ color: 0xd8c9a8, emissive: 0x6b5a3a, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+  const shade = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.07, 0.11, 0.14, 16, 1, true)), L.mat({ color: 0xd8c9a8, roughness: 0.9, side: THREE.DoubleSide }));
   shade.position.set(0, 0.28, 0);
   lamp.add(shade);
   // bookshelf with the photo
@@ -631,8 +672,16 @@ export function buildCh01(quality: Quality): Ch01Scene {
   });
 
   // ---------------------------------------------------------------- lights
-  scene.add(new THREE.HemisphereLight(0x5d6967, 0x0d0d0c, 0.32));
+  // The building has power (the corridor tubes, the exit sign, 306's television); flat 307 does not: its main
+  // breaker is down (the panel by the TV). Every fitting in the flat is still there and its switch still
+  // flips, but nothing lights: inside, the flashlight is the only light. The corridor tubes reach in through
+  // the open door only. They cast shadows so they do not shine through the walls; their shadow maps are drawn
+  // once (nothing they see moves) and redrawn on request (staticShadows). The faint sky/ground fill keeps the
+  // rooms' shapes just readable with the flashlight off (never a black screen); it was 0.32 while the flat had
+  // its own lights.
+  scene.add(new THREE.HemisphereLight(0x5d6967, 0x0d0d0c, 0.85));
   const lights: FlickerLight[] = [];
+  const staticShadows: THREE.PointLight[] = [];
   const shadowSize = quality === 'high' ? 1024 : 512;
   const tubeLight = (z: number, unstable: boolean) => {
     const m = L.mat({ color: 0xdde6e4, emissive: 0xcfe0dc, emissiveIntensity: 1.6 });
@@ -641,51 +690,120 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.root.add(tube);
     const pl = new THREE.PointLight(0xc8dcd8, 4.5, 7, 1.5);
     pl.position.set(0, CH - 0.2, z);
+    pl.castShadow = true;
+    pl.shadow.mapSize.set(256, 256);
+    pl.shadow.bias = -0.004;
+    pl.shadow.camera.near = 0.15;
+    pl.shadow.autoUpdate = false;
+    pl.shadow.needsUpdate = true;
+    staticShadows.push(pl);
     scene.add(pl);
     lights.push({ light: pl, base: 4.5, tube: m, tubeBase: 1.6, level: 1, unstable, next: 3 + Math.random() * 6, until: 0, dip: 1 });
   };
   tubeLight(1.5, false);
   tubeLight(5.5, true);
   tubeLight(9.5, false);
-  // living room: one weak bulb in a ceiling shade, casting the main shadows
+
+  // the flat's fittings, all dead: glass is only glass, a bulb only a bulb (greyish, so unlit glass does not
+  // read as a lamp in the dark)
+  const deadGlass = L.mat({ color: 0x7a766c, roughness: 0.32 });
+  const deadBulb = L.mat({ color: 0x6e6b64, roughness: 0.22 });
+  // living room: the bare bulb under its ceiling cap
   {
-    const spot = new THREE.SpotLight(0xe7d6b6, 34, 10, 1.25, 0.75, 1.5);
-    spot.position.set(-3.8, AH - 0.12, 4.0);
-    spot.target.position.set(-3.8, 0, 3.8);
-    spot.castShadow = quality === 'high';
-    spot.shadow.mapSize.set(shadowSize, shadowSize);
-    spot.shadow.bias = -0.0008;
-    scene.add(spot, spot.target);
-    lights.push({ light: spot, base: 34, level: 1, unstable: false, next: 8, until: 0, dip: 1 });
-    const bulbMat = L.mat({ color: 0xf2e6cc, emissive: 0xf0d8a8, emissiveIntensity: 1.2 });
-    const bulb = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.05, 12, 8)), bulbMat);
+    const bulb = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.05, 12, 8)), deadBulb);
     bulb.position.set(-3.8, AH - 0.2, 4.0);
     L.root.add(bulb);
-    lights[lights.length - 1].tube = bulbMat;
-    lights[lights.length - 1].tubeBase = 1.2;
     L.box([-3.95, AH - 0.14, 3.85], [-3.65, AH - 0.1, 4.15], black, { shadow: false });
-    const fill = new THREE.PointLight(0xd9c7a6, 2.2, 7, 1.4);
-    fill.position.set(-3.8, 1.6, 4.0);
-    scene.add(fill);
-    lights.push({ light: fill, base: 2.2, level: 1, unstable: false, next: 1e9, until: 0, dip: 1 });
+    L.box([-3.81, AH - 0.17, 3.99], [-3.79, AH - 0.14, 4.01], black, { shadow: false });
   }
-  // bedroom lamp
+  // bathroom: the bare bulb
   {
-    const pl = new THREE.PointLight(0xe0b880, 4, 5, 1.6);
-    pl.position.set(-7.95, 0.95, -0.98);
-    scene.add(pl);
-    lights.push({ light: pl, base: 4, level: 1, unstable: false, next: 10, until: 0, dip: 1 });
-  }
-  // bathroom: a bare, cold bulb that cannot quite stay on
-  {
-    const pl = new THREE.PointLight(0xbcd2d6, 4.5, 4.5, 1.5);
-    pl.position.set(-7.1, AH - 0.25, 2.3);
-    scene.add(pl);
-    const bm = L.mat({ color: 0xffffff, emissive: 0xdde8ea, emissiveIntensity: 1.4 });
-    const b = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.04, 10, 8)), bm);
+    const b = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.04, 10, 8)), deadBulb);
     b.position.set(-7.1, AH - 0.16, 2.3);
     L.root.add(b);
-    lights.push({ light: pl, base: 4.5, tube: bm, tubeBase: 1.4, level: 1, unstable: true, next: 4, until: 0, dip: 1 });
+    L.box([-7.12, AH - 0.12, 2.28], [-7.08, AH, 2.32], black, { shadow: false });
+  }
+  // ceiling domes: inside the front door and in the bedroom
+  const dome = (x: number, z: number, r: number) => {
+    const g = new THREE.Mesh(L.track(new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)), deadGlass);
+    g.rotation.x = Math.PI; // the bowl hangs down
+    g.scale.y = 0.42;
+    g.position.set(x, AH - 0.012, z);
+    L.root.add(g);
+    const rim = new THREE.Mesh(L.track(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.012, 24)), metal);
+    rim.position.set(x, AH - 0.006, z);
+    L.root.add(rim);
+  };
+  dome(-1.85, 3.0, 0.12);
+  dome(-4.2, -1.0, 0.17);
+  // kitchen: a tube fitting on the ceiling over the counter
+  L.box([-7.12, AH - 0.05, 4.6], [-6.92, AH, 5.9], metal, { shadow: false });
+  L.box([-7.1, AH - 0.075, 4.63], [-6.94, AH - 0.05, 5.87], deadGlass, { shadow: false });
+  // living room: a wall light on the south wall, beside the TV corner
+  L.box([-2.67, 1.64, 6.915], [-2.53, 1.84, 6.93], metal, { shadow: false });
+  L.box([-2.66, 1.66, 6.85], [-2.54, 1.82, 6.915], deadGlass, { shadow: false });
+
+  // wall light switches: one by each doorway and one in the kitchen. They flip, nothing comes on.
+  const plateMat = L.mat({ color: 0xd3cec0, roughness: 0.55 });
+  const switches: Record<string, THREE.Object3D> = {};
+  const FACE_YAW = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 } as const;
+  const lightSwitch = (id: string, x: number, y: number, z: number, face: keyof typeof FACE_YAW) => {
+    const g = new THREE.Group();
+    L.box([-0.04, -0.06, 0], [0.04, 0.06, 0.007], plateMat, { parent: g, shadow: false });
+    const rocker = L.box([-0.014, -0.024, -0.005], [0.014, 0.024, 0.005], plateMat, { parent: g, shadow: false });
+    rocker.position.z = 0.012;
+    rocker.rotation.x = 0.22; // top pressed in: off
+    rocker.userData.rocker = true;
+    g.rotation.y = FACE_YAW[face];
+    g.position.set(x, y, z);
+    L.root.add(g);
+    switches[id] = rocker;
+    const n = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), FACE_YAW[face]);
+    anchors[id] = L.proxy([x + n.x * 0.05, y, z + n.z * 0.05], [0.14, 0.18, 0.14]);
+  };
+  lightSwitch('sw_entry', -1.2, 1.2, 2.28, '-x');
+  lightSwitch('sw_bed', -2.3, 1.2, 0.93, '-z');
+  lightSwitch('sw_bath', -5.93, 1.2, 3.46, '+x');
+  lightSwitch('sw_kitchen', -6.5, 1.2, 6.93, '-z');
+
+  // the breaker panel on the east wall by the TV: grey steel box, door standing ajar; every breaker is up
+  // but the main is down (tripped), so nothing in the flat has power
+  {
+    const g = new THREE.Group();
+    const steel = L.mat({ color: 0x80847f, roughness: 0.5, metalness: 0.6 });
+    const inner = L.mat({ color: 0x272a29, roughness: 0.85 });
+    const plastic = L.mat({ color: 0x141515, roughness: 0.45 });
+    const box = (a: [number, number, number], b: [number, number, number], m: THREE.Material, parent: THREE.Object3D = g) =>
+      L.box(a, b, m, { parent, shadow: false });
+    box([-0.15, -0.21, 0], [0.15, 0.21, 0.012], inner); // back
+    box([-0.15, -0.21, 0], [-0.14, 0.21, 0.08], steel);
+    box([0.14, -0.21, 0], [0.15, 0.21, 0.08], steel);
+    box([-0.15, 0.2, 0], [0.15, 0.21, 0.08], steel);
+    box([-0.15, -0.21, 0], [0.15, -0.2, 0.08], steel);
+    // eight breakers in two columns, all up
+    for (const cx of [-0.055, 0.055]) {
+      for (const y of [0.01, -0.045, -0.1, -0.155]) {
+        box([cx - 0.04, y - 0.02, 0.012], [cx + 0.04, y + 0.02, 0.04], plastic);
+        box([cx - 0.006, y + 0.004, 0.04], [cx + 0.006, y + 0.017, 0.05], plastic);
+      }
+    }
+    // the main breaker, handle down, its trip flag showing
+    box([-0.07, 0.07, 0.012], [0.07, 0.16, 0.045], plastic);
+    box([-0.014, 0.077, 0.045], [0.014, 0.103, 0.062], plastic);
+    box([0.035, 0.135, 0.045], [0.058, 0.148, 0.047], L.mat({ color: 0x9b6b2c, roughness: 0.6 }));
+    // the door, hinged on its south edge, standing open about 55 degrees toward the coat hook, so the breakers
+    // face anyone coming from the living room
+    const door = new THREE.Group();
+    door.position.set(0.15, 0, 0.08);
+    door.rotation.y = 0.95;
+    g.add(door);
+    box([-0.3, -0.21, 0], [0, 0.21, 0.008], steel, door);
+    box([-0.285, -0.02, 0.008], [-0.27, 0.02, 0.018], plastic, door);
+    g.rotation.y = -Math.PI / 2;
+    g.position.set(-1.2, 1.56, 4.87);
+    L.root.add(g);
+    anchors.breaker = L.proxy([-1.33, 1.56, 4.87], [0.26, 0.48, 0.36]);
+    focus.breaker = new THREE.Vector3(-1.24, 1.6, 4.87);
   }
 
   // flashlight (follows the camera; the chapter parents it)
@@ -713,6 +831,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
     recorder: P.makeRecorder(L),
   };
 
+  // no power in the flat: the fridge's light stays dark when it is opened
+  fridge.setPower(false);
+
   // the flat is 2 m wider than it was first laid out: move / stretch everything west of the split line
   widenFlat(L, scene, focus);
 
@@ -720,6 +841,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L,
     scene,
     lights,
+    staticShadows,
+    switches,
     flashlight,
     anchors,
     focus,

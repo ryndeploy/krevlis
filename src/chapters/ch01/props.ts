@@ -1172,8 +1172,10 @@ export interface Fridge {
   group: THREE.Group;
   /** Inspectable food inside. Only reachable while the doors are open (the closed doors block the ray). */
   items: FridgeItem[];
-  /** Interior light: on while the doors are open. */
+  /** Interior light: on while the doors are open, if the fridge has power. */
   light: THREE.PointLight;
+  /** Mains power: without it the interior light stays dark when the doors open (chapter 1: the flat's breaker is down). */
+  setPower(on: boolean): void;
   /** Switches to the Blender model: drives its DOOR_* hinge nodes and uses its ITEM_* meshes. */
   bindModel(root: THREE.Object3D): void;
   /** Opens or closes the doors. Returns true when they are now open. */
@@ -1293,6 +1295,7 @@ export function makeFridge(L: LevelBuilder): Fridge {
   let open = false;
   let angle = 0;
   let lightLevel = 0;
+  let powered = true;
   return {
     group,
     items,
@@ -1314,6 +1317,9 @@ export function makeFridge(L: LevelBuilder): Fridge {
       open = !open;
       return open;
     },
+    setPower(on) {
+      powered = on;
+    },
     update(dt) {
       const target = open ? FRIDGE_OPEN : 0;
       const step = FRIDGE_SPEED * dt;
@@ -1322,7 +1328,7 @@ export function makeFridge(L: LevelBuilder): Fridge {
         // negative turn: the free edge (north) swings out into the room (+x)
         for (const d of doors) d.rotation.y = -angle;
       }
-      const lit = open ? 2.4 : 0;
+      const lit = open && powered ? 2.4 : 0;
       lightLevel += (lit - lightLevel) * Math.min(1, dt * 8);
       light.intensity = lightLevel;
     },

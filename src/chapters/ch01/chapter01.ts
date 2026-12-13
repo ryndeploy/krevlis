@@ -24,7 +24,8 @@ import { tr, type Tx } from '../../game/text';
 import type { Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
-import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS } from './data';
+import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
+import { BeamDust } from '../../game/beamDust';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
 import { mergeLevel } from '../../game/mergeLevel';
@@ -93,6 +94,8 @@ export class Chapter01 implements Layer {
   /** A battery swap is under way: the switch and a second swap are ignored until it ends. */
   private swapping = false;
   private sceneLevel = 1;
+  /** Dust in the flashlight beam (game/beamDust.ts). */
+  private dust: BeamDust | null = null;
   private sceneLevelTarget = 1;
   private playTime: number;
   private pending: (() => Promise<void>)[] = [];
@@ -146,7 +149,8 @@ export class Chapter01 implements Layer {
     const W = this.world;
     const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
-    r.shadowMap.enabled = quality !== 'low';
+    // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
+    r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
 
     this.player = new Player(document.getElementById('app')!);
@@ -159,6 +163,8 @@ export class Chapter01 implements Layer {
     fl.position.set(0.12, -0.12, 0.05);
     fl.target.position.set(0.05, -0.05, -1);
     this.player.camera.add(fl, fl.target);
+    this.dust = new BeamDust();
+    this.world.scene.add(this.dust.points);
     // GPU warm-up with progress (textures, then shaders), see game/warmUp.ts
     await warmUp(this.world.scene, r, this.player.camera);
     hideProgress();
@@ -244,6 +250,7 @@ export class Chapter01 implements Layer {
     this.endRoot?.remove();
     this.player.dispose();
     this.cctv.detachCamera(this.player.camera);
+    this.dust?.dispose();
     this.world.dispose();
     this.cctv.renderer.shadowMap.enabled = false;
     document.getElementById('app')!.classList.remove('is-playing');
@@ -284,10 +291,11 @@ export class Chapter01 implements Layer {
     this.inspect.prewarm(Object.values(this.world.models));
   }
 
+  /** Shadows stay on at every quality (walls must stop the flashlight); a change redraws the corridor tubes' shadow maps. */
   private applyQuality(): void {
-    const q = settings.get().graphics.quality;
-    this.cctv.renderer.shadowMap.enabled = q !== 'low';
-    this.world.flashlight.castShadow = q !== 'low';
+    this.cctv.renderer.shadowMap.enabled = true;
+    this.world.flashlight.castShadow = true;
+    for (const l of this.world.staticShadows) l.shadow.needsUpdate = true;
   }
 
   // ================================================================ frame
@@ -318,6 +326,7 @@ export class Chapter01 implements Layer {
     this.world.fridge.update(dt);
     this.updateGear(dt);
     this.updateLights(dt, t);
+    this.dust?.update(dt, this.player.camera, this.world.flashlight, this.world.flashlight.intensity / 22, this.cctv.renderer);
     for (const f of this.world.animate) f(dt);
     this.updateFocus();
     this.checkTriggers();
@@ -376,9 +385,14 @@ export class Chapter01 implements Layer {
       add({ id, name: OBSERVATIONS[id].name, hit: A[id], verb: 'check', onUse: () => void this.lockedDoor(id) });
     }
     add({ id: 'stairs', name: OBSERVATIONS.stairs.name, hit: A.stairs, verb: 'check', onUse: () => void this.useStairs() });
-    for (const id of ['window', 'mirror', 'tv', 'bed', 'tub']) {
+    for (const id of ['window', 'mirror', 'tv', 'bed', 'tub', 'microwave', 'blood_hall', 'blood_kitchen']) {
       add({ id, name: OBSERVATIONS[id].name, hit: A[id], onUse: () => void this.observe(id) });
     }
+    // the flat has no power: the switches flip and nothing lights; the breaker panel shows why
+    for (const id of Object.keys(SWITCHES)) {
+      if (A[id]) add({ id, name: SWITCHES[id].name, hit: A[id], verb: 'check', onUse: () => this.flipSwitch(id) });
+    }
+    add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, verb: 'check', onUse: () => void this.checkBreaker() });
     add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, verb: 'check', onUse: () => void this.useFridge() });
     // spare flashlight batteries: equipment, taken straight into gear (not evidence, not the inventory list)
     for (const id of Object.keys(this.world.spares)) {
@@ -1171,6 +1185,31 @@ export class Chapter01 implements Layer {
     this.markExamined(id);
     // observations are just a passing thought: a subtitle, no inspect panel
     await this.say([{ who: 'self', text: o.body }]);
+  }
+
+  /** A wall switch in the dark flat: the rocker flips over with a click (or a hum that dies); nothing lights. */
+  private flipSwitch(id: string): void {
+    const sw = SWITCHES[id];
+    const rocker = this.world.switches[id];
+    if (rocker) rocker.rotation.x = -rocker.rotation.x;
+    audio.switchFlip(sw.sound);
+    if (this.dialogue.busy) return;
+    const first = !this.st.flags.switchTried;
+    this.st.flags.switchTried = true;
+    const lines: Line[] = [{ who: 'self', text: sw.line }];
+    if (first) lines.unshift({ who: 'self', text: SWITCH_FIRST });
+    void this.say(lines);
+  }
+
+  /** The breaker panel: the main is down. Looking is all Aaron does (no restoring power at a scene). */
+  private async checkBreaker(): Promise<void> {
+    audio.panelDoor();
+    this.markExamined('breaker');
+    if (!this.st.log.includes('power')) {
+      this.addLog('power');
+      void this.autosave();
+    }
+    await this.say([{ who: 'self', text: OBSERVATIONS.breaker.body }]);
   }
 
   private async lockedDoor(id: string): Promise<void> {

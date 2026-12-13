@@ -1112,6 +1112,36 @@ class AudioEngine {
     this.cleanup(n, hp, g);
   }
 
+  /**
+   * A wall light switch with no power behind it. 'click': the plastic rocker snapping over, nothing after.
+   * 'dead': a loose, softer snap, as if the contacts meet nothing. 'buzz': the snap and a faint mains hum
+   * that catches for a moment and dies.
+   */
+  switchFlip(kind: 'click' | 'dead' | 'buzz'): void {
+    if (!this.ctx || !this.cool('switch', 140)) return;
+    const t = this.ctx.currentTime;
+    if (kind === 'dead') {
+      this.grain(t, 1500, 2.5, 0.03, 0.08);
+      this.grain(t + 0.012, 700, 1.5, 0.04, 0.04);
+      return;
+    }
+    this.grain(t, 2900, 4, 0.02, 0.11);
+    this.grain(t + 0.014, 1300, 2, 0.035, 0.07);
+    if (kind === 'buzz') {
+      this.tone(t + 0.03, 'sawtooth', 120, 116, 0.2, 0.012, 600);
+      this.grain(t + 0.03, 6000, 10, 0.1, 0.004, 0.01);
+    }
+  }
+
+  /** The breaker panel's steel door: a hinge creak and a dull tick of thin metal. */
+  panelDoor(): void {
+    if (!this.ctx || !this.cool('panel', 400)) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'triangle', 340, 290, 0.18, 0.012, 1200);
+    this.grain(t + 0.02, 900, 3, 0.12, 0.03, 0.03);
+    this.grain(t + 0.19, 2200, 4, 0.03, 0.07);
+  }
+
   /** A short tone through a filter, used by the flashlight sounds. */
   private tone(t: number, type: OscillatorType, f0: number, f1: number, dur: number, peak: number, cutoff = 4000): void {
     const ctx = this.ctx!;
