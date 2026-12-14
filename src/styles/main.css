@@ -1626,12 +1626,21 @@ html:lang(ko) .briefing {
 }
 .brief-pages {
   flex: 1;
+  min-height: 0;
   position: relative;
   margin-top: 40px;
+  margin-bottom: 20px;
 }
 .brief-page {
   position: absolute;
   inset: 0;
+  /* a page longer than the sheet (the controls list) scrolls inside it with the wheel instead of running over the
+     dots and buttons below */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--faint) transparent;
   opacity: 0;
   visibility: hidden;
   transform: translateX(14px);

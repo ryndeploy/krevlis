@@ -63,6 +63,49 @@ export function initStage(app: HTMLElement): void {
   window.addEventListener('resize', fit);
   // the container can change size without the window doing so (an embedding page, a preview frame)
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(app);
+  gateOutsideInput();
+}
+
+/**
+ * True when a point (client CSS pixels, as on mouse events) lies inside the 16:9 picture. Half-open: a point on the
+ * right or bottom edge is already outside, so nothing past the last drawn pixel counts.
+ */
+export function inFrame(clientX: number, clientY: number): boolean {
+  const r = host?.getBoundingClientRect();
+  const f = frameRect();
+  const x = clientX - (r?.left ?? 0) - f.x;
+  const y = clientY - (r?.top ?? 0) - f.y;
+  return x >= 0 && y >= 0 && x < f.w && y < f.h;
+}
+
+/** Fired on window when the mouse leaves the 16:9 picture (hover and drags inside the game let go). */
+export const FRAME_LEAVE = 'frame-leave';
+
+/**
+ * Game input only inside the picture (2026-12-14). Whatever the container shows beyond the 16:9 frame is not the
+ * game: a press, click, double or right click, wheel turn or mouse move there is stopped on its way down (capture on
+ * window, before any listener of the game sees it), so it cannot look around, drag, pick, inspect or press a game
+ * button. The browser's own handling is left alone (no preventDefault): the page around the game still scrolls,
+ * selects and opens its menus. While the pointer is locked the cursor is the game's, wherever the OS says it is.
+ * Releases (mouseup / pointerup) and enter / leave pass: they only end things, and holding them back would leave
+ * a drag or a hover stuck. Keys carry no position: they go to the game whenever it has focus, as before.
+ */
+function gateOutsideInput(): void {
+  let inside = true;
+  const gate = (e: Event) => {
+    if (document.pointerLockElement) return;
+    const m = e as MouseEvent;
+    if (typeof m.clientX !== 'number') return;
+    const ok = inFrame(m.clientX, m.clientY);
+    if (e.type === 'mousemove' || e.type === 'pointermove') {
+      if (inside && !ok) window.dispatchEvent(new Event(FRAME_LEAVE));
+      inside = ok;
+    }
+    if (!ok) e.stopImmediatePropagation();
+  };
+  for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'pointermove', 'mousemove']) {
+    window.addEventListener(t, gate, { capture: true, passive: true });
+  }
 }
 
 // ------------------------------------------------------------ input layers

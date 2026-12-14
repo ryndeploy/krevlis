@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FRAME_LEAVE } from '../core/stage';
 import { settings, type GameAction } from '../systems/settings';
 import type { Surface } from '../systems/audio';
 import type { Collider, SurfaceZone } from './types';
@@ -90,6 +91,10 @@ export class Player {
   private readonly onUp = (e: MouseEvent) => {
     if (e.button === 0) this.dragging = false;
   };
+  /** The mouse left the game picture: a drag-look ends there (it starts again only with a press inside). */
+  private readonly onFrameLeave = () => {
+    this.dragging = false;
+  };
   private settleUntil = 0;
   /** Mouse moves still to drop after the lock was granted. */
   private skipMoves = 0;
@@ -123,6 +128,7 @@ export class Player {
     document.addEventListener('mousemove', this.onMouse);
     document.addEventListener('mousedown', this.onDown);
     window.addEventListener('mouseup', this.onUp);
+    window.addEventListener(FRAME_LEAVE, this.onFrameLeave);
     document.addEventListener('pointerlockchange', this.onLockChange);
     this.unsub = settings.subscribe(() => this.refreshFov());
     this.refreshFov();
@@ -295,6 +301,7 @@ export class Player {
     document.removeEventListener('mousemove', this.onMouse);
     document.removeEventListener('mousedown', this.onDown);
     window.removeEventListener('mouseup', this.onUp);
+    window.removeEventListener(FRAME_LEAVE, this.onFrameLeave);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.unsub();
   }
