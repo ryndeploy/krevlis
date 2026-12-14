@@ -341,7 +341,7 @@ export class Chapter01 implements Layer {
   private frame(dt: number, _t: number): void {
     // paused, the whole game stands still: no time, no events, no lights or animation; the last picture stays
     if (this.mode === 'pause') {
-      this.cctv.render(this.world.scene, this.player.camera, this.gameTime, 0);
+      this.cctv.renderStill(this.world.scene, this.player.camera, this.gameTime);
       return;
     }
     this.gameTime += dt;

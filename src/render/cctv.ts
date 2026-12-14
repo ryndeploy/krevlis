@@ -155,6 +155,35 @@ export const PLAY_PROFILE: PostProfile = {
 
 export type FrameFn = (dt: number, t: number) => void;
 
+/**
+ * The browser draws 3D on the processor, not the graphics card (Chrome with hardware acceleration off falls back
+ * to SwiftShader; Windows without a driver to "Microsoft Basic Render"). Found 2026-12-15: the user's own Chrome
+ * had acceleration off and the game stuttered there while the same machine ran it at 165 fps elsewhere.
+ */
+let softwareGpu = false;
+export function softwareRendering(): boolean {
+  return softwareGpu;
+}
+function detectSoftware(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
+/**
+ * Automatic quality (2026-12-15, user request: lag on other computers). When the game cannot keep up, it steps down
+ * by itself, one step at a time: MSAA off, then the internal resolution to 80 %, 65 %, 50 % of the setting. It only
+ * steps down (a 60 Hz screen hides spare headroom, so stepping back up would guess); changing quality or resolution
+ * in the settings starts again from the top. A step that did not make frames at least 10 % faster means the picture
+ * is not what holds it back (a slow processor): it stops there rather than blur the screen for nothing.
+ */
+const AUTO_SCALE = [1, 1, 0.8, 0.65, 0.5];
+/** Median frame time above this (ms) is "not keeping up": under ~48 fps. */
+const AUTO_SLOW_MS = 21;
+/** Frames per judgement, and the settling time after a change (load spikes, the new size's first frames). */
+const AUTO_WINDOW = 90;
+const AUTO_SETTLE_MS = 2500;
+
 export class CctvView {
   readonly renderer: THREE.WebGLRenderer;
   private target!: THREE.WebGLRenderTarget;
@@ -167,6 +196,17 @@ export class CctvView {
   private renderScale = 1;
   private pixelCap = 2;
   private msaa = 4;
+  /** Automatic quality step (0 = as the settings say), see AUTO_SCALE. */
+  private autoLevel = 0;
+  /** Where automatic quality starts: the lowest step at once when the browser draws on the processor. */
+  private autoFloor = 0;
+  private autoSamples: number[] = [];
+  /** Median frame time when the last step was taken (0 = none yet); stepping stops when a step did not help. */
+  private autoLastMedian = 0;
+  private autoStopped = false;
+  private autoSettleUntil = 0;
+  /** The scene target was just (re)made and holds no picture yet. */
+  private targetEmpty = true;
   private frameInterval = 0;
   private lastFrame = 0;
   private prevNow = 0;
@@ -179,6 +219,11 @@ export class CctvView {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x050607);
+    softwareGpu = detectSoftware(this.renderer.getContext());
+    if (softwareGpu) {
+      this.autoFloor = this.autoLevel = AUTO_SCALE.length - 1;
+      console.warn('[quality] the browser draws 3D without the graphics card: lowest quality from the start');
+    }
     const p = this.profile;
     this.post = new THREE.ShaderMaterial({
       vertexShader: POST_VERT,
@@ -213,6 +258,12 @@ export class CctvView {
   // ---------------------------------------------------------------- settings
 
   applySettings(s: Settings): void {
+    // a new quality or resolution from the player: automatic quality measures again from the top
+    if (s.graphics.quality !== this.quality || s.graphics.renderScale !== this.renderScale) {
+      this.autoLevel = this.autoFloor;
+      this.autoLastMedian = 0;
+      this.autoStopped = false;
+    }
     this.quality = s.graphics.quality;
     this.pixelCap = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2;
     this.msaa = this.quality === 'high' ? 4 : 0;
@@ -313,8 +364,36 @@ export class CctvView {
     this.onFrame?.(dt, this.elapsed);
   }
 
+  /** The automatic quality step now in use (0 = none), for tests and the settings screen. */
+  get autoQualityLevel(): number {
+    return this.autoLevel;
+  }
+
+  /** One frame's time into the automatic quality judgement; steps down when the median is too slow. */
+  private watchSpeed(dt: number): void {
+    const now = performance.now();
+    if (dt <= 0 || this.autoStopped || document.visibilityState !== 'visible' || now < this.autoSettleUntil || this.autoLevel >= AUTO_SCALE.length - 1) return;
+    this.autoSamples.push(dt * 1000);
+    if (this.autoSamples.length < AUTO_WINDOW) return;
+    const sorted = this.autoSamples.sort((a, b) => a - b);
+    const median = sorted[sorted.length >> 1];
+    this.autoSamples = [];
+    // a frame cap the player chose is not slowness
+    if (median <= Math.max(AUTO_SLOW_MS, this.frameInterval * 1.25)) return;
+    if (this.autoLastMedian && median > this.autoLastMedian * 0.9) {
+      this.autoStopped = true;
+      console.info(`[quality] step ${this.autoLevel} did not help (${this.autoLastMedian.toFixed(1)} -> ${median.toFixed(1)} ms): staying there`);
+      return;
+    }
+    this.autoLastMedian = median;
+    this.autoLevel++;
+    console.info(`[quality] ${median.toFixed(1)} ms a frame: automatic step ${this.autoLevel} (msaa off, scale ${AUTO_SCALE[this.autoLevel]})`);
+    this.resize();
+  }
+
   /** Render a scene through the CCTV pass. Call once per frame. */
   render(scene: THREE.Scene, camera: THREE.Camera, t: number, dt: number): void {
+    this.watchSpeed(dt);
     const p = performance.now();
     if (p > this.glitchUntil) this.glitchAmount *= 0.8;
     const u = this.post.uniforms;
@@ -324,12 +403,27 @@ export class CctvView {
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
     this.renderer.setRenderTarget(null);
+    this.targetEmpty = false;
+    this.renderer.render(this.postScene, this.postCam);
+  }
+
+  /**
+   * A still picture (the pause menu): the last scene frame is kept and only the CCTV pass runs again, so a paused
+   * game costs one full-screen pass a frame, not the whole flat. The scene is drawn again only when the target is new.
+   */
+  renderStill(scene: THREE.Scene, camera: THREE.Camera, t: number): void {
+    if (this.targetEmpty) {
+      this.render(scene, camera, t, 0);
+      return;
+    }
+    this.post.uniforms.uTime.value = t;
+    this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.postCam);
   }
 
   private resize(): void {
     const { w, h } = frameSize();
-    const pr = Math.min(window.devicePixelRatio || 1, this.pixelCap) * this.renderScale;
+    const pr = Math.min(window.devicePixelRatio || 1, this.pixelCap) * this.renderScale * AUTO_SCALE[this.autoLevel];
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     for (const cam of this.cameras) {
@@ -338,7 +432,10 @@ export class CctvView {
     const rw = Math.max(1, Math.round(w * pr));
     const rh = Math.max(1, Math.round(h * pr));
     this.target?.dispose();
-    this.target = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: this.msaa });
+    this.target = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: this.autoLevel > 0 ? 0 : this.msaa });
+    this.targetEmpty = true;
+    this.autoSamples = [];
+    this.autoSettleUntil = performance.now() + AUTO_SETTLE_MS;
     this.post.uniforms.tDiffuse.value = this.target.texture;
     this.post.uniforms.uRes.value.set(rw, rh);
   }

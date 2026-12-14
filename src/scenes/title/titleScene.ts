@@ -1,6 +1,7 @@
 import { h, input } from '../../core/stage';
 import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
+import { softwareRendering } from '../../render/cctv';
 import { audio } from '../../systems/audio';
 import { createNewGame, latestSave, listSaves, type SaveRecord } from '../../systems/save';
 import { confirmDialog } from '../../ui/dialog';
@@ -60,7 +61,9 @@ export class TitleScene {
         h('div', { class: 'hud-right' }, [h('span', { i18n: 'hud.cam' }), h('span', { class: 'hud-sep' }), this.clockEl]),
       ]),
       h('div', { class: 'brand' }, [this.logo, h('div', { class: 'logo-rule' }), h('div', { class: 'logo-sub', i18n: 'logo.sub' }), this.whisper]),
-      h('div', { class: 'press' }, [h('div', { class: 'press-main', i18n: 'press.any' }), h('div', { class: 'press-sub', i18n: 'press.audio' })]),
+      h('div', { class: 'press' }, [h('div', { class: 'press-main', i18n: 'press.any' }), h('div', { class: 'press-sub', i18n: 'press.audio' }),
+        // the browser draws without the graphics card: say how to fix it (2026-12-15)
+        ...(softwareRendering() ? [h('div', { class: 'press-sub press-warn', i18n: 'press.gpu' })] : [])]),
       h('div', { class: 'menu-wrap' }, [this.menu.el]),
       h('footer', { class: 'hud hud--bottom' }, [
         h('div', { class: 'hints' }, [h('span', { i18n: 'hint.nav' }), h('span', { i18n: 'hint.select' })]),

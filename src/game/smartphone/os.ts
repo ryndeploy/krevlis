@@ -117,6 +117,10 @@ export class Smartphone implements Layer {
   private cur: Screen;
   private stack: View[] = [];
   private recent: AppId[] = [];
+  /** Where each app was left (its page and back stack), so a recents card resumes it there, as a phone does. */
+  private left = new Map<AppId, { view: View; stack: View[] }>();
+  /** The screen the recents key was pressed on: back (or the recents key again) returns to it. */
+  private beforeRecents: Screen | null = null;
   private code = '';
   private lockMsg: Tx | null = null;
   private busy = false;
@@ -281,7 +285,18 @@ export class Smartphone implements Layer {
   }
 
   back(): void {
+    // the lock screen: back puts the phone down (as Esc does) and never gets past the passcode (2026-12-15: the
+    // back key used to fall through to the home screen and opened the victim's phone without its passcode)
+    if (this.cur.kind === 'lock') {
+      audio.phoneKey('back');
+      this.spec.hooks.close();
+      return;
+    }
     audio.phoneUi('close');
+    if (this.cur.kind === 'recents' && this.beforeRecents) {
+      this.leaveRecents();
+      return;
+    }
     if (this.cur.kind === 'home') {
       this.spec.hooks.close();
       return;
@@ -305,8 +320,35 @@ export class Smartphone implements Layer {
 
   private showRecents(): void {
     if (this.cur.kind === 'lock') return;
+    // pressed again on the recents screen: back to where it was opened from, as a phone does
+    if (this.cur.kind === 'recents') {
+      audio.phoneUi('close');
+      this.leaveRecents();
+      return;
+    }
     audio.phoneUi('open');
+    this.beforeRecents = this.cur;
     this.show({ kind: 'recents' });
+  }
+
+  private leaveRecents(): void {
+    const b = this.beforeRecents;
+    this.beforeRecents = null;
+    if (b?.kind === 'app') this.resume(b.view.app);
+    else this.show(b && b.kind !== 'recents' ? b : { kind: 'home' });
+  }
+
+  /** Brings an app back where it was left (a recents card); an app not used yet opens at its start. */
+  private resume(app: AppId): void {
+    const at = this.left.get(app);
+    if (!at) {
+      this.open(app);
+      return;
+    }
+    this.stack = [...at.stack];
+    this.recent = [app, ...this.recent.filter((a) => a !== app)];
+    this.show({ kind: 'app', view: at.view });
+    audio.phoneUi('open');
   }
 
   /** Redraws the current screen (after state changed). */
@@ -319,6 +361,8 @@ export class Smartphone implements Layer {
     this.cleanup = [];
     this.rememberScroll();
     this.cur = s;
+    if (s.kind === 'app') this.left.set(s.view.app, { view: s.view, stack: [...this.stack] });
+    if (s.kind !== 'recents') this.beforeRecents = null;
     this.draw();
   }
 
@@ -661,7 +705,7 @@ export class Smartphone implements Layer {
         'div',
         { class: 'sp-recents-row' },
         this.recent.map((a) =>
-          h('button', { class: 'sp-recent-card', type: 'button', onclick: () => this.open(a) }, [
+          h('button', { class: 'sp-recent-card', type: 'button', onclick: () => this.resume(a) }, [
             h('span', { class: 'sp-icon', html: icon(a) }),
             h('b', { text: tr(APPS[a].label) }),
           ]),
@@ -673,6 +717,7 @@ export class Smartphone implements Layer {
         text: tr(UI.closeAll),
         onclick: () => {
           this.recent = [];
+          this.left.clear();
           this.home();
         },
       }),

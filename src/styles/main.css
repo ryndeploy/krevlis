@@ -398,6 +398,12 @@ button {
   letter-spacing: 0.3em;
   color: var(--dim);
 }
+.press-warn {
+  margin-top: 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #c9a26a;
+}
 @keyframes breathe {
   0%,
   100% {
