@@ -252,16 +252,22 @@ export class Chapter01 implements Layer {
     if (!this.st.flags.arrived) {
       this.st.flags.arrived = true;
       this.addLog('arrive', false);
+      // no walking until the first four lines are through (2026-12-14, user request): the player hears where they
+      // are before setting off; looking around still works
+      this.player.canMove = false;
       this.queue(async () => {
         await this.wait(1800);
-        await this.radio('arrival');
+        await this.radio('arrival', 4, () => (this.player.canMove = true));
       });
     }
     // where the story stands: the bathroom beat waits for David and the key evidence
     this.checkNoah();
     this.checkDavid();
-    this.hud.setLookHint(true);
-    void this.player.lock().then((ok) => !this.disposed && this.hud.setLookHint(!ok));
+    // the required-evidence count stays under the objective all game (2026-12-14, user request)
+    const pr = this.progress();
+    this.hud.pinProgress(pr.required.have, pr.required.total);
+    // a loaded or new game does not take the mouse by itself either: one click on the game does (like every window)
+    void this.relock();
   }
 
   dispose(): void {
@@ -1041,13 +1047,21 @@ export class Chapter01 implements Layer {
    * Radio: plays by itself over the investigation (the player keeps moving), through the radio filter,
    * and is kept for the case file's radio tab. A separate channel from the phone: never in its apps.
    */
-  private async radio(id: string): Promise<void> {
+  /** Plays a radio exchange; `after(n)` runs once its first `n` lines are through (the rest carries on). */
+  private async radio(id: string, n = 0, after?: () => void): Promise<void> {
     const lines = RADIO[id];
-    if (!lines) return;
+    if (!lines) {
+      after?.();
+      return;
+    }
     if (!this.st.radio.some((r) => r.id === id)) {
       this.st.radio.push({ id, at: this.clock() });
     }
-    await this.say(lines);
+    if (n > 0 && after) {
+      await this.say(lines.slice(0, n));
+      after();
+      await this.say(lines.slice(n));
+    } else await this.say(lines);
   }
 
   /** The case file's radio & call log: radio heard, and calls had to the end, with what both sides said. */
@@ -1104,6 +1118,11 @@ export class Chapter01 implements Layer {
 
   private async examineEvidence(id: string): Promise<void> {
     const ev = EVIDENCE_BY_ID.get(id)!;
+    // the recorder waits for David's call, which sends the player to it (2026-12-14, user request)
+    if (id === 'recorder' && !this.st.flags.david) {
+      if (!this.dialogue.busy) void this.say(LINES.recorderWait);
+      return;
+    }
     // evidence already in the case file opens no window again: a short notice and back to the room
     // (the recorder still opens while its tape has not been played: that is the only thing left to do with it)
     if (this.st.evidence.includes(id) && !(id === 'recorder' && !this.st.flags.tape)) {

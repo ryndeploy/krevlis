@@ -41,6 +41,8 @@ export class Hud {
   private progPips: HTMLElement;
   private progMsg: HTMLElement;
   private progTimer = 0;
+  /** The progress panel stays up between messages (pinProgress). */
+  private progPinned = false;
   private dock: HTMLElement;
   private dockCase: HTMLButtonElement;
   private dockInv: HTMLButtonElement;
@@ -175,10 +177,27 @@ export class Hud {
     void this.prog.offsetWidth;
     this.prog.classList.add('is-on', 'is-new');
     clearTimeout(this.progTimer);
-    if (ms > 0) this.progTimer = window.setTimeout(() => this.prog.classList.remove('is-on'), ms);
+    if (ms > 0)
+      this.progTimer = window.setTimeout(() => {
+        if (!this.progPinned) {
+          this.prog.classList.remove('is-on');
+          return;
+        }
+        // pinned: the message goes, the count stays (in its resting colour)
+        this.progMsg.replaceChildren();
+        this.prog.dataset.tone = have >= total ? 'done' : 'info';
+      }, ms);
+  }
+
+  /** Keeps the required-evidence count on screen (under the objective); later showProgress calls update it. */
+  pinProgress(have: number, total: number): void {
+    this.progPinned = true;
+    this.showProgress(have, total, [], have >= total ? 'done' : 'info', 0);
+    this.prog.classList.remove('is-new');
   }
 
   hideProgress(): void {
+    this.progPinned = false;
     clearTimeout(this.progTimer);
     this.prog.classList.remove('is-on');
   }

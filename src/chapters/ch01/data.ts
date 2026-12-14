@@ -405,6 +405,10 @@ export const LINES = {
     { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." }, voice: ELLIS_03 },
     { who: 'aaron', name: N.says, text: { ko: '그래. 끝나면 부를게.', en: 'Will do.' }, voice: AARON_08 },
   ] satisfies Line[],
+  // E on the recorder before David's call (2026-12-14, user request: the tape waits for David, who points to it)
+  recorderWait: [
+    { who: 'self', text: { ko: '…녹음기. 아직 손대지 말자. 현장부터 보고.', en: '…A recorder. Hands off for now. The scene first.' } },
+  ] satisfies Line[],
   enter: [
     { who: 'self', text: { ko: '…불이 하나도 안 켜져 있다.', en: '…Not a single light on.' } },
     { who: 'self', text: { ko: '…공기가 차다. 창문은 닫혀 있는데.', en: '…The air is cold. The windows are shut.' } },
