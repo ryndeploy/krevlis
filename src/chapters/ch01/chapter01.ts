@@ -255,12 +255,12 @@ export class Chapter01 implements Layer {
     if (!this.st.flags.arrived) {
       this.st.flags.arrived = true;
       this.addLog('arrive', false);
-      // no walking until the first four lines are through (2026-12-14, user request): the player hears where they
-      // are before setting off; looking around still works
-      this.player.canMove = false;
+      // no walking and no turning until the first five lines are through (2026-12-14 four lines, walking only;
+      // 2026-12-15 five lines, the view held too, user request): the player hears where they are before setting off
+      this.holdStill(true);
       this.queue(async () => {
         await this.wait(1800);
-        await this.radio('arrival', 4, () => (this.player.canMove = true));
+        await this.radio('arrival', 5, () => this.holdStill(false));
       });
     }
     // where the story stands: the bathroom beat waits for David and the key evidence
