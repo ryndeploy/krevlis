@@ -404,6 +404,10 @@ def upper_cabinet():
         part(f"ucab_topdoor_{k}", (XF, YS + G, z0), (X1, Y1 - G, z1), WOOD_M, bevel=0.004)
         part(f"ucab_topdoor_pull_{k}", (X1, YS + 0.03, zc - 0.07), (X1 + 0.014, YS + 0.042, zc + 0.07), METAL, bevel=0.002)
         if k == OPEN:
+            # this bay's door has come off (it lies in the corner by the counter, fallen_door()): its two hinges are
+            # still screwed to the divider on the north side, bent a little out of line
+            for j, hy in enumerate((Y0 + 0.09, YS - 0.11)):
+                part(f"ucab_hinge_{j}", (XF - 0.046, hy, b1 - T / 2 - 0.004), (XF + 0.006, hy + 0.05, b1 - T / 2), METAL, bevel=0.0)
             # open shelving: two shelves, dishes on all three levels
             for j, y in enumerate((1.80, 2.09)):
                 part(f"ucab_shelf_{j}", (X0 + 0.01, y - T / 2, b0 + T / 2), (XF - 0.01, y + T / 2, b1 - T / 2), WOOD_D, bevel=0.0)
@@ -427,6 +431,36 @@ def upper_cabinet():
             part(f"ucab_door_inset_{k}", (X1, Y0 + 0.08, z0 + 0.06), (X1 + 0.003, YS - 0.08, z1 - 0.06), WOOD_D, bevel=0.0)
             hz = z1 - 0.035 if k in (0, 2) else z0 + 0.035
             part(f"ucab_handle_{k}", (X1, Y0 + 0.05, hz - 0.008), (X1 + 0.022, Y0 + 0.2, hz + 0.008), METAL, bevel=0.003)
+
+
+def fallen_door():
+    """The upper cabinet's second door (2026-12-14, user: "its door came off, drop it in the empty corner"): on the
+    floor in the gap between the counter's south end (z 4.10) and the bathroom wall (z 3.53), its foot on the
+    floor and its top against the west wall, face (panel and handle) toward the room. Same size and parts as the
+    cabinet's doors; two torn-off hinge plates on its back edge."""
+    FD, H, W = 0.02, 0.854, 0.53          # thickness, height, width (a main door of upper_cabinet())
+    LEAN = math.radians(18)               # top leaning back onto the wall
+    zc = (3.53 + 4.10) / 2
+    xb = -8.125 + H * math.sin(LEAN)      # foot of the back face, so the top edge just meets the wall
+    e = empty("fallen_door", (xb, 0.0, zc))
+    e.rotation_euler = (0, -LEAN, 0)      # about game z: the top tips toward the wall (-x)
+    # built standing in the empty's frame: back face on x 0, front face (toward the room) on x FD
+    part("fallen_door_leaf", (0.0, 0.0, -W / 2), (FD, H, W / 2), WOOD_M, parent=e, bevel=0.004)
+    part("fallen_door_inset", (FD, 0.06, -W / 2 + 0.06), (FD + 0.003, H - 0.06, W / 2 - 0.06), WOOD_D, parent=e, bevel=0.0)
+    # handle near the lower corner on the side it opened from (as on the cabinet: the south side)
+    part("fallen_door_handle", (FD, 0.03, -W / 2 + 0.027), (FD + 0.022, 0.18, -W / 2 + 0.043), METAL, parent=e, bevel=0.003)
+    for j, hy in enumerate((0.07, H - 0.13)):
+        part(f"fallen_door_hinge_{j}", (-0.003, hy, W / 2 - 0.05), (0.0, hy + 0.05, W / 2 - 0.006), METAL, parent=e, bevel=0.0)
+    # bake the lean into the meshes and drop the group: the game merges plain meshes by parent and would lose the
+    # group's turn (the door came out 2 m off, upright)
+    bpy.context.view_layer.update()
+    for ob in list(e.children):
+        mw = ob.matrix_world.copy()
+        ob.parent = None
+        ob.data.transform(mw)
+        ob.matrix_world.identity()
+    bpy.data.objects.remove(e, do_unlink=True)
+    collider("fallen_door", (-8.13, 0.0, 3.53), (-7.82, 0.86, 4.10))
 
 
 def extras():
@@ -457,6 +491,7 @@ def extras():
 
     # kitchen: upper cabinets on the west wall, a microwave on the counter
     upper_cabinet()
+    fallen_door()
     part("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90), METAL, bevel=0.01)
     collider("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90))
     return "furniture_extra.glb"
@@ -767,48 +802,216 @@ def loft(name, rings, m, n=28, cap=True):
     return ob
 
 
+def solid_tube(name, rings, n, caps=True):
+    """A closed tube (both ends capped) through rings (game y, centre x, centre z, half-width z, half-depth x,
+    squareness), n verts a ring. A volume for the coat's remesh, not drawn as it is."""
+    verts, faces = [], []
+    for (y, cx, cz, hw, hd, e) in rings:
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c, sn = math.cos(a), math.sin(a)
+            verts.append((cx + hd * math.copysign(abs(c) ** (2 / e), c), -(cz + hw * math.copysign(abs(sn) ** (2 / e), sn)), y))
+    for r in range(len(rings) - 1):
+        for i in range(n):
+            a0, a1 = r * n + i, r * n + (i + 1) % n
+            faces.append((a0, a0 + n, a1 + n, a1))
+    if caps:
+        faces.append(tuple(range(n)))
+        faces.append(tuple(range((len(rings) - 1) * n, len(rings) * n))[::-1])
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def resample(rings, step):
+    """Rings every `step` m down the tube, each value interpolated linearly between the given rings."""
+    out = []
+    for (a, b) in zip(rings, rings[1:]):
+        k = max(1, round((a[0] - b[0]) / step))
+        for j in range(k):
+            t = j / k
+            out.append(tuple(a[q] + (b[q] - a[q]) * t for q in range(len(a))))
+    out.append(rings[-1])
+    return out
+
+
 def coat():
-    """The coat on the hook by the door, over the shoe cabinet (top 1.03). 2026-12-14: replaces the flat code
-    silhouette (scene.ts). Back against the wall (x -1.205), front toward the room (-x); hook at z 4.20."""
-    XB = -1.205                      # back of the coat, against the wall
+    """The coat on the hook by the door, over the shoe cabinet (top 1.03). Back against the wall (x -1.205),
+    front toward the room (-x); hook at z 4.20.
+    2026-12-14 (third pass; user: "like a real coat, like cloth", "the sleeves are not sewn on"): one piece of
+    cloth. The body (flat, as a coat hangs empty on a hanger, the shoulders following the hanger's slope) and the
+    two sleeves are fused into a single surface by a voxel remesh, so the sleeves are set into the armholes with
+    no gap. Then the seams are pressed in as shallow grooves (shoulder seams along the top, armhole seams round
+    each sleeve, the side seams), gravity folds run down the front and back (deeper toward the hem), and the
+    lapels, placket, pocket flaps and cuffs are the darker cloth, raised a couple of millimetres."""
+    XB = -1.205                      # wall behind the coat
     ZC = 4.20
-    # (y, half-width z, half-depth x, squareness): a coat on a hanger is broad and flat at the shoulders (the hanger
-    # holds them out), about 10 cm thick, a little wider at the hem
-    body = [(1.668, 0.04, 0.02, 2.0), (1.655, 0.10, 0.035, 2.4), (1.640, 0.165, 0.045, 3.0), (1.615, 0.185, 0.05, 3.2),
-            (1.55, 0.185, 0.052, 3.2), (1.42, 0.178, 0.052, 3.2), (1.30, 0.18, 0.05, 3.0), (1.18, 0.19, 0.048, 3.0),
-            (1.08, 0.198, 0.045, 2.8), (1.065, 0.198, 0.043, 2.6)]
-    loft("coat_body", [(y, XB - hd, ZC, hw, hd, e) for (y, hw, hd, e) in body], COAT)
-    # sleeves: set into the body's sides (they bulge out about 2.5 cm), hanging a touch forward; cuffs darker
-    for side in (-1, 1):
-        tag = 's' if side < 0 else 'n'
-        sl = [(1.61, 0.04, 0.038), (1.57, 0.046, 0.042), (1.42, 0.045, 0.041), (1.27, 0.043, 0.04), (1.19, 0.042, 0.039)]
-        sx = lambda y: XB - 0.058 - (1.61 - y) * 0.02
-        loft(f"coat_sleeve_{tag}", [(y, sx(y), ZC + side * 0.168, hw, hd, 2.4) for (y, hw, hd) in sl], COAT)
-        loft(f"coat_cuff_{tag}", [(y, sx(1.19), ZC + side * 0.168, 0.044, 0.041, 2.4) for y in (1.20, 1.165)], COAT_D)
-    # front details sit on the chest surface (about XB - 0.097 after smoothing), slightly sunk in so none floats
-    XF = XB - 0.1
-    for side in (-1, 1):
-        tag = 's' if side < 0 else 'n'
-        verts = [(XF + 0.03, -(ZC + side * 0.035), 1.662), (XF - 0.002, -(ZC + side * 0.115), 1.60),
-                 (XF - 0.002, -(ZC + side * 0.08), 1.47), (XF - 0.002, -(ZC + side * 0.008), 1.43)]
-        me = bpy.data.meshes.new(f"coat_lapel_{tag}")
-        me.from_pydata(verts, [], [(0, 1, 2, 3)] if side > 0 else [(3, 2, 1, 0)])
-        me.update()
-        ob = bpy.data.objects.new(f"coat_lapel_{tag}", me)
-        bpy.context.scene.collection.objects.link(ob)
-        ob.data.materials.append(COAT_D)
-        sol = ob.modifiers.new("thick", "SOLIDIFY")
-        sol.thickness = 0.005
-    part("coat_placket", (XB - 0.104, 1.08, ZC - 0.006), (XB - 0.09, 1.43, ZC + 0.006), COAT_D, bevel=0.002)
-    for k, y in enumerate((1.40, 1.30, 1.20)):
-        part(f"coat_button_{k}", (XB - 0.104, y - 0.01, ZC + 0.016), (XB - 0.094, y + 0.01, ZC + 0.036), BLACK, bevel=0.004)
-    for side in (-1, 1):
-        part(f"coat_pocket_{'s' if side < 0 else 'n'}", (XB - 0.099, 1.215, ZC + side * 0.11 - 0.055),
-             (XB - 0.086, 1.24, ZC + side * 0.11 + 0.055), COAT_D, bevel=0.003)
     # the hanger: a wooden bar inside the shoulders and a wire hook up to the hook on the rail (y 1.66 .. 1.71)
-    part("coat_hanger_bar", (XB - 0.06, 1.622, ZC - 0.15), (XB - 0.035, 1.642, ZC + 0.15), HANGER, bevel=0.006)
-    part("coat_hanger_wire", (XB - 0.05, 1.632, ZC - 0.0015), (XB - 0.045, 1.687, ZC + 0.0015), METAL, bevel=0.0)
-    part("coat_hanger_hook", (XB - 0.053, 1.684, ZC - 0.003), (XB + 0.003, 1.69, ZC + 0.003), METAL, bevel=0.0)
+    part("coat_hanger_bar", (XB - 0.062, 1.618, ZC - 0.17), (XB - 0.038, 1.638, ZC + 0.17), HANGER, bevel=0.006)
+    part("coat_hanger_neck", (XB - 0.062, 1.628, ZC - 0.014), (XB - 0.038, 1.672, ZC + 0.014), HANGER, bevel=0.004)
+    # the wire: up out of the neck block, over the top and down onto the wall hook (code box x -1.2 .. -1.15,
+    # y 1.66 .. 1.71 at z 4.20), so the coat visibly hangs from it
+    hook_pts = [(XB - 0.05, 1.665), (XB - 0.05, 1.72), (XB - 0.046, 1.738), (XB - 0.032, 1.748), (XB - 0.016, 1.744),
+                (XB - 0.007, 1.73), (XB - 0.006, 1.715)]
+    cu = bpy.data.curves.new("coat_hanger_hook", "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 0.0019
+    cu.bevel_resolution = 2
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(hook_pts) - 1)
+    for pt, (hx, hy) in zip(sp.points, hook_pts):
+        pt.co = (hx, -ZC, hy, 1.0)
+    hk = bpy.data.objects.new("coat_hanger_hook", cu)
+    bpy.context.scene.collection.objects.link(hk)
+    hk.data.materials.append(METAL)
+    bpy.ops.object.select_all(action="DESELECT")
+    hk.select_set(True)
+    bpy.context.view_layer.objects.active = hk
+    bpy.ops.object.convert(target="MESH")
+    CX = XB - 0.05                   # centre of the coat's depth (the bar's middle)
+    SH = 0.188                       # half-width at the shoulder seam
+    # body: (y, half-width z, half-depth x, squareness). Neck, shoulders sloping down the hanger, then flat to a
+    # hem a little wider than the chest.
+    body = [(1.672, 0.042, 0.024, 2.2), (1.662, 0.095, 0.03, 2.6), (1.645, 0.15, 0.036, 3.0), (1.625, SH, 0.04, 3.4),
+            (1.58, 0.192, 0.043, 3.6), (1.45, 0.19, 0.044, 3.6), (1.30, 0.194, 0.043, 3.4), (1.15, 0.205, 0.041, 3.2),
+            (1.075, 0.212, 0.04, 3.0), (1.066, 0.21, 0.036, 2.6)]
+    parts = [solid_tube("coat_body_v", resample([(y, CX, ZC, hw, hd, e) for (y, hw, hd, e) in body], 0.02), 48)]
+    # sleeves: their tops sit inside the shoulders (fused by the remesh), hanging a little in front of the sides
+    for side in (-1, 1):
+        sl = [(1.632, 0.0, 0.16, 0.045, 0.028), (1.60, -0.004, 0.196, 0.054, 0.034), (1.52, -0.012, 0.212, 0.052, 0.033),
+              (1.40, -0.02, 0.216, 0.047, 0.031), (1.265, -0.026, 0.217, 0.043, 0.029), (1.255, -0.026, 0.217, 0.038, 0.025)]
+        parts.append(solid_tube(f"coat_sleeve_v{side}", resample([(y, CX + dx, ZC + side * dz, hw, hd, 2.6)
+                                                                for (y, dx, dz, hw, hd) in sl], 0.02), 28))
+    bpy.ops.object.select_all(action="DESELECT")   # only the coat's volumes are joined
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    ob = bpy.context.active_object
+    ob.name = "coat_body"
+    rm = ob.modifiers.new("remesh", "REMESH")
+    rm.mode = "VOXEL"
+    rm.voxel_size = 0.005
+    rm.adaptivity = 0.0
+    sm = ob.modifiers.new("smooth", "CORRECTIVE_SMOOTH")
+    sm.iterations = 6
+    sm.use_only_smooth = True
+    with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
+        bpy.ops.object.modifier_apply(modifier="remesh")
+        bpy.ops.object.modifier_apply(modifier="smooth")
+    ob.data.materials.append(COAT)
+    ob.data.materials.append(COAT_D)
+
+    # shaping on the fused surface
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.normal_update()
+    def gz(v):                       # game z of a vertex, relative to the centre line
+        return -v.co.y - ZC
+    def fold(y, z, side):            # gravity folds: vertical, a few running down from each shoulder blade
+        k = min(1.0, max(0.0, (1.56 - y) / 0.42))
+        ph = 1.3 if side < 0 else 0.4
+        return k * (0.0045 * math.sin(z * 38 + ph) + 0.0025 * math.sin(z * 83 + 2.1 * ph + y * 3)
+                    + 0.0015 * math.sin(z * 151 + y * 9))
+    moves = {}
+    for v in bm.verts:
+        x, y, z = v.co.x, v.co.z, gz(v)
+        n = v.normal
+        d = 0.0
+        on_body = abs(z) < SH - 0.012
+        # folds on the front and back of the body and down the sleeves (a lighter version)
+        if abs(n.x) > 0.5 and on_body:
+            d += fold(y, z, 1 if n.x < 0 else -1)
+        elif abs(z) > SH - 0.012 and y < 1.58:
+            d += 0.4 * fold(y, z * 1.7, 1)
+        # seams: shoulder seam along the top ridge, armhole seam round each sleeve, side seams
+        seam = False
+        if y > 1.60 and abs(x - CX) < 0.003 and n.z > 0.3 and abs(z) < SH:
+            seam = True
+        if 1.47 < y < 1.64 and abs(abs(z) - (SH - 0.004)) < 0.0028 and n.x < 0.2:
+            seam = True
+        if y < 1.47 and abs(x - CX) < 0.0025 and abs(n.z) > 0.6 and abs(z) < SH + 0.02:
+            seam = True
+        if seam:
+            d -= 0.0018
+        moves[v] = d
+    for v, d in moves.items():
+        v.co += v.normal * d
+    bm.normal_update()
+    for f in bm.faces:
+        c = f.calc_center_median()
+        x, y, z = c.x, c.z, -c.y - ZC
+        n = f.normal
+        dark = False
+        if n.x < -0.55 and abs(z) < SH - 0.01:
+            if 1.43 < y < 1.66:                       # lapels: a band widening upward, the V between them stays light
+                inner = 0.006 + (y - 1.43) * 0.22
+                dark = inner < abs(z) < inner + 0.05
+            elif 1.08 < y <= 1.43:
+                dark = abs(z) < 0.009 or (1.215 < y < 1.245 and 0.055 < abs(z) < 0.165)   # placket, pocket flaps
+        if abs(z) > SH and y < 1.30:                    # cuffs
+            dark = True
+        if dark:
+            f.material_index = 1
+    # open the hem, the cuffs and the neck: a coat is a shell of cloth with edges, not a sealed volume (it looked
+    # wrapped in plastic). Solidify below gives the edges their thickness.
+    cut = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        y, z = c.z, -c.y - ZC
+        if f.normal.z < -0.6 and (y < 1.071 or (abs(z) > SH - 0.03 and y < 1.262)):
+            cut.append(f)
+        elif f.normal.z > 0.6 and y > 1.664 and abs(z) < 0.04 and abs(c.x - CX) < 0.022:
+            cut.append(f)
+    bmesh.ops.delete(bm, geom=cut, context="FACES")
+    # the darker pieces stand a little proud of the cloth
+    raised = {v for f in bm.faces if f.material_index == 1 and abs(-f.calc_center_median().y - ZC) < SH for v in f.verts}
+    for v in raised:
+        v.co += v.normal * 0.0015
+    bm.to_mesh(ob.data)
+    bm.free()
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    # game budget: the remesh is dense; keep about 5k triangles a side (the solidify below doubles them)
+    dc = ob.modifiers.new("decimate", "DECIMATE")
+    dc.ratio = 5000 / max(1, len(ob.data.polygons) * 2)
+    with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
+        bpy.ops.object.modifier_apply(modifier="decimate")
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)   # the collapse can leave a face or two wound the other way
+    bm.to_mesh(ob.data)
+    bm.free()
+    # buttons: on the cloth's surface down the placket, found by casting toward the coat from the room
+    dg = bpy.context.evaluated_depsgraph_get()
+    for k, y in enumerate((1.40, 1.30, 1.20)):
+        hit, loc, _n, _i, _o, _m = bpy.context.scene.ray_cast(dg, (XB - 0.6, -ZC, y), (1.0, 0.0, 0.0))
+        gx = loc.x if hit else XB - 0.1
+        part(f"coat_button_{k}", (gx - 0.008, y - 0.01, ZC - 0.01), (gx + 0.002, y + 0.01, ZC + 0.01), BLACK, bevel=0.004)
+    # wool thickness behind the open edges (inward, so the outside keeps its shape)
+    sol = ob.modifiers.new("thick", "SOLIDIFY")
+    sol.thickness = 0.004
+    sol.offset = -1.0
+    sol.use_even_offset = True
+    sol.material_offset = 1          # the inside of the coat is the darker cloth
+    sol.material_offset_rim = 1
+    # a standing collar round the open neck, darker, the hanger's neck block showing inside it
+    col = solid_tube("coat_collar", [(1.684, CX, ZC, 0.048, 0.03, 2.4), (1.662, CX, ZC, 0.058, 0.036, 2.4),
+                                     (1.648, CX, ZC, 0.07, 0.04, 2.4)], 32, caps=False)
+    col.data.materials.append(COAT_D)
+    for poly in col.data.polygons:
+        poly.use_smooth = True
+    cs = col.modifiers.new("thick", "SOLIDIFY")
+    cs.thickness = 0.005
+    cs.offset = -1.0
 
 # ------------------------------------------------------------------ small props (evidence and dressing)
 # Each prop is built AT THE ORIGIN under an empty PROP_<id>, in the prop's own game-space frame (the same

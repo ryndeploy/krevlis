@@ -1430,8 +1430,13 @@ export class Chapter01 implements Layer {
       const eye = this.player.camera.position;
       const to = new THREE.Vector3(NOAH_SPOT.x, 1.45, NOAH_SPOT.z).sub(eye);
       const dist = to.length();
-      const inLiving = p.x > -5.95 && p.x < -1.3 && p.y > 1.1 && p.y < 6.9;
-      if (inLiving && dist < 6.5 && to.normalize().dot(this.player.forward()) > 0.9) {
+      // final (widened) coordinates: the living room runs west to the bathroom wall (x -8.07); before 2026-12-14
+      // this said -5.95 (the pre-widening edge), so the 2 m strip in front of the bathroom door and the bathroom
+      // itself never fired it: a player who walked to the sound found nothing
+      const inLiving = p.x > -8.07 && p.x < -1.3 && p.y > 1.1 && p.y < 6.9;
+      // or already in the bathroom doorway / inside (bathroom x -10.13 .. -8.07, z 1.07 .. 3.53)
+      const inBath = p.x > -10.13 && p.x <= -8.07 && p.y > 1.07 && p.y < 3.53;
+      if ((inLiving || inBath) && dist < 6.5 && to.normalize().dot(this.player.forward()) > 0.9) {
         this.noahArmed = false;
         this.queue(() => this.noahEvent());
       }
