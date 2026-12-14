@@ -1493,7 +1493,8 @@ class AudioEngine {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const out = ctx.createGain();
-    out.gain.value = 1;
+    // recorded lines come in far hotter than the murmur they replace: about -6 dB puts them back level with it
+    out.gain.value = 0.5;
     out.connect(this.buses.voice);
     const nodes: AudioNode[] = [src, out];
     if (kind === 'phone' || kind === 'radio') {
