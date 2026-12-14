@@ -1,5 +1,6 @@
 import { audio, type VoiceKind } from '../systems/audio';
 import type { Hud, Speaker } from './hud';
+import { aaronVoice } from './voices';
 import { tr, type Tx } from './text';
 
 export interface Line {
@@ -47,7 +48,10 @@ export class Dialogue {
       if (my !== this.token) return;
       const text = tr(line.text);
       const kind = VOICE[line.who];
-      const buf = line.voice && kind ? await audio.loadClip(line.voice) : null;
+      // Aaron has no murmur, only his recordings (found by the line's English text)
+      const voice = line.voice ?? (line.who === 'self' ? aaronVoice(line.text.en) : undefined);
+      const clipKind: VoiceKind | undefined = kind ?? (line.who === 'self' ? 'self' : undefined);
+      const buf = voice && clipKind ? await audio.loadClip(voice) : null;
       if (my !== this.token) return;
       // on screen just long enough to read once (about 14 Korean characters a second), then gone; a recorded line
       // stays up until it has been said
@@ -56,9 +60,9 @@ export class Dialogue {
       this.hud.showLine(line.who, line.name ? tr(line.name) : '', text);
       this.stopVoice();
       this.clip = null;
-      if (buf && kind) {
-        this.clip = { buf, kind, startedAt: performance.now(), offset: 0 };
-        this.stopVoice = audio.voiceClip(buf, kind);
+      if (buf && clipKind) {
+        this.clip = { buf, kind: clipKind, startedAt: performance.now(), offset: 0 };
+        this.stopVoice = audio.voiceClip(buf, clipKind);
       } else this.stopVoice = kind ? audio.voiceLine(kind, Math.max(1, dur - 0.6)) : () => {};
       await new Promise<void>((resolve) => {
         this.timer = { id: window.setTimeout(resolve, dur * 1000), endsAt: performance.now() + dur * 1000, left: 0, resolve, kind };

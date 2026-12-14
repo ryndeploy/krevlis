@@ -8,7 +8,8 @@ import { settings, type Settings } from './settings';
 
 type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
 export type Surface = 'concrete' | 'wood' | 'tile';
-export type VoiceKind = 'radio' | 'phone' | 'tape' | 'near';
+/** Where a voice comes from. 'self' is Aaron himself (recordings only): his thoughts and what he says, dry. */
+export type VoiceKind = 'radio' | 'phone' | 'tape' | 'near' | 'self';
 
 /** Handle to the in-game ambience bed. */
 export interface GameAmbience {
@@ -1535,9 +1536,10 @@ class AudioEngine {
       n.stop(t + buf.duration - offset + 0.2);
       nodes.push(n, nf, ng);
     } else {
-      // someone in the room: dry and close, with only a breath of the flat's reverb so it sits in the space
+      // someone in the room: dry and close, with only a breath of the flat's reverb so it sits in the space;
+      // Aaron himself is fully dry (his thoughts are in his head, not in the room)
       src.connect(out);
-      nodes.push(this.send(src, 0.12));
+      if (kind !== 'self') nodes.push(this.send(src, 0.12));
     }
     src.start(t, offset);
     let done = false;
