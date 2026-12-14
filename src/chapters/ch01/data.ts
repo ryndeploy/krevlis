@@ -414,7 +414,7 @@ export const LINES = {
     { who: 'noah', name: N.noah, text: { ko: '오늘은 여기까지 해.', en: "That's enough for tonight." }, voice: NOAH_02 },
     { who: 'self', text: { ko: '노아? 언제 왔어.', en: 'Noah? When did you get here?' } },
     { who: 'noah', name: N.noah, text: { ko: '그 테이프, 네 목소리 아니야. 그렇게 들릴 뿐이야.', en: "That tape isn't your voice. It only sounds like it." }, voice: NOAH_03 },
-    { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off and go home." }, voice: NOAH_04 },
+    { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off. Go home." }, voice: NOAH_04 },
   ] satisfies Line[],
   noahGone: [
     { who: 'self', text: { ko: '……', en: '……' }, dur: 1.2 },
