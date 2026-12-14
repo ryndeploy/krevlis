@@ -592,11 +592,14 @@ export function buildCh01(quality: Quality): Ch01Scene {
     anchors.body = L.proxy([-3.6, 0.2, 3.15], [2.0, 0.45, 0.9]);
     focus.body = new THREE.Vector3(-2.85, 0.15, 3.15);
     // the wallet, and the forensic markers
+    // just clear of the sheet's east edge (x -2.37), north of the blood pool, beside marker 1; 1.7x so it reads
+    // from standing height (2026-12-14, user request: it lay under the sheet, a 9 cm wallet nobody saw)
     const id = P.makeIdCard(L);
-    id.position.set(-2.5, 0.006, 2.5);
+    id.position.set(-2.12, 0.006, 2.32);
     id.rotation.y = 0.7;
+    id.scale.setScalar(1.7);
     L.root.add(id);
-    anchors.idcard = L.proxy([-2.5, 0.08, 2.5], [0.3, 0.16, 0.3]);
+    anchors.idcard = L.proxy([-2.12, 0.08, 2.32], [0.36, 0.16, 0.36]);
     const marks: [number, number, number][] = [
       [1, -2.35, 2.62],
       [2, -2.9, 3.7],

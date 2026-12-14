@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import photoUrl from '../../assets/photo/west_tenements_2021.jpg';
+import idPortraitUrl from '../../assets/opening/v1.jpg'; // the victim's ID photo (the opening's E-03 print)
 import type { LevelBuilder } from '../../game/level';
 import { getLang } from '../../i18n';
 import { paintFingerLine, strokeFoot } from '../../render/fingerBlood';
@@ -726,14 +727,22 @@ export function makeIdCard(L: LevelBuilder, inHand = false): THREE.Group {
     c.fillStyle = '#e8e6de';
     c.font = `600 30px ${MONO}`;
     c.fillText('GRAVEHILL MILL — SECURITY', 22, 43);
-    // photo box: a face-shaped blur, deliberately unreadable
+    // photo box: his portrait (the opening's E-03 print), the face scratched through like the framed photo's
+    // middle face (2026-12-14, user request; it used to be a grey blur that read as nothing)
     c.fillStyle = '#7d7f7a';
     c.fillRect(24, 88, 150, 190);
-    const fg = c.createRadialGradient(99, 165, 10, 99, 175, 80);
-    fg.addColorStop(0, '#4a4a46');
-    fg.addColorStop(1, '#7d7f7a');
-    c.fillStyle = fg;
-    c.fillRect(24, 88, 150, 190);
+    if (idImg) {
+      // the square portrait cut to the box's 150:190, head and shoulders
+      const sh = idImg.naturalHeight * 0.9;
+      const sw = sh * (150 / 190);
+      c.drawImage(idImg, (idImg.naturalWidth - sw) / 2, idImg.naturalHeight * 0.04, sw, sh, 24, 88, 150, 190);
+    }
+    c.save();
+    c.beginPath();
+    c.rect(24, 88, 150, 190);
+    c.clip();
+    scratchFace(c, rng(37), 99, 158, 44, 56, 512);
+    c.restore();
     c.fillStyle = '#1b1b1b';
     c.font = `600 40px ${SERIF}`;
     c.fillText(KO() ? '네이선 콜' : 'NATHAN COLE', 200, 130);
@@ -816,17 +825,19 @@ export function makePhone(L: LevelBuilder): THREE.Group {
  * Call preloadPhoto() before building the level so the texture can be drawn at once.
  */
 let photoImg: HTMLImageElement | null = null;
-export function preloadPhoto(): Promise<void> {
-  if (photoImg) return Promise.resolve();
+let idImg: HTMLImageElement | null = null;
+function loadPicture(url: string): Promise<HTMLImageElement | null> {
   return new Promise((res) => {
     const im = new Image();
-    im.onload = () => {
-      photoImg = im;
-      res();
-    };
-    im.onerror = () => res(); // no picture: the frame shows a blank, faded print
-    im.src = photoUrl;
+    im.onload = () => res(im);
+    im.onerror = () => res(null); // no picture: a blank, faded print
+    im.src = url;
   });
+}
+/** The framed photo and the ID card's portrait, both drawn into textures as the level is built. */
+export async function preloadPhoto(): Promise<void> {
+  if (photoImg && idImg) return;
+  [photoImg, idImg] = await Promise.all([photoImg ?? loadPicture(photoUrl), idImg ?? loadPicture(idPortraitUrl)]);
 }
 
 /** The middle man's face in the photo, in 0..1 of the image (measured on the picture). */
@@ -856,6 +867,17 @@ function drawPhotoPrint(c: CanvasRenderingContext2D, W: number, H: number): void
   const fy = b + PHOTO_FACE.y * ih;
   const rx = PHOTO_FACE.rx * iw;
   const ry = PHOTO_FACE.ry * ih;
+  scratchFace(c, r, fx, fy, rx, ry, W);
+  // print surface: grain, a soft crease from the corner, a little edge wear
+  printSurface(c, r, W, H);
+}
+
+/**
+ * A face scratched through again and again with something sharp: fine bright gouges where the emulsion came off
+ * down to the paper, crossing every way, a raw torn patch over the features. Used on the framed photo's middle
+ * face and on the victim's ID photo. `W` is the canvas width (stroke weight follows it).
+ */
+function scratchFace(c: CanvasRenderingContext2D, r: () => number, fx: number, fy: number, rx: number, ry: number, W: number): void {
   c.save();
   // the blade stays on the face: strokes overshoot a little, never up into the wall behind
   c.beginPath();
@@ -883,7 +905,9 @@ function drawPhotoPrint(c: CanvasRenderingContext2D, W: number, H: number): void
     c.fill();
   }
   c.restore();
-  // print surface: grain, a soft crease from the corner, a little edge wear
+}
+
+function printSurface(c: CanvasRenderingContext2D, r: () => number, W: number, H: number): void {
   const img = c.getImageData(0, 0, W, H);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {

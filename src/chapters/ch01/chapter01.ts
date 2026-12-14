@@ -246,9 +246,12 @@ export class Chapter01 implements Layer {
       return;
     }
     this.st.flags.left = false;
-    // where the story stands
+    // where the story stands: the objective and the required-evidence count are already up when the picture fades
+    // in (2026-12-14, user request; the objective used to come 1.6 s later)
     const obj = this.currentObjective();
-    if (obj) window.setTimeout(() => !this.disposed && this.hud.setObjective(tr(obj)), 1600);
+    if (obj) this.hud.setObjective(tr(obj));
+    const pr = this.progress();
+    this.hud.pinProgress(pr.required.have, pr.required.total);
     if (!this.st.flags.arrived) {
       this.st.flags.arrived = true;
       this.addLog('arrive', false);
@@ -263,9 +266,6 @@ export class Chapter01 implements Layer {
     // where the story stands: the bathroom beat waits for David and the key evidence
     this.checkNoah();
     this.checkDavid();
-    // the required-evidence count stays under the objective all game (2026-12-14, user request)
-    const pr = this.progress();
-    this.hud.pinProgress(pr.required.have, pr.required.total);
     // a loaded or new game does not take the mouse by itself either: one click on the game does (like every window)
     void this.relock();
   }
