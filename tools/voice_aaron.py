@@ -10,11 +10,14 @@ def slug(t): return re.sub(r'^_|_$','',re.sub(r'[^a-z0-9]+','_',t.lower()))[:48]
 SPOKEN={'Coincidence.','Noah? When did you get here?'}
 # thoughts are not said out loud: about 6 dB under the lines Aaron speaks
 def VOL(t): return '-66%' if t in SPOKEN else '-84%'
+# how a line is said, where the subtitle text alone would come out flat (same words, more feeling)
+SAY={'Noah? When did you get here?':'Noah...? When did you... get here?'}
 def speak(t):
+    if t in SAY: return SAY[t]
     t=t.replace('…','... ').replace('\n',' ').replace(' — ','. ').strip()
     t=t.replace('2021.','Twenty twenty-one.').replace('4:12.','Four twelve.')
     return t
 async def main():
     for t in T:
-        await edge_tts.Communicate(speak(t),'en-US-GuyNeural',rate='-6%',pitch='-6Hz',volume=VOL(t)).save(f'src/assets/voice/aaron/{slug(t)}.mp3')
+        await edge_tts.Communicate(speak(t),'en-US-GuyNeural',rate='-8%',pitch='-14Hz',volume=VOL(t)).save(f'src/assets/voice/aaron/{slug(t)}.mp3')
 asyncio.run(main()); print(len(T))
