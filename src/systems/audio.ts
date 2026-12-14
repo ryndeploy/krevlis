@@ -1464,6 +1464,99 @@ class AudioEngine {
     this.cleanup(n, hp, g);
   }
 
+  private clips = new Map<string, Promise<AudioBuffer | null>>();
+
+  /** Fetches and decodes a recorded line once (null when it cannot be had: the line then falls back to the murmur). */
+  loadClip(url: string): Promise<AudioBuffer | null> {
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(null);
+    let p = this.clips.get(url);
+    if (!p) {
+      p = fetch(url)
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+        .catch(() => null);
+      this.clips.set(url, p);
+    }
+    return p;
+  }
+
+  /**
+   * A recorded English line (2026-12-14), from `offset` seconds in. Phone lines go through a phone's band
+   * (300 .. 3400 Hz, a little presence at 1.8 kHz, a soft clip of the earpiece) with a faint line hiss under them;
+   * other kinds play clean. Returns a stop function.
+   */
+  voiceClip(buf: AudioBuffer, kind: VoiceKind, offset = 0): () => void {
+    const ctx = this.ctx;
+    if (!ctx || offset >= buf.duration) return () => {};
+    const t = ctx.currentTime + 0.02;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.buses.voice);
+    const nodes: AudioNode[] = [src, out];
+    if (kind === 'phone' || kind === 'radio') {
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = kind === 'radio' ? 450 : 300;
+      hp.Q.value = 0.7;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = kind === 'radio' ? 2800 : 3400;
+      lp.Q.value = 0.7;
+      const pk = ctx.createBiquadFilter();
+      pk.type = 'peaking';
+      pk.frequency.value = 1800;
+      pk.gain.value = 3;
+      pk.Q.value = 0.9;
+      const sh = ctx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i / 255) * 2 - 1;
+        curve[i] = Math.tanh(1.6 * x) / Math.tanh(1.6);
+      }
+      sh.curve = curve;
+      const g = ctx.createGain();
+      g.gain.value = 1.1;
+      src.connect(hp).connect(lp).connect(pk).connect(sh).connect(g).connect(out);
+      nodes.push(hp, lp, pk, sh, g);
+      // line hiss, very low: it says "phone" without getting in the way of the words
+      const n = this.noiseSource(true);
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass';
+      nf.frequency.value = 2000;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.0025;
+      n.connect(nf).connect(ng).connect(out);
+      n.start(t);
+      n.stop(t + buf.duration - offset + 0.2);
+      nodes.push(n, nf, ng);
+    } else {
+      src.connect(out);
+    }
+    src.start(t, offset);
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      nodes.forEach((x) => x.disconnect());
+    };
+    src.onended = () => window.setTimeout(end, 300);
+    return () => {
+      if (done) return;
+      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
+      window.setTimeout(() => {
+        try {
+          src.stop();
+        } catch {
+          /* already stopped */
+        }
+        end();
+      }, 150);
+    };
+  }
+
   /**
    * An unintelligible voice under a subtitle. `kind` shapes where it comes
    * from: a radio, a phone, a tape, or someone standing in the room.

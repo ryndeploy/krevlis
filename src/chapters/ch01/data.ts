@@ -1,3 +1,7 @@
+import DAVID_01 from '../../assets/voice/david_01.mp3';
+import DAVID_02 from '../../assets/voice/david_02.mp3';
+import DAVID_03 from '../../assets/voice/david_03.mp3';
+import DAVID_04 from '../../assets/voice/david_04.mp3';
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { EvidenceDef, LogDef, ObjectiveDef } from '../../game/types';
@@ -380,17 +384,17 @@ export const LINES = {
     { who: 'self', text: { ko: '아니다. 피곤해서 그래. 조명 탓이다.', en: "No. I'm tired. It's the light." } },
   ] satisfies Line[],
   davidCall: [
-    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." } },
-    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' } },
+    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." }, voice: DAVID_01 },
+    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' }, voice: DAVID_02 },
     { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
-    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." } },
-    { who: 'phone', name: N.david, text: { ko: '침실에 녹음기가 있다던데. 그것도 확인해.', en: 'They said there is a recorder in the bedroom. Check that too.' } },
+    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." }, voice: DAVID_03 },
+    { who: 'phone', name: N.david, text: { ko: '침실에 녹음기가 있다던데. 그것도 확인해.', en: "They said there's a recorder in the bedroom. Check that too." }, voice: DAVID_04 },
   ] satisfies Line[],
   davidCallAfterTape: [
-    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." } },
-    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' } },
+    { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." }, voice: DAVID_01 },
+    { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' }, voice: DAVID_02 },
     { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
-    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." } },
+    { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." }, voice: DAVID_03 },
   ] satisfies Line[],
   tape: [
     { who: 'tape', name: N.tape, text: { ko: '(잡음)', en: '(hiss)' }, dur: 1.6 },

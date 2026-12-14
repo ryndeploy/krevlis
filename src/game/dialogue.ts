@@ -7,8 +7,13 @@ export interface Line {
   /** Speaker label shown before the line (empty = Aaron's own thoughts). */
   name?: Tx;
   text: Tx;
-  /** Seconds on screen; default scales with length. */
+  /** Seconds on screen; default scales with length (and never shorter than its recording). */
   dur?: number;
+  /**
+   * A recorded English line (asset URL) played instead of the murmur. Every character speaks English whatever the
+   * language setting: the setting changes only subtitles and UI.
+   */
+  voice?: string;
 }
 
 const VOICE: Partial<Record<Speaker, VoiceKind>> = { radio: 'radio', phone: 'phone', tape: 'tape', noah: 'near' };
@@ -29,6 +34,8 @@ export class Dialogue {
   private resumeWaiters: (() => void)[] = [];
   /** The running line's timer, so pause can stop it and resume can restart it with what was left. */
   private timer = { id: 0, endsAt: 0, left: 0, resolve: () => {}, kind: undefined as VoiceKind | undefined };
+  /** The running line's recording: where it started (performance.now) and from how far in, so resume picks it up. */
+  private clip: { buf: AudioBuffer; kind: VoiceKind; startedAt: number; offset: number } | null = null;
 
   constructor(private hud: Hud) {}
 
@@ -39,12 +46,20 @@ export class Dialogue {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
       if (my !== this.token) return;
       const text = tr(line.text);
-      // on screen just long enough to read once (about 14 Korean characters a second), then gone
-      const dur = line.dur ?? Math.min(4.5, Math.max(1.6, 0.8 + text.length * (text.match(/[가-힣]/) ? 0.07 : 0.035)));
+      const kind = VOICE[line.who];
+      const buf = line.voice && kind ? await audio.loadClip(line.voice) : null;
+      if (my !== this.token) return;
+      // on screen just long enough to read once (about 14 Korean characters a second), then gone; a recorded line
+      // stays up until it has been said
+      let dur = line.dur ?? Math.min(4.5, Math.max(1.6, 0.8 + text.length * (text.match(/[가-힣]/) ? 0.07 : 0.035)));
+      if (buf) dur = Math.max(dur, buf.duration + 0.45);
       this.hud.showLine(line.who, line.name ? tr(line.name) : '', text);
       this.stopVoice();
-      const kind = VOICE[line.who];
-      this.stopVoice = kind ? audio.voiceLine(kind, Math.max(1, dur - 0.6)) : () => {};
+      this.clip = null;
+      if (buf && kind) {
+        this.clip = { buf, kind, startedAt: performance.now(), offset: 0 };
+        this.stopVoice = audio.voiceClip(buf, kind);
+      } else this.stopVoice = kind ? audio.voiceLine(kind, Math.max(1, dur - 0.6)) : () => {};
       await new Promise<void>((resolve) => {
         this.timer = { id: window.setTimeout(resolve, dur * 1000), endsAt: performance.now() + dur * 1000, left: 0, resolve, kind };
         this.skipNow = () => {
@@ -68,6 +83,7 @@ export class Dialogue {
     if (!this.busy) return;
     clearTimeout(this.timer.id);
     this.timer.left = Math.max(0, this.timer.endsAt - performance.now());
+    if (this.clip) this.clip.offset += (performance.now() - this.clip.startedAt) / 1000;
     this.stopVoice();
     this.stopVoice = () => {};
   }
@@ -81,7 +97,10 @@ export class Dialogue {
       this.timer.left = 0;
       this.timer.endsAt = performance.now() + left;
       this.timer.id = window.setTimeout(this.timer.resolve, left);
-      if (this.timer.kind && left > 400) this.stopVoice = audio.voiceLine(this.timer.kind, Math.max(0.4, left / 1000 - 0.3));
+      if (this.clip) {
+        this.clip.startedAt = performance.now();
+        this.stopVoice = audio.voiceClip(this.clip.buf, this.clip.kind, this.clip.offset);
+      } else if (this.timer.kind && left > 400) this.stopVoice = audio.voiceLine(this.timer.kind, Math.max(0.4, left / 1000 - 0.3));
     }
     const w = this.resumeWaiters;
     this.resumeWaiters = [];
