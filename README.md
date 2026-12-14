@@ -5,7 +5,7 @@
 > "범인을 찾는 동안, 자신의 판단까지 의심하게 만들어라."
 
 - 기획서: [`docs/design/KREVLIS_기획서_v3.md`](docs/design/KREVLIS_기획서_v3.md)
-- 시리즈 기획(2026-12-15): [시리즈 기본 기획서](docs/design/KREVLIS_시리즈_기본기획서.md) · [세계관 및 사건 구조](docs/design/KREVLIS_세계관_사건구조.md) · [캐릭터 및 관계](docs/design/KREVLIS_캐릭터_관계.md) · [챕터 및 시즌 구성](docs/design/KREVLIS_챕터_시즌구성.md) · [추리 및 분기 시스템](docs/design/KREVLIS_추리_분기시스템.md) · [설정 충돌 기록](docs/design/KREVLIS_설정충돌_기록.md)
+- 시리즈 기획(2026-12-15): [시리즈 기본 기획서](docs/design/KREVLIS_시리즈_기본기획서.md) · [세계관 및 사건 구조](docs/design/KREVLIS_세계관_사건구조.md) · [캐릭터 및 관계](docs/design/KREVLIS_캐릭터_관계.md) · [챕터 및 시즌 구성](docs/design/KREVLIS_챕터_시즌구성.md) · [추리 및 분기 시스템](docs/design/KREVLIS_추리_분기시스템.md)
 - 개발: 은룡
 
 ## 실행
