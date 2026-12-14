@@ -575,10 +575,15 @@ export class Chapter01 implements Layer {
     }
   }
 
+  /**
+   * Back to the game after a window (inventory, case file, a phone, the inspect view, the pause menu): the view does
+   * not follow the mouse straight away (2026-12-14, user request): the hand that closed the window would turn it. The
+   * next click on the game takes the mouse again (onStageDown), the hint says so.
+   */
   private async relock(): Promise<void> {
     this.player.releaseKeys();
-    const ok = await this.player.lock();
-    if (!this.disposed) this.hud.setLookHint(!ok && this.mode === 'play');
+    this.player.stopDrag();
+    if (!this.disposed) this.hud.setLookHint(true, true);
   }
 
   // ================================================================ menus
@@ -1081,11 +1086,7 @@ export class Chapter01 implements Layer {
         this.dialogue.resume();
         this.mode = prev === 'event' ? 'event' : 'play';
         this.hud.setCrosshair(true);
-        // the view does not follow the mouse straight away (2026-12-14, user request): the hand that clicked
-        // "Resume" would turn it; the next click on the game takes the mouse again (onStageDown)
-        this.player.releaseKeys();
-        this.player.stopDrag();
-        this.hud.setLookHint(true, true);
+        void this.relock(); // waits for a click on the game, like every window
       },
       save: (slot) => this.writeSave(slot),
       openCase: () => new CaseFile(this.stage, this.caseSource(), 'evidence'),
