@@ -17,7 +17,7 @@ import { PhoneView } from '../../game/phone';
 import { PHONE_PASSCODE, VICTIM_LAYOUT, VICTIM_PHONE } from './phoneData';
 import { AARON_LAYOUT, AARON_PHONE } from './aaronPhoneData';
 import type { CallRec, Photo } from '../../game/smartphone/types';
-import type { PhoneHooks } from '../../game/smartphone/os';
+import { preloadPhonePhotos, type PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
@@ -156,6 +156,7 @@ export class Chapter01 implements Layer {
 
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
+    preloadPhonePhotos(VICTIM_PHONE, AARON_PHONE); // in the background, while the level loads
     await preloadPhoto();
     await loadFingerFont('그날 일은 그냥 묻어 둬 LEAVE THAT DAY BURIED'); // the wall's handwriting must be ready before the wall is painted
     const t0 = performance.now();

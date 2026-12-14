@@ -10,6 +10,24 @@ import type { AppId, CallRec, Clue, Contact, HomeFolder, HomeLayout, Photo, Phon
 import './phone.css';
 
 /** What the phone asks of the game. */
+/** Decoded phone photos, held for the whole page: an <img> with the same address then shows at once from memory.
+ *  Without this every photo was downloaded the first time it was opened (0.2-0.3 s each on the live site, an empty
+ *  frame or bubble that filled in late), and again after the server's 10-minute cache ran out (2026-12-14). */
+const HELD = new Map<string, HTMLImageElement>();
+
+/** Starts downloading and decoding every photo of these phones in the background (gallery, chat attachments). */
+export function preloadPhonePhotos(...phones: { photos: { src: string }[] }[]): void {
+  for (const ph of phones)
+    for (const { src } of ph.photos) {
+      if (!src || HELD.has(src)) continue;
+      const im = new Image();
+      im.decoding = 'async';
+      im.src = src;
+      HELD.set(src, im);
+      void im.decode().catch(() => undefined); // a missing file shows as before, when its page opens
+    }
+}
+
 export interface PhoneHooks {
   /** The phone's state changed: save it. */
   changed(): void;
