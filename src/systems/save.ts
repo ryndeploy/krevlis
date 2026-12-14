@@ -70,6 +70,8 @@ export interface CallEntry {
   at: string;
   /** Seconds on the line (0 when not answered). */
   dur: number;
+  /** What was said, for a call that was had to the end (data.ts LINES key): kept in the case file's radio & call log. */
+  script?: string;
 }
 
 export interface PhoneState {

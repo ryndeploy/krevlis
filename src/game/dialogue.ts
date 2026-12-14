@@ -1,6 +1,5 @@
 import { audio, type VoiceKind } from '../systems/audio';
 import type { Hud, Speaker } from './hud';
-import { aaronVoice } from './voices';
 import { tr, type Tx } from './text';
 
 export interface Line {
@@ -16,6 +15,9 @@ export interface Line {
    */
   voice?: string;
 }
+
+/** Pause between two speakers' turns in a conversation (ms). */
+const TURN_GAP_MS = 380;
 
 const VOICE: Partial<Record<Speaker, VoiceKind>> = { radio: 'radio', phone: 'phone', tape: 'tape', noah: 'near' };
 
@@ -43,15 +45,24 @@ export class Dialogue {
   async play(lines: Line[]): Promise<void> {
     const my = ++this.token;
     this.busy = true;
+    let prevWho: Speaker | undefined;
     for (const line of lines) {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
       if (my !== this.token) return;
       const text = tr(line.text);
       const kind = VOICE[line.who];
-      // Aaron has no murmur, only his recordings (found by the line's English text)
-      const voice = line.voice ?? (line.who === 'self' ? aaronVoice(line.text.en) : undefined);
-      const clipKind: VoiceKind | undefined = kind ?? (line.who === 'self' ? 'self' : undefined);
-      const buf = voice && clipKind ? await audio.loadClip(voice) : null;
+      // Aaron is voiced only when he speaks out loud ('aaron', his own recordings, no murmur); his thoughts ('self')
+      // stay silent text
+      const clipKind: VoiceKind | undefined = kind ?? (line.who === 'aaron' ? 'self' : undefined);
+      const buf = line.voice && clipKind ? await audio.loadClip(line.voice) : null;
+      // a beat when the other side starts talking, so a conversation goes back and forth instead of running on
+      if (prevWho && prevWho !== line.who && prevWho !== 'self' && (buf || kind)) {
+        this.hud.hideLine();
+        await new Promise((r) => setTimeout(r, TURN_GAP_MS));
+        if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
+        if (my !== this.token) return;
+      }
+      prevWho = line.who;
       if (my !== this.token) return;
       // on screen just long enough to read once (about 14 Korean characters a second), then gone; a recorded line
       // stays up until it has been said

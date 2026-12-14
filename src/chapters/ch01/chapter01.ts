@@ -998,8 +998,14 @@ export class Chapter01 implements Layer {
     await this.say(lines);
   }
 
+  /** The case file's radio & call log: radio heard, and calls had to the end, with what both sides said. */
   private radioLog(): RadioEntry[] {
-    return this.st.radio.filter((r) => RADIO[r.id]).map((r) => ({ at: r.at, lines: RADIO[r.id].map((l) => ({ name: l.name, text: l.text })) }));
+    const scripts = LINES as Record<string, Line[]>;
+    const entry = (at: string, lines: Line[]): RadioEntry => ({ at, lines: lines.filter((l) => l.who !== 'self').map((l) => ({ name: l.name, text: l.text })) });
+    const radio = this.st.radio.filter((r) => RADIO[r.id]).map((r) => entry(r.at, RADIO[r.id]));
+    const calls = this.st.calls.filter((c) => c.script && scripts[c.script]).map((c) => entry(c.at, scripts[c.script!]));
+    // stable: radio and calls in the order they happened (same minute: as they came)
+    return [...radio, ...calls].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
   /** Waits `ms` of game time: a pause holds it. */
@@ -1440,7 +1446,8 @@ export class Chapter01 implements Layer {
   private async davidCall(mode: 'in' | 'retry' | 'out' = 'in'): Promise<void> {
     if (this.st.flags.david || this.disposed) return;
     this.davidRetry++;
-    const lines = this.st.flags.tape ? LINES.davidCallAfterTape : LINES.davidCall;
+    const script = this.st.flags.tape ? 'davidCallAfterTape' : 'davidCall';
+    const lines = LINES[script];
     let res: CallStatus;
     if (mode === 'out') {
       // the ringback tone on Aaron's end until David picks up
@@ -1461,6 +1468,9 @@ export class Chapter01 implements Layer {
       });
       return;
     }
+    // what was said goes with the call into the radio & call log
+    const last = this.st.calls[this.st.calls.length - 1];
+    if (last && last.who === 'david') last.script = script;
     this.st.flags.david = true;
     this.addLog('david');
     this.setObjective();

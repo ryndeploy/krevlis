@@ -1908,6 +1908,9 @@ html:lang(ko) .g-sub {
 html:lang(ko) .g-sub[data-speaker='self'] .g-sub-text {
   font-style: normal;
 }
+.g-sub[data-speaker='aaron'] .g-sub-who {
+  color: #b9c4c0;
+}
 .g-sub[data-speaker='noah'] .g-sub-who {
   color: #d8dcda;
 }

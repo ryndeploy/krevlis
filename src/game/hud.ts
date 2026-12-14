@@ -3,7 +3,8 @@ import { applyI18n, t } from '../i18n';
 import { settings, keyLabel } from '../systems/settings';
 import { earlyHint } from './earlyHint';
 
-export type Speaker = 'self' | 'radio' | 'phone' | 'tape' | 'noah';
+/** 'self': Aaron's thoughts and what he notices (text only, never voiced); 'aaron': what he says out loud (voiced). */
+export type Speaker = 'self' | 'aaron' | 'radio' | 'phone' | 'tape' | 'noah';
 export type ProgressTone = 'info' | 'block' | 'done';
 
 const ICON_BAG =

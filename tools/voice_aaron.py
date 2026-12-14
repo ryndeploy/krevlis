@@ -1,23 +1,45 @@
 """
-Aaron's voice lines (placeholder TTS, edge-tts). Run from the repo root:
+Aaron's spoken lines (placeholder TTS, edge-tts). Run from the repo root:
   python tools/voice_aaron.py
-Add a line to T when Aaron gets a new line; file names come from the English text (same rule as voiceSlug in
-src/game/voices.ts). Lines he says out loud go in SPOKEN; the rest are thoughts, made quieter still.
+Only what Aaron says out loud is voiced (to David on the phone, to Ellis on the radio, to Noah in the room); his
+thoughts and what he notices stay silent text. Each file is src/assets/voice/aaron_NN.mp3, wired by hand in
+src/chapters/ch01/data.ts (voice: AARON_NN).
+
+Voice: en-US-AndrewNeural (swapped with David's on 2026-12-14), low (-8Hz), a little slow (-8%), quiet (-66%: peaks near -14 dBFS, under David and Noah).
+SAY is what the voice is given when the subtitle's words alone come out flat: same words, with the pauses that
+carry the feeling.
 """
-import asyncio, json, re, edge_tts
-T=["…Not a single light on.","…The air is cold. The windows are shut.","For a second it was my face.","No. I'm tired. It's the light.","Coincidence.","…That sounds like me.","No. I never said that. Someone cut this together.","…Something in the bathroom.","Noah? When did you get here?","Noah's right. It's edited. I'll look again tomorrow.","…Who is that meant for?","2021. Five years ago.","4:12. When the call came.","He called us. And never got a word out.","Only the middle face. Whoever did this knew who it was.","He had company.","Chained from inside. Then nobody left.","Only below the knee.","Locked. Quiet inside.","Locked. A television murmurs very faintly behind it.","Locked. Three days of newspapers on the mat.","I'm not done with the scene yet.","Latched from inside. Three floors up, nothing to stand on outside.","Old condensation drying on the glass. Only me in it.","Off, not even the standby light. No dust on the screen — it was on until recently.","The light inside stays off. Still cool, though. Milk, eggs, half a cake. A birthday?","The clock is dark. The buttons do nothing.","The main breaker is down. The rest are up, and nothing in the flat has power.\nNot touching it until forensics are done.","Blood brushed low on the tiles. The drag marks on the floor reach the wall here.","A few round drops in front of the counter, fallen straight down. They do not join the drag marks in the living room.","Not slept in. The blanket is folded with corners.","Dry. A few drops near the drain.","Click. The ceiling light stays dark.","The switch flops over. The bedroom stays dark.","Click. The bathroom bulb is dead too.","A faint hum, for a moment, then nothing. No light.","…No power. The whole flat."]
-def slug(t): return re.sub(r'^_|_$','',re.sub(r'[^a-z0-9]+','_',t.lower()))[:48]
-SPOKEN={'Coincidence.','Noah? When did you get here?'}
-# thoughts are not said out loud: about 6 dB under the lines Aaron speaks
-def VOL(t): return '-66%' if t in SPOKEN else '-84%'
-# how a line is said, where the subtitle text alone would come out flat (same words, more feeling)
-SAY={'Noah? When did you get here?':'Noah...? When did you... get here?'}
-def speak(t):
-    if t in SAY: return SAY[t]
-    t=t.replace('…','... ').replace('\n',' ').replace(' — ','. ').strip()
-    t=t.replace('2021.','Twenty twenty-one.').replace('4:12.','Four twelve.')
-    return t
-async def main():
-    for t in T:
-        await edge_tts.Communicate(speak(t),'en-US-GuyNeural',rate='-8%',pitch='-14Hz',volume=VOL(t)).save(f'src/assets/voice/aaron/{slug(t)}.mp3')
-asyncio.run(main()); print(len(T))
+import asyncio
+
+import edge_tts
+
+LINES = {
+    'aaron_01': "What've you got?",
+    'aaron_02': 'Coincidence.',
+    'aaron_03': "Then it's nothing. Anything else?",
+    'aaron_04': "I'll check it. I'll call you back.",
+    'aaron_05': "Then it's nothing. Thanks, David.",
+    'aaron_06': "I'm here. Going in.",
+    'aaron_07': 'Copy.',
+    'aaron_08': 'Will do.',
+    'aaron_09': 'Just once?',
+    'aaron_10': 'Thanks, Ellis.',
+    'aaron_11': 'Noah? When did you get here?',
+    'aaron_12': '…Yeah. All right.',
+}
+SAY = {
+    'aaron_02': 'Coincidence...',
+    'aaron_03': "Then it's nothing... Anything else?",
+    'aaron_11': 'Noah...? When did you... get here?',
+    'aaron_12': '... Yeah. ... All right.',
+}
+
+
+async def main() -> None:
+    for name, text in LINES.items():
+        said = SAY.get(name, text).replace('…', '... ')
+        await edge_tts.Communicate(said, 'en-US-AndrewNeural', rate='-8%', pitch='-8Hz', volume='-66%').save(f'src/assets/voice/{name}.mp3')
+        print(name)
+
+
+asyncio.run(main())

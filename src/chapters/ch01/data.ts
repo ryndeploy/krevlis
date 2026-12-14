@@ -1,3 +1,15 @@
+import AARON_01 from '../../assets/voice/aaron_01.mp3';
+import AARON_02 from '../../assets/voice/aaron_02.mp3';
+import AARON_03 from '../../assets/voice/aaron_03.mp3';
+import AARON_04 from '../../assets/voice/aaron_04.mp3';
+import AARON_05 from '../../assets/voice/aaron_05.mp3';
+import AARON_06 from '../../assets/voice/aaron_06.mp3';
+import AARON_07 from '../../assets/voice/aaron_07.mp3';
+import AARON_08 from '../../assets/voice/aaron_08.mp3';
+import AARON_09 from '../../assets/voice/aaron_09.mp3';
+import AARON_10 from '../../assets/voice/aaron_10.mp3';
+import AARON_11 from '../../assets/voice/aaron_11.mp3';
+import AARON_12 from '../../assets/voice/aaron_12.mp3';
 import DAVID_01 from '../../assets/voice/david_01.mp3';
 import DAVID_02 from '../../assets/voice/david_02.mp3';
 import DAVID_03 from '../../assets/voice/david_03.mp3';
@@ -21,6 +33,8 @@ export const VICTIM = { ko: '네이선 콜', en: 'Nathan Cole' };
 
 export const N = {
   aaron: { ko: '', en: '' },
+  /** Aaron speaking out loud (a call, the radio, someone in the room): his lines are labelled like everyone else's. */
+  says: { ko: '에런', en: 'Aaron' },
   ellis: { ko: '엘리스 (무전)', en: 'Ellis (radio)' },
   david: { ko: '데이비드 (전화)', en: 'David (phone)' },
   tape: { ko: '녹음기', en: 'Tape' },
@@ -375,8 +389,11 @@ export const LOG: Record<string, LogDef> = {
 export const LINES = {
   arrivalRadio: [
     { who: 'radio', name: N.ellis, text: { ko: '밀러, 도착했어? 307호야. 테이프 안쪽.', en: "Miller, you here? It's 307. Inside the tape." } },
+    { who: 'aaron', name: N.says, text: { ko: '도착했어. 들어간다.', en: "I'm here. Going in." }, voice: AARON_06 },
     { who: 'radio', name: N.ellis, text: { ko: '체인이 안에서 걸려 있어서 잘랐어. 손댄 건 그것뿐이야.', en: 'The chain was on from the inside, so we cut it. That is all we touched.' } },
+    { who: 'aaron', name: N.says, text: { ko: '알았어.', en: 'Copy.' }, voice: AARON_07 },
     { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." } },
+    { who: 'aaron', name: N.says, text: { ko: '그래. 끝나면 부를게.', en: 'Will do.' }, voice: AARON_08 },
   ] satisfies Line[],
   enter: [
     { who: 'self', text: { ko: '…불이 하나도 안 켜져 있다.', en: '…Not a single light on.' } },
@@ -389,16 +406,21 @@ export const LINES = {
   ] satisfies Line[],
   davidCall: [
     { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." }, voice: DAVID_01 },
+    { who: 'aaron', name: N.says, text: { ko: '뭐 나왔어?', en: "What've you got?" }, voice: AARON_01 },
     { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' }, voice: DAVID_02 },
-    { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
+    { who: 'aaron', name: N.says, text: { ko: '우연이겠지.', en: 'Coincidence.' }, voice: AARON_02 },
     { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." }, voice: DAVID_03 },
+    { who: 'aaron', name: N.says, text: { ko: '그럼 별거 아니네. 다른 건?', en: "Then it's nothing. Anything else?" }, voice: AARON_03 },
     { who: 'phone', name: N.david, text: { ko: '침실에 녹음기가 있다던데. 그것도 확인해.', en: "They said there's a recorder in the bedroom. Check that too." }, voice: DAVID_04 },
+    { who: 'aaron', name: N.says, text: { ko: '확인할게. 다시 전화할게.', en: "I'll check it. I'll call you back." }, voice: AARON_04 },
   ] satisfies Line[],
   davidCallAfterTape: [
     { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." }, voice: DAVID_01 },
+    { who: 'aaron', name: N.says, text: { ko: '뭐 나왔어?', en: "What've you got?" }, voice: AARON_01 },
     { who: 'phone', name: N.david, text: { ko: '흉터 말이야. 왼쪽 눈썹, 길이랑 각도까지… 자네 거랑 같은 자리야.', en: 'The scar. Left eyebrow, the length, the angle… same place as yours.' }, voice: DAVID_02 },
-    { who: 'self', text: { ko: '우연이겠지.', en: 'Coincidence.' } },
+    { who: 'aaron', name: N.says, text: { ko: '우연이겠지.', en: 'Coincidence.' }, voice: AARON_02 },
     { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." }, voice: DAVID_03 },
+    { who: 'aaron', name: N.says, text: { ko: '그럼 별거 아니네. 고마워, 데이비드.', en: "Then it's nothing. Thanks, David." }, voice: AARON_05 },
   ] satisfies Line[],
   tape: [
     { who: 'tape', name: N.tape, text: { ko: '(잡음)', en: '(hiss)' }, dur: 1.6 },
@@ -412,9 +434,10 @@ export const LINES = {
   noah: [
     { who: 'noah', name: N.noah, text: { ko: '에런.', en: 'Aaron.' }, dur: 2, voice: NOAH_01 },
     { who: 'noah', name: N.noah, text: { ko: '오늘은 여기까지 해.', en: "That's enough for tonight." }, voice: NOAH_02 },
-    { who: 'self', text: { ko: '노아? 언제 왔어.', en: 'Noah? When did you get here?' } },
+    { who: 'aaron', name: N.says, text: { ko: '노아? 언제 왔어.', en: 'Noah? When did you get here?' }, voice: AARON_11 },
     { who: 'noah', name: N.noah, text: { ko: '그 테이프, 네 목소리 아니야. 그렇게 들릴 뿐이야.', en: "That tape isn't your voice. It only sounds like it." }, voice: NOAH_03 },
     { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off. Go home." }, voice: NOAH_04 },
+    { who: 'aaron', name: N.says, text: { ko: '…그래. 알았어.', en: '…Yeah. All right.' }, voice: AARON_12 },
   ] satisfies Line[],
   noahGone: [
     { who: 'self', text: { ko: '……', en: '……' }, dur: 1.2 },
@@ -489,6 +512,8 @@ export const RADIO: Record<string, Line[]> = {
   arrival: LINES.arrivalRadio,
   witness: [
     { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' } },
+    { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
     { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 단톡에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' } },
+    { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },
   ],
 };
