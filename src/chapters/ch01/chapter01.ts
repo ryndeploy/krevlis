@@ -561,8 +561,10 @@ export class Chapter01 implements Layer {
     if (this.disposed) return;
     const locked = this.player.locked;
     // a lock the page granted and took straight back is not the player pressing ESC:
-    // no pause menu (it would stop all movement); drag-to-look from here on
-    if (!locked && this.player.lockDroppedAtOnce()) {
+    // no pause menu (it would stop all movement); drag-to-look from here on. A release the game made itself (a
+    // window or the phone coming up right after the click) is not that (2026-12-15: it used to switch the mouse to
+    // drag-only for the rest of the game)
+    if (!locked && !this.expectUnlock && this.player.lockDroppedAtOnce()) {
       this.player.lockUnreliable = true;
       this.expectUnlock = false;
       this.hud.setLookHint(this.mode === 'play');
@@ -1058,9 +1060,11 @@ export class Chapter01 implements Layer {
       this.st.radio.push({ id, at: this.clock() });
     }
     if (n > 0 && after) {
-      await this.say(lines.slice(0, n));
+      // cut off (another line took over), what waits on the first lines still happens and the rest is not
+      // forced back over what replaced it
+      const heard = await this.say(lines.slice(0, n));
       after();
-      await this.say(lines.slice(n));
+      if (heard) await this.say(lines.slice(n));
     } else await this.say(lines);
   }
 
@@ -1507,8 +1511,9 @@ export class Chapter01 implements Layer {
     });
   }
 
-  private async say(lines: Line[]): Promise<void> {
-    await this.dialogue.play(lines);
+  /** True when every line was heard; false when something else took over the subtitles (or they were cancelled). */
+  private say(lines: Line[]): Promise<boolean> {
+    return this.dialogue.play(lines);
   }
 
   private async bodyFlash(): Promise<void> {

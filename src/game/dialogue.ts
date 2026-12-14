@@ -45,13 +45,23 @@ export class Dialogue {
 
   constructor(private hud: Hud) {}
 
-  async play(lines: Line[]): Promise<void> {
+  /** Resolves true when every line was played, false when the sequence was replaced or cancelled. */
+  async play(lines: Line[]): Promise<boolean> {
     const my = ++this.token;
+    // the sequence this one replaces ends now (its caller's await returns): its running line is let go. Before
+    // 2026-12-15 a recorded line's end only counted for the current sequence, so a replaced one never returned and
+    // what waited on it never ran (the arrival radio's "you can walk now", the bathroom cue's "you can look again"):
+    // reported as "sometimes I can't move"
+    const replaced = this.skipNow;
+    this.skipNow = () => {};
+    this.stopVoice();
+    this.stopVoice = () => {};
+    replaced();
     this.busy = true;
     let prevWho: Speaker | undefined;
     for (const line of lines) {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
-      if (my !== this.token) return;
+      if (my !== this.token) return false;
       const text = tr(line.text);
       const kind = VOICE[line.who];
       // Aaron is voiced only when he speaks out loud ('aaron', his own recordings, no murmur); his thoughts ('self')
@@ -63,10 +73,10 @@ export class Dialogue {
         this.hud.hideLine();
         await new Promise((r) => setTimeout(r, TURN_GAP_MS));
         if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
-        if (my !== this.token) return;
+        if (my !== this.token) return false;
       }
       prevWho = line.who;
-      if (my !== this.token) return;
+      if (my !== this.token) return false;
       this.stopVoice();
       this.clip = null;
       const who = line.name ? tr(line.name) : '';
@@ -122,11 +132,12 @@ export class Dialogue {
       });
       this.skipNow = () => {};
     }
-    if (my !== this.token) return;
+    if (my !== this.token) return false;
     this.stopVoice();
     this.stopVoice = () => {};
     this.hud.hideLine();
     this.busy = false;
+    return true;
   }
 
   /** Stops the running line where it is (timer and voice); lines due to start wait for resume(). */
