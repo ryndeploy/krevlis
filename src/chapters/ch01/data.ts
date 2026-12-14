@@ -2,6 +2,10 @@ import DAVID_01 from '../../assets/voice/david_01.mp3';
 import DAVID_02 from '../../assets/voice/david_02.mp3';
 import DAVID_03 from '../../assets/voice/david_03.mp3';
 import DAVID_04 from '../../assets/voice/david_04.mp3';
+import NOAH_01 from '../../assets/voice/noah_01.mp3';
+import NOAH_02 from '../../assets/voice/noah_02.mp3';
+import NOAH_03 from '../../assets/voice/noah_03.mp3';
+import NOAH_04 from '../../assets/voice/noah_04.mp3';
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { EvidenceDef, LogDef, ObjectiveDef } from '../../game/types';
@@ -406,11 +410,11 @@ export const LINES = {
   ] satisfies Line[],
   soundCue: [{ who: 'self', text: { ko: '…욕실 쪽에서 소리가 났다.', en: '…Something in the bathroom.' } }] satisfies Line[],
   noah: [
-    { who: 'noah', name: N.noah, text: { ko: '에런.', en: 'Aaron.' }, dur: 2 },
-    { who: 'noah', name: N.noah, text: { ko: '오늘은 여기까지 해.', en: "That's enough for tonight." } },
+    { who: 'noah', name: N.noah, text: { ko: '에런.', en: 'Aaron.' }, dur: 2, voice: NOAH_01 },
+    { who: 'noah', name: N.noah, text: { ko: '오늘은 여기까지 해.', en: "That's enough for tonight." }, voice: NOAH_02 },
     { who: 'self', text: { ko: '노아? 언제 왔어.', en: 'Noah? When did you get here?' } },
-    { who: 'noah', name: N.noah, text: { ko: '그 테이프, 네 목소리 아니야. 그렇게 들릴 뿐이야.', en: "That tape isn't your voice. It only sounds like it." } },
-    { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off and go home." } },
+    { who: 'noah', name: N.noah, text: { ko: '그 테이프, 네 목소리 아니야. 그렇게 들릴 뿐이야.', en: "That tape isn't your voice. It only sounds like it." }, voice: NOAH_03 },
+    { who: 'noah', name: N.noah, text: { ko: '편집된 거야. 감정 맡기고, 오늘은 집에 가.', en: "It's been edited. Send it off and go home." }, voice: NOAH_04 },
   ] satisfies Line[],
   noahGone: [
     { who: 'self', text: { ko: '……', en: '……' }, dur: 1.2 },

@@ -1493,8 +1493,9 @@ class AudioEngine {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const out = ctx.createGain();
-    // recorded lines come in far hotter than the murmur they replace: about -6 dB puts them back level with it
-    out.gain.value = 0.5;
+    // the recordings themselves are made quiet (peaks near -10 dBFS, never at full scale: see the design doc), so
+    // they play at unity here; turn the files down, not this
+    out.gain.value = 1;
     out.connect(this.buses.voice);
     const nodes: AudioNode[] = [src, out];
     if (kind === 'phone' || kind === 'radio') {
@@ -1534,7 +1535,9 @@ class AudioEngine {
       n.stop(t + buf.duration - offset + 0.2);
       nodes.push(n, nf, ng);
     } else {
+      // someone in the room: dry and close, with only a breath of the flat's reverb so it sits in the space
       src.connect(out);
+      nodes.push(this.send(src, 0.12));
     }
     src.start(t, offset);
     let done = false;
