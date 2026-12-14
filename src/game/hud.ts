@@ -35,7 +35,6 @@ export class Hud {
   private objectiveText: HTMLElement;
   private notices: HTMLElement;
   private lookHint: HTMLElement;
-  private objTimer = 0;
   private prog: HTMLElement;
   private progCount: HTMLElement;
   private progPips: HTMLElement;
@@ -140,20 +139,18 @@ export class Hud {
   }
 
   /** Shows the objective for a while; `pin` keeps it up. */
-  setObjective(text: string, pin = false): void {
+  /** The objective stays on screen all game (2026-12-14, user request; it used to fade after 7 s). */
+  setObjective(text: string): void {
     this.objectiveText.textContent = text;
     this.objective.classList.remove('is-new');
     void this.objective.offsetWidth;
     this.objective.classList.add('is-on', 'is-new');
-    clearTimeout(this.objTimer);
-    if (!pin) this.objTimer = window.setTimeout(() => this.objective.classList.remove('is-on'), 7000);
   }
 
+  /** The objective key: with the objective always up, it replays the objective's entrance to draw the eye. */
   peekObjective(): void {
     if (!this.objectiveText.textContent) return;
-    this.objective.classList.add('is-on');
-    clearTimeout(this.objTimer);
-    this.objTimer = window.setTimeout(() => this.objective.classList.remove('is-on'), 3500);
+    this.setObjective(this.objectiveText.textContent);
   }
 
   notice(text: string, kind: 'evidence' | 'log' | 'save' = 'log'): void {
@@ -254,7 +251,6 @@ export class Hud {
   }
 
   dispose(): void {
-    clearTimeout(this.objTimer);
     clearTimeout(this.progTimer);
     this.root.remove();
   }
