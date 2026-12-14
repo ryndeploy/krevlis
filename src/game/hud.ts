@@ -2,6 +2,7 @@ import { h } from '../core/stage';
 import { applyI18n, t } from '../i18n';
 import { settings, keyLabel } from '../systems/settings';
 import { earlyHint } from './earlyHint';
+import type { InteractKind } from './types';
 
 /** 'self': Aaron's thoughts and what he notices (text only, never voiced); 'aaron': what he says out loud (voiced). */
 export type Speaker = 'self' | 'aaron' | 'radio' | 'phone' | 'tape' | 'noah';
@@ -110,14 +111,14 @@ export class Hud {
     parent.append(this.root);
   }
 
-  setPrompt(verb: 'examine' | 'check' | null, name = ''): void {
+  setPrompt(verb: InteractKind | null, name = ''): void {
     if (!verb) {
       this.prompt.classList.remove('is-on');
       this.dot.classList.remove('is-hot');
       return;
     }
     this.promptKey.textContent = keyLabel(settings.get().controls.keys.interact);
-    this.promptVerb.textContent = t(verb === 'check' ? 'game.locked' : 'game.interact');
+    this.promptVerb.textContent = t(`game.verb.${verb}`);
     this.promptName.textContent = name;
     this.prompt.classList.add('is-on');
     this.dot.classList.add('is-hot');

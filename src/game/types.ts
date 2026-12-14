@@ -18,6 +18,22 @@ export interface SurfaceZone extends Collider {
 }
 
 /**
+ * Kinds of interaction (2026-12-14, user request: not everything is "Examine").
+ * - investigate (조사하기): a fixed thing or a trace in the room, looked at where it is (fridge, bed, calendar,
+ *   furniture, TV, walls and marks). Opens the in-place inspect view.
+ * - examine (살펴보기): a small hand-held thing lifted up and turned with the mouse (photo, ID card, letter,
+ *   document, note, business card).
+ * - pickup (줍기) / acquire (획득하기): something Aaron keeps. No inspect view, no camera move: taken at once into
+ *   his gear or inventory, gone from the world, a short notice and a sound. pickup for loose consumables
+ *   (spare batteries), acquire for equipment and keys.
+ * - use (사용하기): an item already carried, used on this thing (a key in a door). Its own event, apart from taking it.
+ * - check (확인하기): trying something without examining it (a locked door, a switch, the stairwell, a phone screen).
+ * Logging evidence is not one of these: it is the inspect view's own action (E "log as evidence") and goes to the
+ * case file, never to the inventory.
+ */
+export type InteractKind = 'investigate' | 'examine' | 'pickup' | 'acquire' | 'use' | 'check';
+
+/**
  * Something the player can look at and press Interact on.
  * `hit` is the mesh (or invisible proxy) the center-screen ray tests against.
  */
@@ -25,8 +41,8 @@ export interface Interactable {
   id: string;
   name: Tx;
   hit: THREE.Object3D;
-  /** Prompt verb override (e.g. "Check" for a locked door). */
-  verb?: 'examine' | 'check';
+  /** What pressing Interact does to it, shown as the prompt's verb. Every interactable names its own. */
+  kind: InteractKind;
   /** Hidden from the ray while false. */
   enabled?: () => boolean;
   onUse: () => void;

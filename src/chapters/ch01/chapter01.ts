@@ -21,7 +21,7 @@ import type { PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
-import type { Interactable, InventoryItem } from '../../game/types';
+import type { InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
@@ -46,6 +46,23 @@ const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8,
  * looked at where it lies, with the camera left exactly where the player aimed it (cups, furniture,
  * calendar, the recorder on the nightstand): no automatic turn or zoom, whatever the size.
  */
+/**
+ * The interaction kind of each evidence item in the room (see InteractKind). Listed one by one on purpose:
+ * hand-held things are examined (turned in the hand), the rest are investigated where they are, the victim's
+ * phone is checked (its screen takes over).
+ */
+const EVIDENCE_KIND: Record<string, InteractKind> = {
+  scrawl: 'investigate', // writing on the wall
+  body: 'investigate',
+  calendar: 'investigate',
+  cups: 'investigate',
+  chain: 'investigate', // the door chain
+  recorder: 'investigate', // on the nightstand; its tape is played from the inspect view
+  idcard: 'examine',
+  photo: 'examine',
+  phone: 'check',
+};
+
 const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' | 'both' }> = {
   // the card's back carries nothing for the case: front only
   idcard: { mode: 'pickup', sides: 'front' },
@@ -396,35 +413,37 @@ export class Chapter01 implements Layer {
       const hit = A[ev.id];
       if (!hit) continue;
       // the phone is used in the world (see openPhone), not examined as a card
-      if (ev.id === 'phone') add({ id: 'phone', name: ev.name, hit, onUse: () => void this.openPhone() });
-      else add({ id: ev.id, name: ev.name, hit, onUse: () => void this.examineEvidence(ev.id) });
+      const kind = EVIDENCE_KIND[ev.id];
+      if (!kind) console.error(`[ch01] evidence "${ev.id}" has no interaction kind in EVIDENCE_KIND`);
+      if (ev.id === 'phone') add({ id: 'phone', name: ev.name, hit, kind: kind ?? 'check', onUse: () => void this.openPhone() });
+      else add({ id: ev.id, name: ev.name, hit, kind: kind ?? 'investigate', onUse: () => void this.examineEvidence(ev.id) });
     }
     for (const id of ['door305', 'door306', 'door308']) {
-      add({ id, name: OBSERVATIONS[id].name, hit: A[id], verb: 'check', onUse: () => void this.lockedDoor(id) });
+      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'check', onUse: () => void this.lockedDoor(id) });
     }
-    add({ id: 'stairs', name: OBSERVATIONS.stairs.name, hit: A.stairs, verb: 'check', onUse: () => void this.useStairs() });
+    add({ id: 'stairs', name: OBSERVATIONS.stairs.name, hit: A.stairs, kind: 'check', onUse: () => void this.useStairs() });
     for (const id of ['window', 'mirror', 'tv', 'bed', 'tub', 'microwave', 'blood_hall', 'blood_kitchen']) {
-      add({ id, name: OBSERVATIONS[id].name, hit: A[id], onUse: () => void this.observe(id) });
+      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'investigate', onUse: () => void this.observe(id) });
     }
     // the flat has no power: the switches flip and nothing lights; the breaker panel shows why
     for (const id of Object.keys(SWITCHES)) {
-      if (A[id]) add({ id, name: SWITCHES[id].name, hit: A[id], verb: 'check', onUse: () => this.flipSwitch(id) });
+      if (A[id]) add({ id, name: SWITCHES[id].name, hit: A[id], kind: 'check', onUse: () => this.flipSwitch(id) });
     }
-    add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, verb: 'check', onUse: () => void this.checkBreaker() });
-    add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, verb: 'check', onUse: () => void this.useFridge() });
+    add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, kind: 'investigate', onUse: () => void this.checkBreaker() });
+    add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, kind: 'investigate', onUse: () => void this.useFridge() });
     // the doors themselves open and close it too: swung open, they stand outside the fridge's ray box
     const fridgeIt = this.byHit.get(A.fridge)!;
     for (const d of this.world.fridge.doors()) this.byHit.set(d, fridgeIt);
     // spare flashlight batteries: equipment, taken straight into gear (not evidence, not the inventory list)
     for (const id of Object.keys(this.world.spares)) {
       if (this.st.gear.picked.includes(id)) this.world.spares[id].visible = false;
-      add({ id, name: { ko: '예비 배터리', en: 'Spare battery' }, hit: A[id], enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
+      add({ id, name: { ko: '예비 배터리', en: 'Spare battery' }, hit: A[id], kind: 'pickup', enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
     }
     // food inside the fridge: only reachable while the doors are open (the closed doors block the ray).
     // Only the items listed in FRIDGE_ITEMS can be looked at; the egg tray is scenery (2026-12-14).
     for (const it of this.world.fridge.items) {
       if (!FRIDGE_ITEMS[it.id]) continue;
-      add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, onUse: () => void this.inspectFridgeItem(it) });
+      add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, kind: 'examine', onUse: () => void this.inspectFridgeItem(it) });
     }
     // everything solid and shown blocks the ray; decals, tape and hidden stand-ins (code-built
     // fallbacks under a hidden group, e.g. the code fridge once the Blender one loads) do not
@@ -474,7 +493,7 @@ export class Chapter01 implements Layer {
     }
     if (found !== this.focused) {
       this.focused = found;
-      this.hud.setPrompt(found ? (found.verb ?? 'examine') : null, found ? tr(found.name) : '');
+      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '');
     }
   }
 
