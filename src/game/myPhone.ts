@@ -47,6 +47,16 @@ export class CallCard {
     this.clear();
     this.state = 'ringing';
     this.caller = c;
+    // no card over the game while it rings (2026-12-14, user request): the phone itself comes up on its
+    // incoming-call screen (the chapter brings it up, closing whatever was open). Only the ring is kept here.
+    return new Promise((res) => {
+      this.resolveRing = res;
+      this.armRing(RING_SECONDS * 1000);
+    });
+  }
+
+  /** The old ringing card (who is calling, decline / take the phone out). Not shown any more; kept for reference. */
+  ringCard(c: Caller): void {
     const answer = h('button', { class: 'call-btn call-btn--yes', type: 'button', text: t('call.open') });
     const decline = h('button', { class: 'call-btn call-btn--no', type: 'button', text: t('call.decline') });
     answer.addEventListener('click', () => (this.onOpen ? this.onOpen() : this.finishRing('answered')));
@@ -60,10 +70,6 @@ export class CallCard {
     ]);
     this.stage.append(this.root);
     requestAnimationFrame(() => this.root?.classList.add('is-on'));
-    return new Promise((res) => {
-      this.resolveRing = res;
-      this.armRing(RING_SECONDS * 1000);
-    });
   }
 
   /** The phone was taken out while ringing: give the player the full ring to choose on it. */

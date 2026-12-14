@@ -829,10 +829,11 @@ export class Chapter01 implements Layer {
     this.stopRingBuzz = audio.phoneVibration();
     const ring = this.call.ring(c);
     this.showRingOnPhone();
-    // the phone comes up at once on its incoming-call screen, answered or declined there with the mouse;
-    // the card over the game is only for when the phone cannot come out (another screen is open)
-    const autoOpened = !this.myPhone && (this.mode === 'play' || this.mode === 'event');
-    if (autoOpened) void this.openMyPhone();
+    // the phone comes up at once on its incoming-call screen, answered or declined there with the mouse. There is
+    // no card over the game (2026-12-14): whatever is open (the victim's phone, a close look, the case file) is put
+    // away for it; under the pause menu it comes up when the game runs again.
+    const autoOpened = !this.myPhone;
+    if (autoOpened) void this.bringPhoneUp();
     const rang = await ring;
     this.stopRingBuzz?.();
     this.stopRingBuzz = null;
@@ -884,6 +885,23 @@ export class Chapter01 implements Layer {
     const status: CallStatus = cut ? 'cut' : outgoing ? 'outgoing' : 'answered';
     this.logCall(who, status, dur);
     return status;
+  }
+
+  /** While it rings: puts away what is open and takes Aaron's phone out (its incoming-call screen comes up). */
+  private async bringPhoneUp(): Promise<void> {
+    for (let i = 0; i < 600 && !this.disposed && this.call.state === 'ringing' && !this.myPhone; i++) {
+      if (this.mode === 'play' || this.mode === 'event') {
+        await this.openMyPhone();
+        return;
+      }
+      if (this.mode === 'end') return;
+      if (this.mode !== 'pause') {
+        if (this.phoneView) this.phoneView.close();
+        else if (this.panel) this.panel.close();
+        else if (this.mode === 'inspect') this.inspect.close(true);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
   }
 
   /** If Aaron's phone is out while it rings, the incoming-call screen comes up on it. */

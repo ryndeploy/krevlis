@@ -53,6 +53,9 @@ export interface PhoneSpec {
 }
 
 type View = { app: AppId; page: string; arg?: string };
+/** Scroll places per phone state object (one map for Aaron's phone, one for the victim's). */
+const SCROLLS = new WeakMap<object, Map<string, number>>();
+
 type Screen = { kind: 'lock' } | { kind: 'home' } | { kind: 'drawer' } | { kind: 'recents' } | { kind: 'app'; view: View };
 
 const T = (ko: string, en: string): Tx => ({ ko, en });
@@ -152,6 +155,7 @@ export class Smartphone implements Layer {
   }
 
   dispose(): void {
+    this.rememberScroll();
     input.remove(this);
     clearInterval(this.tickId);
     clearInterval(this.callTimer);
@@ -295,14 +299,35 @@ export class Smartphone implements Layer {
   private show(s: Screen): void {
     for (const f of this.cleanup) f();
     this.cleanup = [];
+    this.rememberScroll();
     this.cur = s;
     this.draw();
+  }
+
+  /**
+   * Where each screen was scrolled to, so coming back (from a photo, a message, any page) puts the list where it
+   * was instead of at the top (2026-12-14, user request). Kept per phone state, so it lasts while the phone is put
+   * away and taken out again in this session.
+   */
+  private get scrolls(): Map<string, number> {
+    let m = SCROLLS.get(this.spec.state);
+    if (!m) SCROLLS.set(this.spec.state, (m = new Map()));
+    return m;
+  }
+
+  private screenKey(s: Screen = this.cur): string {
+    return s.kind === 'app' ? `app|${s.view.app}|${s.view.page}|${s.view.arg ?? ''}` : s.kind;
+  }
+
+  private rememberScroll(): void {
+    const sc = this.screen.querySelector('.sp-scroll');
+    if (sc) this.scrolls.set(this.screenKey(), sc.scrollTop);
   }
 
   private draw(focusTop = true): void {
     this.drawStatus();
     const s = this.cur;
-    const keep = this.screen.querySelector('.sp-scroll')?.scrollTop ?? 0;
+    const keep = focusTop ? this.scrolls.get(this.screenKey()) : this.screen.querySelector('.sp-scroll')?.scrollTop;
     let el: HTMLElement;
     if (s.kind === 'lock') el = this.lockView();
     else if (s.kind === 'home') el = this.homeView();
@@ -311,9 +336,14 @@ export class Smartphone implements Layer {
     else el = renderApp(this.ctx(s.view), s.view);
     this.screen.className = `sp-screen sp-screen--${s.kind === 'app' ? s.view.app : s.kind}`;
     this.screen.replaceChildren(el);
-    if (!focusTop) {
+    if (keep) {
       const sc = this.screen.querySelector('.sp-scroll');
       if (sc) sc.scrollTop = keep;
+      // pages that scroll themselves after drawing (a chat jumps to its newest message) do it in the next frame:
+      // put the remembered place back after them
+      requestAnimationFrame(() => {
+        if (sc?.isConnected) sc.scrollTop = keep;
+      });
     }
   }
 
