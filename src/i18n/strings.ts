@@ -101,6 +101,7 @@ export const STRINGS = {
     'settings.sfx': '효과음',
     'settings.ambience': '환경음',
     'settings.voice': '음성',
+    'settings.phone': '통화·무전 음성',
 
     'settings.sensitivity': '마우스 감도',
     'settings.invertY': '세로 시점 반전',
@@ -400,6 +401,7 @@ export const STRINGS = {
     'settings.sfx': 'Sound effects',
     'settings.ambience': 'Ambience',
     'settings.voice': 'Voice',
+    'settings.phone': 'Phone & radio voices',
 
     'settings.sensitivity': 'Mouse sensitivity',
     'settings.invertY': 'Invert vertical look',

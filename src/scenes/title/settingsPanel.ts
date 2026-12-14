@@ -176,6 +176,7 @@ export class SettingsPanel extends Panel {
           vol('sfx', 'settings.sfx'),
           vol('ambience', 'settings.ambience'),
           vol('voice', 'settings.voice'),
+          vol('phone', 'settings.phone'),
           { kind: 'button', label: 'common.reset', run: () => this.resetAll() },
         ];
       }

@@ -27,11 +27,28 @@ const MOVE_COOLDOWN_MS = 90;
 const HOVER_COOLDOWN_MS = 200;
 /** Resting level of the fluorescent hum in the ambience bed. */
 const HUM_LEVEL = 0.008;
+/**
+ * Voice mixing groups, both under the voice bus (so the player's voice slider moves them together):
+ * 'room' is people in the same space (Aaron out loud, Noah), 'line' is a voice coming down a phone or radio.
+ * A line voice is band-limited and pushed at 1.8 kHz, so at the same file level it reads louder and sharper than a
+ * room voice: it sits a little under it. Each group has a gentle leveller so one line or one speaker never jumps out.
+ */
+const ROOM_LEVEL = 1;
+const LINE_LEVEL = 0.72;
+/** The phone & radio slider's default; the line group is at LINE_LEVEL there. */
+const LINE_DEFAULT = 80;
+/** Per-speaker trim inside the room group (Noah's recordings run about 2 dB over Aaron's). */
+const NEAR_TRIM = 0.8;
+/** A phone or radio murmur (no recording) next to a recorded voice answering it: its syllables are this much louder. */
+const LINE_MURMUR_BOOST = 11;
 
 class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private buses = {} as Record<Bus, GainNode>;
+  /** Voice mixing groups (see ROOM_LEVEL). */
+  private room!: GainNode;
+  private line!: GainNode;
   private bedOut: GainNode | null = null;
   private moveVoice: { out: GainNode; endsAt: number } | null = null;
   private moveLastAt = 0;
@@ -67,6 +84,21 @@ class AudioEngine {
       this.buses[b] = g;
     });
 
+    const group = (level: number): GainNode => {
+      const lev = ctx.createDynamicsCompressor();
+      lev.threshold.value = -30;
+      lev.knee.value = 12;
+      lev.ratio.value = 2.5;
+      lev.attack.value = 0.01;
+      lev.release.value = 0.25;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      g.connect(lev).connect(this.buses.voice);
+      return g;
+    };
+    this.room = group(ROOM_LEVEL);
+    this.line = group(LINE_LEVEL);
+
     this.noiseBuf = this.makeNoise(4);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.makeImpulse(3.2, 2.6);
@@ -87,6 +119,8 @@ class AudioEngine {
     this.buses.sfx.gain.setTargetAtTime(curve(s.audio.sfx), now, 0.05);
     this.buses.ambience.gain.setTargetAtTime(curve(s.audio.ambience), now, 0.05);
     this.buses.voice.gain.setTargetAtTime(curve(s.audio.voice), now, 0.05);
+    // phone & radio: its own slider, inside the voice slider (turning calls down leaves the room voices alone)
+    this.line.gain.setTargetAtTime(LINE_LEVEL * ((s.audio.phone ?? LINE_DEFAULT) / LINE_DEFAULT) ** 2, now, 0.05);
   }
 
   private makeNoise(seconds: number): AudioBuffer {
@@ -279,7 +313,7 @@ class AudioEngine {
   }
 
   private garbledVoice(t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
-    this.garbledVoiceTo(this.buses.voice, t, dur, panValue, level, base);
+    this.garbledVoiceTo(this.room, t, dur, panValue, level, base);
   }
 
   private garbledVoiceTo(dest: AudioNode, t: number, dur: number, panValue: number, level: number, base = rand(95, 140)): void {
@@ -1487,6 +1521,11 @@ class AudioEngine {
    * (300 .. 3400 Hz, a little presence at 1.8 kHz, a soft clip of the earpiece) with a faint line hiss under them;
    * other kinds play clean. Returns a stop function.
    */
+  /** Which voice group a kind of voice plays in: down a line (phone, radio) or in the room. */
+  private groupFor(kind: VoiceKind): GainNode {
+    return kind === 'phone' || kind === 'radio' ? this.line : this.room;
+  }
+
   voiceClip(buf: AudioBuffer, kind: VoiceKind, offset = 0): () => void {
     const ctx = this.ctx;
     if (!ctx || offset >= buf.duration) return () => {};
@@ -1496,8 +1535,8 @@ class AudioEngine {
     const out = ctx.createGain();
     // the recordings themselves are made quiet (peaks near -10 dBFS, never at full scale: see the design doc), so
     // they play at unity here; turn the files down, not this
-    out.gain.value = 1;
-    out.connect(this.buses.voice);
+    out.gain.value = kind === 'near' ? NEAR_TRIM : 1;
+    out.connect(this.groupFor(kind));
     const nodes: AudioNode[] = [src, out];
     if (kind === 'phone' || kind === 'radio') {
       const hp = ctx.createBiquadFilter();
@@ -1574,7 +1613,7 @@ class AudioEngine {
     const t = ctx.currentTime + 0.03;
     const out = ctx.createGain();
     out.gain.value = 1;
-    out.connect(this.buses.voice);
+    out.connect(this.groupFor(kind));
     const shape = ctx.createBiquadFilter();
     const extra: AudioNode[] = [];
     let base = 120;
@@ -1584,7 +1623,9 @@ class AudioEngine {
       shape.frequency.value = kind === 'radio' ? 1500 : 1150;
       shape.Q.value = kind === 'radio' ? 1.6 : 2.4;
       base = kind === 'radio' ? 150 : 108;
-      level = 1.6;
+      // the syllables only (not the line hiss): at 1.6 the radio sat some 20 dB under Aaron answering it, now a few dB
+      // under him (2026-12-14)
+      level = 1.6 * LINE_MURMUR_BOOST;
       // line noise under the voice
       const n = this.noiseSource(true);
       const nf = ctx.createBiquadFilter();

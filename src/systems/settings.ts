@@ -51,6 +51,8 @@ export interface Settings {
     sfx: number;
     ambience: number;
     voice: number;
+    /** Phone & radio voices, inside `voice` (0..100, default 80). */
+    phone: number;
   };
   controls: {
     /** 1..20, default 10 (raised from 5 on 2026-12-12; old saves at the old default move up once). */
@@ -74,7 +76,7 @@ export function defaultSettings(): Settings {
   const lang: Lang = navigator.language?.toLowerCase().startsWith('ko') ? 'ko' : 'en';
   return {
     graphics: { renderScale: 1, displayMode: 'windowed', vsync: 'on', quality: 'high', brightness: 1 },
-    audio: { master: 80, music: 60, sfx: 70, ambience: 75, voice: 80 },
+    audio: { master: 80, music: 60, sfx: 70, ambience: 75, voice: 80, phone: 80 },
     controls: {
       sensitivity: 10,
       sensDefault10: true,
