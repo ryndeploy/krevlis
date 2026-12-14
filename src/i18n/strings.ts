@@ -4,8 +4,9 @@ export const STRINGS = {
   ko: {
     'press.any': '아무 키나 누르십시오',
     'press.audio': '헤드폰 사용을 권장합니다',
-    'press.perf': '컴퓨터 사양이 낮아 끊기면 설정 › 그래픽에서 해상도와 그래픽 품질을 낮춰 주십시오',
-    'press.gpu': '그래픽 가속이 꺼져 있습니다 — 끊기면 설정 › 그래픽에서 해상도와 그래픽 품질을 낮추거나, 브라우저의 그래픽 가속 사용을 켜 주십시오',
+    'press.accel': '화면이 자글거리거나 끊기면 브라우저 설정에서 \'그래픽 가속 사용\'을 켜 주십시오 (크롬: 설정 › 시스템)',
+    'press.gpu': '그래픽 가속이 꺼져 있습니다 — 화면이 자글거리거나 끊기면 브라우저 설정에서 \'그래픽 가속 사용\'을 켜 주십시오 (크롬: 설정 › 시스템)',
+    'press.perf': '그래도 끊기면 설정 › 그래픽에서 해상도와 그래픽 품질을 낮춰 주십시오',
 
     'hud.case': '그레이브힐 경찰서 — 사건번호 0214-K',
     'hud.cam': 'CAM 03 — 서관 지하 복도',
@@ -312,8 +313,9 @@ export const STRINGS = {
   en: {
     'press.any': 'Press any key',
     'press.audio': 'Headphones recommended',
-    'press.perf': 'If the game stutters on a slower computer, lower Resolution and Graphics quality in Settings › Graphics',
-    'press.gpu': 'Graphics acceleration is off — if the game stutters, lower Resolution and Graphics quality in Settings › Graphics, or turn on graphics acceleration in your browser',
+    'press.accel': 'If the screen looks grainy or stutters, turn on \'Use graphics acceleration\' in your browser settings (Chrome: Settings › System)',
+    'press.gpu': 'Graphics acceleration is off — if the screen looks grainy or stutters, turn on \'Use graphics acceleration\' in your browser settings (Chrome: Settings › System)',
+    'press.perf': 'If it still stutters, lower Resolution and Graphics quality in Settings › Graphics',
 
     'hud.case': 'GRAVEHILL P.D. — CASE NO. 0214-K',
     'hud.cam': 'CAM 03 — WEST WING, BASEMENT',

@@ -62,9 +62,11 @@ export class TitleScene {
       ]),
       h('div', { class: 'brand' }, [this.logo, h('div', { class: 'logo-rule' }), h('div', { class: 'logo-sub', i18n: 'logo.sub' }), this.whisper]),
       h('div', { class: 'press' }, [h('div', { class: 'press-main', i18n: 'press.any' }), h('div', { class: 'press-sub', i18n: 'press.audio' }),
-        // a slow computer lowers the settings itself (the game no longer drops the resolution on its own, 2026-12-15);
-        // a browser drawing without the graphics card gets the warning version
-        softwareRendering() ? h('div', { class: 'press-sub press-warn', i18n: 'press.gpu' }) : h('div', { class: 'press-sub', i18n: 'press.perf' })]),
+        // shown to everyone before the first click: turn on the browser's graphics acceleration, then lower the settings
+        // (the game no longer drops the resolution on its own, 2026-12-15); a browser drawing without the graphics card
+        // gets the first line in the warning colour
+        h('div', { class: softwareRendering() ? 'press-tip press-warn' : 'press-tip', i18n: softwareRendering() ? 'press.gpu' : 'press.accel' }),
+        h('div', { class: 'press-tip', i18n: 'press.perf' })]),
       h('div', { class: 'menu-wrap' }, [this.menu.el]),
       h('footer', { class: 'hud hud--bottom' }, [
         h('div', { class: 'hints' }, [h('span', { i18n: 'hint.nav' }), h('span', { i18n: 'hint.select' })]),

@@ -398,10 +398,18 @@ button {
   letter-spacing: 0.3em;
   color: var(--dim);
 }
-.press-warn {
-  margin-top: 10px;
+/* the graphics tips before the first click: plain spacing so the long sentences stay readable */
+.press-tip {
+  margin-top: 8px;
+  font-family: var(--mono);
   font-size: 12px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.press-sub + .press-tip {
+  margin-top: 14px;
+}
+.press-warn {
   color: #c9a26a;
 }
 @keyframes breathe {
