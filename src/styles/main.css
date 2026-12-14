@@ -1681,6 +1681,22 @@ html:lang(ko) .briefing {
   grid-template-columns: 1fr 1fr;
   gap: 14px 50px;
 }
+.brief-page--keys {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-right: 0;
+}
+.brief-page--keys .brief-keys {
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--faint) transparent;
+}
 .brief-key {
   display: flex;
   align-items: center;

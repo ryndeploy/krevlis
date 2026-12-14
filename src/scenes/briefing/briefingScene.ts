@@ -77,7 +77,10 @@ export class BriefingScene implements Layer {
       h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'DRAG' }), h('span', { i18n: 'brief.drag' })]),
     );
     rows.push(h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'PHONE' }), h('span', { i18n: 'brief.phone' })]));
-    return this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), h('div', { class: 'brief-keys' }, rows)]);
+    // the number, title and lead stay put; only the key list scrolls when it is longer than the sheet
+    const page = this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), h('div', { class: 'brief-keys' }, rows)]);
+    page.classList.add('brief-page--keys');
+    return page;
   }
 
   private textPage(no: string, title: StringKey, lead: StringKey | null, lines: StringKey[], warn = false): HTMLElement {
