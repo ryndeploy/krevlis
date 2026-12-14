@@ -360,6 +360,9 @@ export const OBJECTIVES: Record<string, ObjectiveDef> = {
   survey: { id: 'survey', text: { ko: '현장을 조사한다 — 피해자와 단서를 확인', en: 'Survey the scene — the victim and the clues' } },
   photos: { id: 'photos', text: { ko: '현장 사진을 데이비드에게 보낸다 — 휴대폰 메신저', en: 'Send the scene photos to David — phone messenger' } },
   recorder: { id: 'recorder', text: { ko: '침실의 녹음기를 확인한다', en: 'Check the recorder in the bedroom' } },
+  // after David's call and the tape, while a key piece of evidence is still missing: the bathroom beat waits for
+  // all of them (checkNoah), so the objective says so instead of promising a sound that will not come (2026-12-14)
+  clues: { id: 'clues', text: { ko: '현장에서 놓친 단서를 마저 찾는다', en: 'Find the clues still missing at the scene' } },
   sound: { id: 'sound', text: { ko: '욕실 쪽 소리를 확인한다', en: 'Check the sound from the bathroom' } },
   leave: { id: 'leave', text: { ko: '현장을 떠난다 — 복도 끝 계단', en: 'Leave — the stairwell at the end of the hall' } },
 };

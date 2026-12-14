@@ -1396,7 +1396,7 @@ export class Chapter01 implements Layer {
     if (!f.entered) return OBJECTIVES.enter.text;
     if (!f.david) return f.photosSent || !this.surveyDone() ? OBJECTIVES.survey.text : OBJECTIVES.photos.text;
     if (!f.tape) return OBJECTIVES.recorder.text;
-    if (!f.noahDone) return OBJECTIVES.sound.text;
+    if (!f.noahDone) return this.progress().requiredDone ? OBJECTIVES.sound.text : OBJECTIVES.clues.text;
     if (!f.left) return OBJECTIVES.leave.text;
     return null;
   }
