@@ -176,8 +176,13 @@ function detectSoftware(gl: WebGLRenderingContext | WebGL2RenderingContext): boo
  * steps down (a 60 Hz screen hides spare headroom, so stepping back up would guess); changing quality or resolution
  * in the settings starts again from the top. A step that did not make frames at least 10 % faster means the picture
  * is not what holds it back (a slow processor): it stops there rather than blur the screen for nothing.
+ *
+ * 2026-12-15 (user request): the resolution is never lowered automatically any more. At 50 % the film grain is drawn
+ * on half-size pixels and stretched, so the picture turned into coarse crawling noise (seen in a Chrome with
+ * acceleration off, which started at the lowest step). The only automatic step left is MSAA off; resolution and
+ * quality are the player's, and the title tells a slow computer to lower them in the settings.
  */
-const AUTO_SCALE = [1, 1, 0.8, 0.65, 0.5];
+const AUTO_SCALE = [1, 1];
 /** Median frame time above this (ms) is "not keeping up": under ~48 fps. */
 const AUTO_SLOW_MS = 21;
 /** Frames per judgement, and the settling time after a change (load spikes, the new size's first frames). */

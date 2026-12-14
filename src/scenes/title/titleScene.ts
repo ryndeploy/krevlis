@@ -62,8 +62,9 @@ export class TitleScene {
       ]),
       h('div', { class: 'brand' }, [this.logo, h('div', { class: 'logo-rule' }), h('div', { class: 'logo-sub', i18n: 'logo.sub' }), this.whisper]),
       h('div', { class: 'press' }, [h('div', { class: 'press-main', i18n: 'press.any' }), h('div', { class: 'press-sub', i18n: 'press.audio' }),
-        // the browser draws without the graphics card: say how to fix it (2026-12-15)
-        ...(softwareRendering() ? [h('div', { class: 'press-sub press-warn', i18n: 'press.gpu' })] : [])]),
+        // a slow computer lowers the settings itself (the game no longer drops the resolution on its own, 2026-12-15);
+        // a browser drawing without the graphics card gets the warning version
+        softwareRendering() ? h('div', { class: 'press-sub press-warn', i18n: 'press.gpu' }) : h('div', { class: 'press-sub', i18n: 'press.perf' })]),
       h('div', { class: 'menu-wrap' }, [this.menu.el]),
       h('footer', { class: 'hud hud--bottom' }, [
         h('div', { class: 'hints' }, [h('span', { i18n: 'hint.nav' }), h('span', { i18n: 'hint.select' })]),

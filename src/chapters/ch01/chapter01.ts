@@ -468,7 +468,9 @@ export class Chapter01 implements Layer {
 
   private updateFocus(): void {
     let found: Interactable | null = null;
-    if (this.mode === 'play') {
+    // while someone is talking (a call, the radio, Noah) nothing can be examined: the prompt does not show and E /
+    // a click do nothing, so a conversation is never cut off by a thought about the cup. Walking and looking stay free
+    if (this.mode === 'play' && !this.dialogue.talking) {
       this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.player.camera);
       this.raycaster.far = RAY_FAR;
       const hits = this.raycaster.intersectObjects(this.rayTargets, false);

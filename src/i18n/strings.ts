@@ -4,7 +4,8 @@ export const STRINGS = {
   ko: {
     'press.any': '아무 키나 누르십시오',
     'press.audio': '헤드폰 사용을 권장합니다',
-    'press.gpu': '그래픽 가속이 꺼져 있어 끊길 수 있습니다 — 브라우저 설정 › 시스템 › 그래픽 가속 사용을 켜 주십시오',
+    'press.perf': '컴퓨터 사양이 낮아 끊기면 설정 › 그래픽에서 해상도와 그래픽 품질을 낮춰 주십시오',
+    'press.gpu': '그래픽 가속이 꺼져 있습니다 — 끊기면 설정 › 그래픽에서 해상도와 그래픽 품질을 낮추거나, 브라우저의 그래픽 가속 사용을 켜 주십시오',
 
     'hud.case': '그레이브힐 경찰서 — 사건번호 0214-K',
     'hud.cam': 'CAM 03 — 서관 지하 복도',
@@ -311,7 +312,8 @@ export const STRINGS = {
   en: {
     'press.any': 'Press any key',
     'press.audio': 'Headphones recommended',
-    'press.gpu': 'Graphics acceleration is off and the game may stutter — turn on Settings › System › Use graphics acceleration',
+    'press.perf': 'If the game stutters on a slower computer, lower Resolution and Graphics quality in Settings › Graphics',
+    'press.gpu': 'Graphics acceleration is off — if the game stutters, lower Resolution and Graphics quality in Settings › Graphics, or turn on graphics acceleration in your browser',
 
     'hud.case': 'GRAVEHILL P.D. — CASE NO. 0214-K',
     'hud.cam': 'CAM 03 — WEST WING, BASEMENT',

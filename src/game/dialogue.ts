@@ -32,6 +32,11 @@ export class Dialogue {
   private skipNow: () => void = () => {};
   /** True while a sequence is running. */
   busy = false;
+  /**
+   * True while the running sequence has someone speaking (a call, the radio, Noah, a recording), not only Aaron's
+   * silent thoughts. Objects cannot be examined then (2026-12-15, user request: examining the cup cut Ellis off).
+   */
+  talking = false;
   /** Paused (the pause menu is open): the line stays, its timer and voice stop; new lines wait. */
   private paused = false;
   private resumeWaiters: (() => void)[] = [];
@@ -58,6 +63,7 @@ export class Dialogue {
     this.stopVoice = () => {};
     replaced();
     this.busy = true;
+    this.talking = lines.some((l) => l.who !== 'self');
     let prevWho: Speaker | undefined;
     for (const line of lines) {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
@@ -137,6 +143,7 @@ export class Dialogue {
     this.stopVoice = () => {};
     this.hud.hideLine();
     this.busy = false;
+    this.talking = false;
     return true;
   }
 
@@ -186,5 +193,6 @@ export class Dialogue {
     this.skip();
     this.hud.hideLine();
     this.busy = false;
+    this.talking = false;
   }
 }
