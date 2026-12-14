@@ -1,5 +1,6 @@
 import { h } from '../../../core/stage';
 import { EVIDENCE_BY_ID } from '../../../chapters/ch01/data';
+import TAPE_01 from '../../../assets/voice/tape_01.mp3';
 import { audio } from '../../../systems/audio';
 import { bgImage, everyFrame, ko, rng, typed, nextFrameAdd, type ShotCtx } from './assets';
 import { filmLayers, scribble, underline } from './paperKit';
@@ -11,11 +12,16 @@ export const CASE_NO = '0214-K';
 const HUB_L = { x: 656.8, y: 511, r: 112 };
 const HUB_R = { x: 1263.2, y: 511, r: 112 };
 
-/** Seconds of tape that play (audio.recorder's bed) and where its two utterances fall. */
+/** Fetches the tape's recording ahead of its shot (the opening calls it at the start). */
+export function preloadTape(): void {
+  void audio.loadClip(TAPE_01);
+}
+
+/** Seconds of tape that play (audio.recorder's bed) and where its two utterances fall: tape_01.mp3 from 0.6 s in. */
 const DUR = 8.6;
 const SPEECH: [number, number][] = [
-  [0.65, 4.26],
-  [4.95, 8.39],
+  [0.65, 3.2],
+  [5.7, 6.35],
 ];
 
 /**
@@ -78,7 +84,7 @@ export async function tapeShot(ctx: ShotCtx, layer: HTMLElement, t0: number): Pr
       : [tl("…I didn't see "), strikeWord, tl(' '), nobody1, tl(' that day.')]),
   ]);
   const row2 = h('div', { class: 'ev-tr-row ev-typing' }, [
-    h('span', { class: 'ev-tr-time', text: '00:04.9' }),
+    h('span', { class: 'ev-tr-time', text: '00:05.7' }),
     h('span', { class: 'ev-tr-text' }, [nobody2]),
   ]);
   const notes = [
@@ -150,8 +156,9 @@ export async function tapeShot(ctx: ShotCtx, layer: HTMLElement, t0: number): Pr
     cam.style.filter = `saturate(0.62) contrast(1.06) brightness(${(0.82 * f).toFixed(3)})`;
   });
 
+  let stopTape = () => {};
   try {
-    audio.recorder(DUR);
+    stopTape = audio.recorder(DUR, TAPE_01);
     await ctx.until(t0 + 1.4);
     layer.classList.add('is-push'); // camera eases in and the sheet slides onto the table
     audio.move();
@@ -166,6 +173,8 @@ export async function tapeShot(ctx: ShotCtx, layer: HTMLElement, t0: number): Pr
     await ctx.until(t0 + 9.4);
   } finally {
     stop();
+    // skipped mid-tape: the voice and hiss stop with the picture (played through, they have long finished)
+    if (ctx.skipped) stopTape();
   }
 }
 

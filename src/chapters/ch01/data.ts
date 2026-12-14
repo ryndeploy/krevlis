@@ -23,6 +23,7 @@ import NOAH_01 from '../../assets/voice/noah_01.mp3';
 import NOAH_02 from '../../assets/voice/noah_02.mp3';
 import NOAH_03 from '../../assets/voice/noah_03.mp3';
 import NOAH_04 from '../../assets/voice/noah_04.mp3';
+import TAPE_01 from '../../assets/voice/tape_01.mp3';
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { EvidenceDef, LogDef, ObjectiveDef } from '../../game/types';
@@ -438,7 +439,7 @@ export const LINES = {
   ] satisfies Line[],
   tape: [
     { who: 'tape', name: N.tape, text: { ko: '(잡음)', en: '(hiss)' }, dur: 1.6 },
-    { who: 'tape', name: N.tape, text: { ko: '…그날 난 아무도 못 봤어요. 아무도.', en: "…I didn't see anyone that day. No one." }, dur: 4.2 },
+    { who: 'tape', name: N.tape, text: { ko: '…그날 난 아무도 못 봤어요. 아무도.', en: "…I didn't see anyone that day. No one." }, voice: TAPE_01 },
   ] satisfies Line[],
   afterTape: [
     { who: 'self', text: { ko: '……내 목소리 같다.', en: '…That sounds like me.' } },

@@ -3,6 +3,7 @@ All voiced lines of CH.01 (ElevenLabs, eleven_v3, paid Starter plan: commercial 
 
   python tools/voice_elevenlabs.py generate <raw_dir>   # needs ELEVENLABS_API_KEY; writes <raw_dir>/<name>.mp3
   python tools/voice_elevenlabs.py process  <raw_dir>   # levels <raw_dir>/<name>.mp3 into src/assets/voice/<name>.mp3
+  python tools/voice_elevenlabs.py tape     <raw_dir>   # <raw_dir>/tape_01.mp3 -> src/assets/voice/tape_01.mp3 (needs numpy)
 
 The 2026-12-14 files were generated through the ElevenLabs MCP (same voices, model and prompts as below), then
 leveled with `process`. Only lines made on a paid plan may ship: free-plan takes have no commercial licence.
@@ -53,14 +54,19 @@ LINES = {
     'ellis_04': '[matter of fact] Miller, 306 downstairs. [curious] The old lady heard a door upstairs shut once, around four.',
     'ellis_05': '[matter of fact] One bang. No footsteps. I will post the rest in the group chat.',
 }
+# The cassette on the bedside table (E-09): Aaron's voice, played off a cheap portable recorder. The take is clean;
+# `tape` gives it the recorder (band, wow and flutter, a driven preamp) and the crackle, baked into the file so it
+# sounds the same in the opening and in the flat. The bed under it (clunks, hiss) stays in systems/audio.ts.
+TAPE = {'tape_01': ('aaron', "[nervous] [quietly] …I didn't see anyone that day. [pause] [flatly] No one.")}
+TAPE_LUFS = -29.0
 OUT = Path('src/assets/voice')
 
 
 def generate(raw: Path) -> None:
     key = os.environ['ELEVENLABS_API_KEY']
     raw.mkdir(parents=True, exist_ok=True)
-    for name, text in LINES.items():
-        voice = VOICES[name.split('_')[0]][0]
+    for name, text in [*LINES.items(), *((n, txt) for n, (_, txt) in TAPE.items())]:
+        voice = VOICES[TAPE[name][0] if name in TAPE else name.split('_')[0]][0]
         req = urllib.request.Request(
             f'https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128',
             data=json.dumps({'text': text, 'model_id': MODEL}).encode(),
@@ -89,5 +95,67 @@ def process(raw: Path) -> None:
         print(name, '%.1f LUFS -> %.1f LUFS, peak %.1f dBFS' % (lufs, *loudness(dst)))
 
 
+def tape(raw: Path, seed: int = 14) -> None:
+    import numpy as np
+    sr = 44100
+    for name in TAPE:
+        src, dst = raw / f'{name}.mp3', OUT / f'{name}.mp3'
+        # the recorder: a small mono speaker band, slow wow and fast flutter, a preamp driven into soft clipping
+        fx = ('highpass=f=280,lowpass=f=3600,vibrato=f=0.7:d=0.12,vibrato=f=6.5:d=0.05,'
+              'volume=8dB,asoftclip=type=tanh,lowpass=f=4200')
+        pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(src), '-af', fx, '-ac', '1', '-ar', str(sr),
+                              '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+        d = np.frombuffer(pcm, np.float32).copy()
+        rng = np.random.default_rng(seed)
+        pk = float(np.abs(d).max())
+        on = np.where(np.abs(d) > pk * 0.03)[0]
+        a, b = int(on[0]), int(on[-1])  # first and last word
+        # the longest quiet stretch between them: the pause before "No one."
+        env = np.convolve(np.abs(d), np.ones(441) / 441, 'same')
+        quiet = env[a:b] < pk * 0.02
+        runs, start = [], None
+        for i, q in enumerate(quiet):
+            if q and start is None:
+                start = i
+            elif not q and start is not None:
+                runs.append((start, i)); start = None
+        g0, g1 = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, 0)
+        g0, g1 = a + g0, a + g1
+
+        def burst(at: int, n: int, level: float) -> None:  # 지지직: band-limited static that crackles as it goes
+            n = min(n, len(d) - at)
+            noise = rng.standard_normal(n)
+            noise = np.convolve(noise, [1, -0.6], 'same')  # thinner, like oxide noise
+            crackle = (rng.random(n) < 0.02) * rng.uniform(2, 5, n)
+            shape = np.sin(np.linspace(0, np.pi, n)) ** 0.5 * (0.5 + 0.5 * rng.random(n).cumsum() % 1)
+            d[at:at + n] += (noise * 0.25 + crackle * np.sign(rng.standard_normal(n))) * shape * pk * level
+
+        # sparse pops all through the speech, ~9 a second, 1-3 ms each
+        for at in rng.integers(a, b, int((b - a) / sr * 9)):
+            n = int(rng.integers(40, 130))
+            n = min(n, len(d) - at)
+            d[at:at + n] += rng.uniform(-1, 1) * pk * rng.uniform(0.08, 0.3) * np.exp(-np.arange(n) / (n / 4))
+        # static: once in the pause, once under the first sentence, once just before the end
+        if g1 - g0 > sr // 2:
+            burst(g0 + (g1 - g0) // 3, int(sr * 0.32), 0.22)
+        burst(a + int((g0 - a) * 0.55), int(sr * 0.14), 0.16)
+        burst(max(a, b - int(sr * 0.45)), int(sr * 0.12), 0.14)
+        # two dropouts, the tape lifting off the head for a moment (-10 dB, 50-80 ms, soft edges)
+        for at in rng.integers(a, b, 2):
+            n = int(rng.integers(int(sr * 0.05), int(sr * 0.08)))
+            n = min(n, len(d) - at)
+            d[at:at + n] *= 1 - 0.68 * np.sin(np.linspace(0, np.pi, n))
+        tmp = raw / f'{name}.fx.wav'
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', str(tmp)],
+                       input=d.astype(np.float32).tobytes(), check=True)
+        lufs, _ = loudness(tmp)
+        fx = (f'volume={TAPE_LUFS - lufs:.2f}dB,afade=t=in:d=0.01,areverse,afade=t=in:d=0.015,areverse,'
+              'apad=pad_dur=0.3')
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(tmp), '-af', fx, '-ac', '1', '-ar', '44100',
+                        '-b:a', '96k', str(dst)], check=True)
+        tmp.unlink()
+        print(name, '%.1f LUFS -> %.1f LUFS, peak %.1f dBFS, pause %.2f-%.2f s' % (lufs, *loudness(dst), g0 / sr, g1 / sr))
+
+
 if __name__ == '__main__':
-    {'generate': generate, 'process': process}[sys.argv[1]](Path(sys.argv[2]))
+    {'generate': generate, 'process': process, 'tape': tape}[sys.argv[1]](Path(sys.argv[2]))

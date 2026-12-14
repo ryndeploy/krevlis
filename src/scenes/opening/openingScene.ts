@@ -6,7 +6,7 @@ import { buildLogo } from '../../ui/logo';
 import { preloadOpeningImages, type ShotCtx } from './evidence/assets';
 import { bloodWallShot, prepareBloodWall } from './evidence/bloodWall';
 import { dossierShot } from './evidence/dossier';
-import { tapeShot } from './evidence/tapeShot';
+import { preloadTape, tapeShot } from './evidence/tapeShot';
 
 /**
  * Opening cinematic, rendered in real time (three.js corridor + DOM layers +
@@ -61,6 +61,7 @@ export class OpeningScene implements Layer {
     this.startedAt = performance.now();
     // the evidence shots' photographs and the blood map are prepared while the call plays
     preloadOpeningImages();
+    preloadTape();
     void prepareBloodWall();
     try {
       await this.call();

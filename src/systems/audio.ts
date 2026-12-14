@@ -599,10 +599,13 @@ class AudioEngine {
 
   // ------------------------------------------------------------------ opening
 
-  /** Tape recorder playback: click, hiss with wow/flutter, a slowed voice. */
-  recorder(dur: number): void {
+  /**
+   * Tape recorder playback: click and hiss, and the tape's recording (`clip`, Aaron's voice with the recorder baked in)
+   * from 0.6 s; without the file, the old slowed murmur. Returns stop (the opening skipped mid-tape).
+   */
+  recorder(dur: number, clip?: string): () => void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx) return () => {};
     const t = ctx.currentTime + 0.05;
     // play-button clunk
     const k = ctx.createOscillator();
@@ -627,9 +630,33 @@ class AudioEngine {
     ng.gain.linearRampToValueAtTime(0.0001, t + dur + 0.2);
     n.connect(hp).connect(ng).connect(this.buses.sfx);
     n.start(t, rand(0, 1), dur + 0.3);
-    // a low, slowed voice — twice, like a replay
-    this.garbledVoice(t + 0.6, dur * 0.42, 0, 1.6, 72);
-    this.garbledVoice(t + 0.6 + dur * 0.5, dur * 0.4, 0, 1.4, 66);
+    let stopped = false;
+    let stopVoice = () => {};
+    let timer = 0;
+    const murmur = () => {
+      // a low, slowed voice — twice, like a replay
+      this.garbledVoice(t + 0.6, dur * 0.42, 0, 1.6, 72);
+      this.garbledVoice(t + 0.6 + dur * 0.5, dur * 0.4, 0, 1.4, 66);
+    };
+    if (!clip) murmur();
+    else
+      void this.loadClip(clip).then((buf) => {
+        if (stopped) return;
+        if (!buf) return murmur();
+        // voiceClip starts 0.02 s after it is called: the first word lands 0.6 s into the tape, as the transcript says
+        const wait = Math.max(0, t + 0.58 - ctx.currentTime);
+        timer = window.setTimeout(() => {
+          if (!stopped) stopVoice = this.voiceClip(buf, 'tape');
+        }, wait * 1000);
+      });
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearTimeout(timer);
+      stopVoice();
+      ng.gain.cancelScheduledValues(ctx.currentTime);
+      ng.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
+    };
   }
 
   /** A single heavy footstep in the corridor. */

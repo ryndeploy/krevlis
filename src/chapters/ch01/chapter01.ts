@@ -1569,7 +1569,8 @@ export class Chapter01 implements Layer {
   private async playTape(): Promise<void> {
     if (this.st.flags.tape) return;
     this.inspect.setStatus(t('inspect.playing'), true);
-    const stop = audio.tape(6.2);
+    // the bed runs until the tape's lines are through (stop() below, with its clunk): the hiss line, then the recording
+    const stop = audio.tape(12);
     await this.say(LINES.tape);
     stop();
     this.inspect.setStatus('', false);
