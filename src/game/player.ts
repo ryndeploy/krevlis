@@ -86,8 +86,14 @@ export class Player {
     // inside an embedding page (the artifact view) keys only reach the game once
     // its own window has focus: take it on any click on the game
     if (e.target instanceof Node && this.lockTarget.contains(e.target)) window.focus();
-    if (e.button === 0 && !this.locked && e.target instanceof Node && this.lockTarget.contains(e.target)) this.dragging = true;
+    // a press on a button or panel (the pause menu's "Resume") is not the start of a drag-look
+    const onUi = e.target instanceof Element && !!e.target.closest('button, .panel, .pause, .ins-panel');
+    if (e.button === 0 && !this.locked && !onUi && e.target instanceof Node && this.lockTarget.contains(e.target)) this.dragging = true;
   };
+  /** Ends a drag-look in progress; the next press on the game starts one again. */
+  stopDrag(): void {
+    this.dragging = false;
+  }
   private readonly onUp = (e: MouseEvent) => {
     if (e.button === 0) this.dragging = false;
   };

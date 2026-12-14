@@ -222,8 +222,9 @@ export class Hud {
   /** The look hint only in the first few play sessions; after that it is in the briefing's controls page. */
   private readonly lookHintEarly = earlyHint('look');
 
-  setLookHint(on: boolean): void {
-    this.lookHint.classList.toggle('is-on', on && this.lookHintEarly);
+  /** always: show it past the first sessions too (after the pause menu, where the mouse is not taken back). */
+  setLookHint(on: boolean, always = false): void {
+    this.lookHint.classList.toggle('is-on', on && (always || this.lookHintEarly));
   }
 
   /** Hide crosshair and prompt (inspection, cutscenes). */

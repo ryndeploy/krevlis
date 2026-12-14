@@ -120,7 +120,8 @@ export class Chapter01 implements Layer {
   private unsubSettings: () => void = () => {};
   private readonly onLockChange = () => this.lockChanged();
   private readonly onStageDown = (e: MouseEvent) => {
-    if (this.mode === 'play' && !this.player.locked && !(e.target as HTMLElement).closest('button, .panel, .pause, .ins-panel')) void this.player.lock();
+    if ((this.mode === 'play' || this.mode === 'event') && !this.player.locked && !(e.target as HTMLElement).closest('button, .panel, .pause, .ins-panel'))
+      void this.player.lock().then((ok) => !ok && !this.disposed && this.hud.setLookHint(false)); // drag-look works from this press
   };
 
   constructor(
@@ -1042,7 +1043,11 @@ export class Chapter01 implements Layer {
         this.dialogue.resume();
         this.mode = prev === 'event' ? 'event' : 'play';
         this.hud.setCrosshair(true);
-        void this.relock();
+        // the view does not follow the mouse straight away (2026-12-14, user request): the hand that clicked
+        // "Resume" would turn it; the next click on the game takes the mouse again (onStageDown)
+        this.player.releaseKeys();
+        this.player.stopDrag();
+        this.hud.setLookHint(true, true);
       },
       save: (slot) => this.writeSave(slot),
       openCase: () => new CaseFile(this.stage, this.caseSource(), 'evidence'),
