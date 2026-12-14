@@ -29,6 +29,13 @@ export interface PhoneHooks {
   dial?(contact: Contact | undefined, number: string): boolean;
   /** Calls the game made or received on this phone (newest last). */
   extraCalls?(): CallRec[];
+  /**
+   * Photos the story wants sent from this phone (Aaron's scene photos, to David): to whom, which thread, and which
+   * photos are there now. None: nothing to send. `why` says why they cannot go yet (no photo of the victim).
+   */
+  outbox?(): { to: string; thread: string; photos: string[]; done: boolean; why?: Tx } | undefined;
+  /** The player pressed send: the photos are in the thread now. */
+  sentPhotos?(to: string, photos: string[]): void;
   /** Photos the game adds (Aaron's scene photos). */
   extraPhotos?(): Photo[];
   unlocked?(): void;

@@ -254,7 +254,42 @@ function visible(c: AppCtx, t: Thread): Msg[] {
 }
 
 function sentFor(c: AppCtx, id: string): Msg[] {
-  return (c.state.sent ?? []).filter((s) => s.thread === id).map((s) => ({ from: 'me', text: { ko: s.text, en: s.text }, day: c.data.today, time: s.time }));
+  return (c.state.sent ?? []).filter((s) => s.thread === id).map((s) => ({ from: 'me', text: { ko: s.text, en: s.text }, day: c.data.today, time: s.time, attach: s.attach }));
+}
+
+/** Set when the gallery's send button opens the thread: its send sheet comes up at once. */
+let openSendSheet = false;
+
+/**
+ * The send sheet: the photos the story wants sent (Aaron's scene photos to David), and a send button. Nothing is sent
+ * until it is pressed; then the photos are in the thread and the game hears of it once.
+ */
+function sendSheet(c: AppCtx, close: () => void): HTMLElement | null {
+  const ob = c.hooks.outbox?.();
+  if (!ob) return null;
+  const who = c.os.nameOf(ob.to);
+  const shots = ob.photos.map((id) => c.os.photos().find((p) => p.id === id)).filter((p): p is Photo => !!p);
+  const send = () => {
+    if (ob.done || ob.why || !shots.length) return;
+    const time = c.hooks.clock();
+    c.state.sent = [...(c.state.sent ?? []), ...shots.map((p) => ({ thread: ob.thread, text: '', time, attach: p.id }))];
+    c.hooks.changed();
+    audio.phoneUi('send');
+    c.hooks.sentPhotos?.(ob.to, shots.map((p) => p.id));
+    close();
+    c.os.refresh();
+  };
+  const note = ob.done
+    ? T('현장 사진을 이미 보냈습니다.', 'The scene photos have been sent.')
+    : (ob.why ?? (shots.length ? { ko: `현장 사진 ${shots.length}장을 ${who}에게 보냅니다.`, en: `Send ${shots.length} scene photo${shots.length > 1 ? 's' : ''} to ${who}.` } : T('보낼 현장 사진이 없습니다.', 'No scene photos to send.')));
+  return h('div', { class: 'sp-banner sp-sendsheet' }, [
+    shots.length && !ob.done ? h('div', { class: 'sp-sendsheet-thumbs' }, shots.slice(0, 8).map((p) => h('img', { src: p.src, alt: '' }))) : null,
+    h('p', { text: x(note) }),
+    h('div', { class: 'sp-sendsheet-btns' }, [
+      h('button', { class: 'sp-pill', type: 'button', text: x(T('취소', 'Cancel')), onclick: close }),
+      !ob.done && !ob.why && shots.length ? h('button', { class: 'sp-pill sp-pill--go', type: 'button', text: x(T('보내기', 'Send')), onclick: send }) : null,
+    ]),
+  ]);
 }
 
 /** Incoming messages not read yet: nothing before the owner's own last reply, nothing opened since. */
@@ -372,8 +407,15 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
       right.classList.toggle('is-send', on);
       right.innerHTML = on ? ICONS.send : ICONS.hash;
     });
+    // +: the photos the story wants sent in this thread (Aaron's scene photos to David); elsewhere only a touch
+    const plus = () => {
+      const ob = c.hooks.outbox?.();
+      if (!ob || ob.thread !== t.id) return audio.phoneUi('tab');
+      audio.phoneUi('tab');
+      showSheet();
+    };
     box = h('div', { class: 'sp-mg-compose' }, [
-      h('button', { class: 'sp-mg-in-btn sp-mg-in-plus', type: 'button', 'aria-label': 'attach', html: ICONS.plus }),
+      h('button', { class: 'sp-mg-in-btn sp-mg-in-plus', type: 'button', 'aria-label': 'attach', html: ICONS.plus, onclick: plus }),
       field,
       h('button', { class: 'sp-mg-in-btn sp-mg-in-emoji', type: 'button', 'aria-label': 'emoji', html: ICONS.emoji }),
       right,
@@ -406,6 +448,17 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     actions: app === 'messenger' ? [iconBtn(ICONS.search, x(T('검색', 'Search')), () => {}), iconBtn(ICONS.menu, x(T('메뉴', 'Menu')), () => {})] : undefined,
   });
   el.append(box);
+  let sheet: HTMLElement | null = null;
+  function showSheet(): void {
+    sheet?.remove();
+    sheet = sendSheet(c, () => {
+      sheet?.remove();
+      sheet = null;
+    });
+    if (sheet) el.append(sheet);
+  }
+  if (openSendSheet && c.hooks.outbox?.()?.thread === t.id) showSheet();
+  openSendSheet = false;
   requestAnimationFrame(() => {
     const sc = el.querySelector('.sp-scroll');
     if (sc) sc.scrollTop = sc.scrollHeight;
@@ -783,6 +836,21 @@ function cameraApp(c: AppCtx): HTMLElement {
 
 // ================================================================ gallery
 
+/** On a photo the story wants sent (not yet sent): opens the chat with its send sheet. Opening the photo sends nothing. */
+function shareButton(c: AppCtx, ph: Photo): HTMLElement | null {
+  const ob = c.hooks.outbox?.();
+  if (!ob || ob.done || !ob.photos.includes(ph.id)) return null;
+  return h('button', {
+    class: 'sp-pill sp-share',
+    type: 'button',
+    text: x({ ko: `${c.os.nameOf(ob.to)}에게 보내기`, en: `Send to ${c.os.nameOf(ob.to)}` }),
+    onclick: () => {
+      openSendSheet = true;
+      c.os.open('messenger', 'chat', ob.thread);
+    },
+  });
+}
+
 function galleryApp(c: AppCtx): HTMLElement {
   const all = c.os.photos();
   const live = all.filter((p) => !p.deleted);
@@ -812,6 +880,7 @@ function galleryApp(c: AppCtx): HTMLElement {
         h('span', { class: 'sp-row-sub', text: `${x(ph.album)} · ${c.os.dayLabel(ph.day)} ${c.os.timeLabel(ph.time)}${ph.deleted ? x({ ko: ` · ${c.os.dayLabel(ph.deleted, false)} 삭제됨`, en: ` · deleted ${c.os.dayLabel(ph.deleted, false)}` }) : ''}` }),
         ...(ph.detail ? para(ph.detail) : []),
         c.os.evidenceButton(ph),
+        shareButton(c, ph),
       ]),
     ], { cls: 'sp-photopage' });
   }

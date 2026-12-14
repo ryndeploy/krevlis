@@ -10,6 +10,11 @@ import AARON_09 from '../../assets/voice/aaron_09.mp3';
 import AARON_10 from '../../assets/voice/aaron_10.mp3';
 import AARON_11 from '../../assets/voice/aaron_11.mp3';
 import AARON_12 from '../../assets/voice/aaron_12.mp3';
+import ELLIS_01 from '../../assets/voice/ellis_01.mp3';
+import ELLIS_02 from '../../assets/voice/ellis_02.mp3';
+import ELLIS_03 from '../../assets/voice/ellis_03.mp3';
+import ELLIS_04 from '../../assets/voice/ellis_04.mp3';
+import ELLIS_05 from '../../assets/voice/ellis_05.mp3';
 import DAVID_01 from '../../assets/voice/david_01.mp3';
 import DAVID_02 from '../../assets/voice/david_02.mp3';
 import DAVID_03 from '../../assets/voice/david_03.mp3';
@@ -353,6 +358,7 @@ export const CALLERS: Record<string, CallerDef> = {
 export const OBJECTIVES: Record<string, ObjectiveDef> = {
   enter: { id: 'enter', text: { ko: '307호 현장에 들어간다', en: 'Enter apartment 307' } },
   survey: { id: 'survey', text: { ko: '현장을 조사한다 — 피해자와 단서를 확인', en: 'Survey the scene — the victim and the clues' } },
+  photos: { id: 'photos', text: { ko: '현장 사진을 데이비드에게 보낸다 — 휴대폰 메신저', en: 'Send the scene photos to David — phone messenger' } },
   recorder: { id: 'recorder', text: { ko: '침실의 녹음기를 확인한다', en: 'Check the recorder in the bedroom' } },
   sound: { id: 'sound', text: { ko: '욕실 쪽 소리를 확인한다', en: 'Check the sound from the bathroom' } },
   leave: { id: 'leave', text: { ko: '현장을 떠난다 — 복도 끝 계단', en: 'Leave — the stairwell at the end of the hall' } },
@@ -378,6 +384,7 @@ export const LOG: Record<string, LogDef> = {
   ph_chainpic: { id: 'ph_chainpic', time: '04:49', text: { ko: '피해자 사진 휴지통: 00:52 현관 체인 사진, 같은 날 삭제.', en: 'Victim photo trash: the door chain at 00:52, deleted that night.' } },
   ph_draft: { id: 'ph_draft', time: '04:49', text: { ko: '지워진 답장: "4시에 와요. 체인은 걸어 둘게요."', en: 'Deleted reply: "Come at four. I\'ll keep the chain on."' } },
   ph_search: { id: 'ph_search', time: '04:49', text: { ko: '피해자 검색 기록: 도어체인을 밖에서 여는 법.', en: 'Victim searched how a door chain opens from outside.' } },
+  photosSent: { id: 'photosSent', time: '04:54', text: { ko: '현장 사진을 데이비드에게 전송.', en: 'Sent the scene photos to David.' } },
   david: { id: 'david', time: '04:55', text: { ko: '데이비드: 흉터 위치가 나와 같다. 혈연 관계 없음.', en: 'David: the scar sits where mine does. No blood relation.' } },
   recorder: { id: 'recorder', time: '04:58', text: { ko: '녹음기 재생. 목소리가 나와 닮았다 — 편집 가능성.', en: 'Played the tape. The voice resembles mine — possibly edited.' } },
   noah: { id: 'noah', time: '05:03', text: { ko: '노아가 현장에 왔다. 오늘은 여기까지.', en: 'Noah came by. That is enough for tonight.' } },
@@ -388,11 +395,11 @@ export const LOG: Record<string, LogDef> = {
 
 export const LINES = {
   arrivalRadio: [
-    { who: 'radio', name: N.ellis, text: { ko: '밀러, 도착했어? 307호야. 테이프 안쪽.', en: "Miller, you here? It's 307. Inside the tape." } },
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 도착했어? 307호야. 테이프 안쪽.', en: "Miller, you here? It's 307. Inside the tape." }, voice: ELLIS_01 },
     { who: 'aaron', name: N.says, text: { ko: '도착했어. 들어간다.', en: "I'm here. Going in." }, voice: AARON_06 },
-    { who: 'radio', name: N.ellis, text: { ko: '체인이 안에서 걸려 있어서 잘랐어. 손댄 건 그것뿐이야.', en: 'The chain was on from the inside, so we cut it. That is all we touched.' } },
+    { who: 'radio', name: N.ellis, text: { ko: '체인이 안에서 걸려 있어서 잘랐어. 손댄 건 그것뿐이야.', en: 'The chain was on from the inside, so we cut it. That is all we touched.' }, voice: ELLIS_02 },
     { who: 'aaron', name: N.says, text: { ko: '알았어.', en: 'Copy.' }, voice: AARON_07 },
-    { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." } },
+    { who: 'radio', name: N.ellis, text: { ko: '난 아래층에서 목격자 받을게. 다 보면 불러.', en: "I'm taking witnesses downstairs. Call me when you're done." }, voice: ELLIS_03 },
     { who: 'aaron', name: N.says, text: { ko: '그래. 끝나면 부를게.', en: 'Will do.' }, voice: AARON_08 },
   ] satisfies Line[],
   enter: [
@@ -511,9 +518,9 @@ export const SWITCH_FIRST: Tx = { ko: '…전기가 안 들어온다. 집 전체
 export const RADIO: Record<string, Line[]> = {
   arrival: LINES.arrivalRadio,
   witness: [
-    { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' } },
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_04 },
     { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
-    { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 단톡에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' } },
+    { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 단톡에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },
   ],
 };

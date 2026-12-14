@@ -951,8 +951,8 @@ export class Chapter01 implements Layer {
     return {
       ...this.phoneHooks(),
       dial: (contact) => {
-        // calling David back is the story call; anyone else does not pick up at this hour
-        if (contact?.id === 'david' && !this.st.flags.david && this.call.state === 'idle' && !this.runningEvent) {
+        // calling David back is the story call (once he has the photos); anyone else does not pick up at this hour
+        if (contact?.id === 'david' && this.st.flags.photosSent && !this.st.flags.david && this.call.state === 'idle' && !this.runningEvent) {
           this.myPhone?.close();
           this.queue(() => this.davidCall('out'));
           return true;
@@ -969,6 +969,21 @@ export class Chapter01 implements Layer {
             dur: c.dur,
           }),
         ),
+      // the scene photos go to David from the messenger (his thread) or the gallery; only the send button sends them
+      outbox: () => {
+        const ids = Object.keys(this.st.photos).map((id) => `scene-${id}`);
+        if (!ids.length) return undefined;
+        const why = this.st.photos.body ? undefined : { ko: '피해자 사진이 아직 없습니다. 시신을 먼저 기록하세요.', en: 'No photo of the victim yet. Record the body first.' };
+        return { to: 'david', thread: 'a-david', photos: ids, done: !!this.st.flags.photosSent, why };
+      },
+      sentPhotos: (to) => {
+        if (to !== 'david' || this.st.flags.photosSent) return; // once only: a second send never rings twice
+        this.st.flags.photosSent = true;
+        this.addLog('photosSent');
+        void this.autosave();
+        this.setObjective();
+        this.checkDavid();
+      },
       extraPhotos: () =>
         Object.entries(this.st.photos).map(
           ([id, src]): Photo => ({
@@ -1159,6 +1174,10 @@ export class Chapter01 implements Layer {
       await this.radio('witness');
     });
     this.checkDavid();
+    if (this.surveyDone() && !this.st.flags.photosSent && !this.st.flags.photoHint) {
+      this.st.flags.photoHint = true;
+      this.setObjective(); // now: send the photos to David
+    }
     this.evidenceTag = true;
     void this.autosave();
     // the record card replaces the inspect view; the recorder stays open for its tape
@@ -1345,7 +1364,7 @@ export class Chapter01 implements Layer {
   private currentObjective(): Tx | null {
     const f = this.st.flags;
     if (!f.entered) return OBJECTIVES.enter.text;
-    if (!f.david) return OBJECTIVES.survey.text;
+    if (!f.david) return f.photosSent || !this.surveyDone() ? OBJECTIVES.survey.text : OBJECTIVES.photos.text;
     if (!f.tape) return OBJECTIVES.recorder.text;
     if (!f.noahDone) return OBJECTIVES.sound.text;
     if (!f.left) return OBJECTIVES.leave.text;
@@ -1356,6 +1375,7 @@ export class Chapter01 implements Layer {
     const f = this.st.flags;
     const out: Tx[] = [];
     if (f.entered) out.push(OBJECTIVES.enter.text);
+    if (f.photosSent) out.push(OBJECTIVES.photos.text);
     if (f.david) out.push(OBJECTIVES.survey.text);
     if (f.tape) out.push(OBJECTIVES.recorder.text);
     if (f.noahDone) out.push(OBJECTIVES.sound.text);
@@ -1394,14 +1414,22 @@ export class Chapter01 implements Layer {
     }
   }
 
+  /** Enough of the scene seen to send it to David (the victim and three more pieces). */
+  private surveyDone(): boolean {
+    const ev = this.st.evidence;
+    return ev.includes('body') && ev.length >= 4;
+  }
+
   private checkDavid(): void {
     const f = this.st.flags;
-    if (f.david || f.davidQueued) return;
-    const ev = this.st.evidence;
-    if (ev.includes('body') && ev.length >= 4) {
-      f.davidQueued = true;
-      this.queue(() => this.davidCall());
-    }
+    // David calls only once the scene photos were sent (opening or having them is not enough); the flag is saved,
+    // davidQueued is not, so after a reload an unfinished call is queued again, a finished one never
+    if (f.david || f.davidQueued || !f.photosSent) return;
+    f.davidQueued = true;
+    this.queue(async () => {
+      await this.wait(6000); // he looks at them first
+      await this.davidCall();
+    });
   }
 
   private queue(fn: () => Promise<void>): void {
@@ -1415,6 +1443,12 @@ export class Chapter01 implements Layer {
     this.runningEvent = true;
     void fn().finally(() => {
       this.runningEvent = false;
+      // the phone put away while the event was still running left 'event' behind (a missed call does this): with the
+      // event over, the player is free again, or every later story event would wait forever
+      if (this.mode === 'event' && !this.disposed) {
+        this.mode = 'play';
+        this.hud.setCrosshair(true);
+      }
     });
   }
 

@@ -81,7 +81,7 @@ export interface PhoneState {
   /** Incoming messages read per thread (count), and '__calls': missed calls looked at. */
   read?: Record<string, number>;
   /** What the player typed and sent from this phone. */
-  sent?: { thread: string; text: string; time: string }[];
+  sent?: { thread: string; text: string; time: string; attach?: string }[];
   /** Photos taken with the phone camera (small JPEG data URLs). */
   shots?: { id: string; src: string; time: string }[];
   /** Numbers dialled from this phone (unanswered). */

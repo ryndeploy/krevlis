@@ -37,6 +37,19 @@ const ROOM_LEVEL = 1;
 const LINE_LEVEL = 0.72;
 /** The phone & radio slider's default; the line group is at LINE_LEVEL there. */
 const LINE_DEFAULT = 80;
+/** The radio group: a handset voice in the room's air, a little under a room voice, over the music. */
+const RADIO_LEVEL = 0.85;
+/**
+ * The radio sound (2026-12-14: the old one, 450-2800 Hz with +3 dB at 1.8 kHz and a tanh drive, smeared the consonants
+ * and no word could be made out). Now only the edges are cut: the band keeps 2-3.5 kHz where consonants live, a small
+ * lift there keeps words apart, no distortion. Hiss, the key click and the squelch tail sit behind the voice on the sfx
+ * bus (the effects slider), never on the voice itself. 'weak' and 'old' are kept to compare (audio.radioPreset).
+ */
+const RADIO_PRESETS = {
+  final: { hp: 300, lp: 3600, lift: 2, liftAt: 2600, drive: 0, hiss: 0.0035 },
+  weak: { hp: 200, lp: 5000, lift: 0, liftAt: 2600, drive: 0, hiss: 0.002 },
+  old: { hp: 450, lp: 2800, lift: 3, liftAt: 1800, drive: 1.6, hiss: 0.0025 },
+} as const;
 /** Per-speaker trim inside the room group (Noah's recordings run about 2 dB over Aaron's). */
 const NEAR_TRIM = 0.8;
 /** A phone or radio murmur (no recording) next to a recorded voice answering it: its syllables are this much louder. */
@@ -49,6 +62,10 @@ class AudioEngine {
   /** Voice mixing groups (see ROOM_LEVEL). */
   private room!: GainNode;
   private line!: GainNode;
+  private radioGroup!: GainNode;
+  private spans = new WeakMap<AudioBuffer, { head: number; tail: number }>();
+  /** Which radio sound plays (RADIO_PRESETS); changed only to compare them. */
+  radioPreset: keyof typeof RADIO_PRESETS = 'final';
   private bedOut: GainNode | null = null;
   private moveVoice: { out: GainNode; endsAt: number } | null = null;
   private moveLastAt = 0;
@@ -98,6 +115,7 @@ class AudioEngine {
     };
     this.room = group(ROOM_LEVEL);
     this.line = group(LINE_LEVEL);
+    this.radioGroup = group(RADIO_LEVEL);
 
     this.noiseBuf = this.makeNoise(4);
     this.reverb = ctx.createConvolver();
@@ -120,7 +138,9 @@ class AudioEngine {
     this.buses.ambience.gain.setTargetAtTime(curve(s.audio.ambience), now, 0.05);
     this.buses.voice.gain.setTargetAtTime(curve(s.audio.voice), now, 0.05);
     // phone & radio: its own slider, inside the voice slider (turning calls down leaves the room voices alone)
-    this.line.gain.setTargetAtTime(LINE_LEVEL * ((s.audio.phone ?? LINE_DEFAULT) / LINE_DEFAULT) ** 2, now, 0.05);
+    const lineK = ((s.audio.phone ?? LINE_DEFAULT) / LINE_DEFAULT) ** 2;
+    this.line.gain.setTargetAtTime(LINE_LEVEL * lineK, now, 0.05);
+    this.radioGroup.gain.setTargetAtTime(RADIO_LEVEL * lineK, now, 0.05);
   }
 
   private makeNoise(seconds: number): AudioBuffer {
@@ -1523,12 +1543,43 @@ class AudioEngine {
    */
   /** Which voice group a kind of voice plays in: down a line (phone, radio) or in the room. */
   private groupFor(kind: VoiceKind): GainNode {
-    return kind === 'phone' || kind === 'radio' ? this.line : this.room;
+    return kind === 'radio' ? this.radioGroup : kind === 'phone' ? this.line : this.room;
   }
 
-  voiceClip(buf: AudioBuffer, kind: VoiceKind, offset = 0): () => void {
+  /**
+   * Where a recording is actually heard (seconds): the files carry 0.2-0.3 s of silence before the first word and up
+   * to 0.9 s after the last, which kept a subtitle up after the voice had stopped. Found once per buffer, not cut from
+   * the files: play and subtitle run from `head` to `tail`.
+   */
+  voiceSpan(buf: AudioBuffer): { head: number; tail: number } {
+    let s = this.spans.get(buf);
+    if (!s) {
+      const d = buf.getChannelData(0);
+      const th = 0.003; // about -50 dBFS
+      let a = 0;
+      while (a < d.length && Math.abs(d[a]) < th) a++;
+      let b = d.length - 1;
+      while (b > a && Math.abs(d[b]) < th) b--;
+      const r = buf.sampleRate;
+      s = a >= b ? { head: 0, tail: buf.duration } : { head: Math.max(0, a / r - 0.02), tail: Math.min(buf.duration, b / r + 0.06) };
+      this.spans.set(buf, s);
+    }
+    return s;
+  }
+
+  /**
+   * `cb.start(from)` when the voice is first heard (the buffer position it starts from), `cb.end()` when it has been
+   * said to its end. Neither when it is stopped: the caller stopped it and knows.
+   */
+  voiceClip(buf: AudioBuffer, kind: VoiceKind, offset = 0, cb: { start?(from: number): void; end?(): void } = {}): () => void {
     const ctx = this.ctx;
-    if (!ctx || offset >= buf.duration) return () => {};
+    const { head, tail } = this.voiceSpan(buf);
+    const from = Math.max(offset, head);
+    if (!ctx || from >= tail - 0.01) {
+      cb.end?.();
+      return () => {};
+    }
+    const len = tail - from;
     const t = ctx.currentTime + 0.02;
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -1538,14 +1589,62 @@ class AudioEngine {
     out.gain.value = kind === 'near' ? NEAR_TRIM : 1;
     out.connect(this.groupFor(kind));
     const nodes: AudioNode[] = [src, out];
-    if (kind === 'phone' || kind === 'radio') {
+    let startAt = t;
+    if (kind === 'radio') {
+      const P = RADIO_PRESETS[this.radioPreset];
+      const intro = offset > 0 ? 0 : 0.14; // key click and a breath of static before the first word
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.value = kind === 'radio' ? 450 : 300;
+      hp.frequency.value = P.hp;
+      hp.Q.value = 0.6;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = P.lp;
+      lp.Q.value = 0.6;
+      const pk = ctx.createBiquadFilter();
+      pk.type = 'peaking';
+      pk.frequency.value = P.liftAt;
+      pk.gain.value = P.lift;
+      pk.Q.value = 0.8;
+      let last: AudioNode = src.connect(hp).connect(lp).connect(pk);
+      nodes.push(hp, lp, pk);
+      if (P.drive > 0) {
+        const sh = ctx.createWaveShaper();
+        const curve = new Float32Array(256);
+        for (let i = 0; i < 256; i++) curve[i] = Math.tanh(P.drive * ((i / 255) * 2 - 1)) / Math.tanh(P.drive);
+        sh.curve = curve;
+        last = last.connect(sh);
+        nodes.push(sh);
+      }
+      last.connect(out);
+      // behind the voice, on the effects bus: open click, hiss while the key is down, squelch tail on release
+      if (intro) this.radioClick(t);
+      const n = this.noiseSource(true);
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass';
+      nf.frequency.value = 2400;
+      nf.Q.value = 0.5;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.linearRampToValueAtTime(P.hiss * 2.5, t + 0.03); // the burst as the key opens
+      ng.gain.linearRampToValueAtTime(P.hiss, t + intro + 0.02);
+      ng.gain.setValueAtTime(P.hiss, t + intro + len);
+      ng.gain.linearRampToValueAtTime(0.0001, t + intro + len + 0.05);
+      n.connect(nf).connect(ng).connect(this.buses.sfx);
+      n.start(t);
+      n.stop(t + intro + len + 0.1);
+      nodes.push(n, nf, ng);
+      this.squelch(t + intro + len + 0.04);
+      src.start(t + intro, from, len);
+      startAt = t + intro;
+    } else if (kind === 'phone') {
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 300;
       hp.Q.value = 0.7;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = kind === 'radio' ? 2800 : 3400;
+      lp.frequency.value = 3400;
       lp.Q.value = 0.7;
       const pk = ctx.createBiquadFilter();
       pk.type = 'peaking';
@@ -1572,7 +1671,7 @@ class AudioEngine {
       ng.gain.value = 0.0025;
       n.connect(nf).connect(ng).connect(out);
       n.start(t);
-      n.stop(t + buf.duration - offset + 0.2);
+      n.stop(t + len + 0.2);
       nodes.push(n, nf, ng);
     } else {
       // someone in the room: dry and close, with only a breath of the flat's reverb so it sits in the space;
@@ -1580,17 +1679,26 @@ class AudioEngine {
       src.connect(out);
       if (kind !== 'self') nodes.push(this.send(src, 0.12));
     }
-    src.start(t, offset);
+    if (kind !== 'radio') src.start(t, from, len);
+    // the subtitle goes up when the first word is heard and down when the last one is
+    let stopped = false;
+    const startTimer = window.setTimeout(() => !stopped && cb.start?.(from), Math.max(0, (startAt - ctx.currentTime) * 1000));
     let done = false;
     const end = () => {
       if (done) return;
       done = true;
       nodes.forEach((x) => x.disconnect());
     };
-    src.onended = () => window.setTimeout(end, 300);
+    src.onended = () => {
+      if (!stopped) cb.end?.();
+      window.setTimeout(end, 300);
+    };
     return () => {
+      stopped = true;
+      clearTimeout(startTimer);
       if (done) return;
-      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
+      // gone with its subtitle: a short fade only so it does not click
+      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
       window.setTimeout(() => {
         try {
           src.stop();
@@ -1598,7 +1706,7 @@ class AudioEngine {
           /* already stopped */
         }
         end();
-      }, 150);
+      }, 60);
     };
   }
 
@@ -1686,6 +1794,24 @@ class AudioEngine {
   }
 
   /** Radio key-up / release burst. */
+  /** A handset's key going down: a short dry click. */
+  private radioClick(t: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(1800, t);
+    o.frequency.exponentialRampToValueAtTime(400, t + 0.02);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 2000;
+    const g = ctx.createGain();
+    this.env(g, t, 0.001, 0.05, 0.03);
+    o.connect(f).connect(g).connect(this.buses.sfx);
+    o.start(t);
+    o.stop(t + 0.05);
+    this.cleanup(o, f, g);
+  }
+
   private squelch(t: number): void {
     const ctx = this.ctx!;
     const n = this.noiseSource();
