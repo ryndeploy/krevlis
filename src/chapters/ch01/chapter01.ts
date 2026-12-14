@@ -1588,18 +1588,53 @@ export class Chapter01 implements Layer {
   private async noahCue(): Promise<void> {
     if (this.st.flags.noahDone) return;
     await this.wait(2500);
+    // the player stops dead and listens: no walking or turning from the first drip to the end of the line
+    // (2026-12-14, user request)
+    this.holdStill(true);
     audio.drip();
     await this.wait(900);
     audio.drip();
     await this.say(LINES.soundCue);
+    this.holdStill(false);
     this.setObjective();
     this.noahArmed = true;
     this.ambience?.setTension(0.7);
   }
 
+  /** No walking and no turning (story beats the player must see); false gives both back. */
+  private holdStill(on: boolean): void {
+    this.player.canMove = !on;
+    this.player.canLook = !on;
+    if (on) this.player.releaseKeys();
+  }
+
+  /** Eases the view round to look at a point (yaw and pitch), over `ms` of game time. */
+  private async turnTo(x: number, y: number, z: number, ms: number): Promise<void> {
+    const P = this.player;
+    const eye = P.camera.position;
+    const yaw1 = Math.atan2(-(x - eye.x), -(z - eye.z));
+    const pitch1 = Math.atan2(y - eye.y, Math.hypot(x - eye.x, z - eye.z));
+    const yaw0 = P.yaw;
+    const pitch0 = P.pitch;
+    // the short way round
+    let dy = (yaw1 - yaw0) % (Math.PI * 2);
+    if (dy > Math.PI) dy -= Math.PI * 2;
+    if (dy < -Math.PI) dy += Math.PI * 2;
+    const steps = Math.max(1, Math.round(ms / 16));
+    for (let i = 1; i <= steps && !this.disposed; i++) {
+      const k = i / steps;
+      const e = k * k * (3 - 2 * k); // smoothstep
+      P.yaw = yaw0 + dy * e;
+      P.pitch = pitch0 + (pitch1 - pitch0) * e;
+      await this.wait(16);
+    }
+  }
+
   private async noahEvent(): Promise<void> {
     this.mode = 'event';
-    this.player.canMove = false;
+    // the view is held on him until he is gone (2026-12-14, user request: the player has to see Noah)
+    this.holdStill(true);
+    void this.turnTo(NOAH_SPOT.x, 1.55, NOAH_SPOT.z, 700);
     this.hud.setCrosshair(false);
     this.ambience?.duck(0.25, 1.2);
     this.ambience?.setTension(1);
@@ -1623,7 +1658,7 @@ export class Chapter01 implements Layer {
     this.sceneLevelTarget = 1;
     this.ambience?.duck(1, 3);
     this.ambience?.setTension(0.2);
-    this.player.canMove = true;
+    this.holdStill(false);
     this.mode = 'play';
     this.hud.setCrosshair(true);
     this.st.flags.noahDone = true;

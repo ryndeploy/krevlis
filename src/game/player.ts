@@ -46,6 +46,8 @@ export class Player {
   enabled = true;
   /** Movement only; looking stays free (used while someone is talking). */
   canMove = true;
+  /** Looking only (mouse and arrow keys): false while a story beat holds the view on something. */
+  canLook = true;
   colliders: Collider[] = [];
   surfaces: SurfaceZone[] = [];
   onStep: (surface: Surface, strength: number) => void = () => {};
@@ -185,7 +187,7 @@ export class Player {
   }
 
   private look(e: MouseEvent): void {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.canLook) return;
     if (this.locked) {
       if (performance.now() < this.settleUntil) return;
       if (this.skipMoves > 0) {
@@ -214,7 +216,7 @@ export class Player {
   }
 
   update(dt: number): void {
-    if (this.enabled) {
+    if (this.enabled && this.canLook) {
       // arrow-key look (accessibility, and for players without a mouse)
       const lx = (this.held.has('ArrowLeft') ? 1 : 0) - (this.held.has('ArrowRight') ? 1 : 0);
       const ly = (this.held.has('ArrowUp') ? 1 : 0) - (this.held.has('ArrowDown') ? 1 : 0);
