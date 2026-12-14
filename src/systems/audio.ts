@@ -46,7 +46,8 @@ const RADIO_LEVEL = 0.85;
  * bus (the effects slider), never on the voice itself. 'weak' and 'old' are kept to compare (audio.radioPreset).
  */
 const RADIO_PRESETS = {
-  final: { hp: 300, lp: 3600, lift: 2, liftAt: 2600, drive: 0, hiss: 0.0035 },
+  // hiss 0.06 (was 0.0035, 2026-12-14): the static is heard all through the line, about 15 dB under the words
+  final: { hp: 300, lp: 3600, lift: 2, liftAt: 2600, drive: 0, hiss: 0.06 },
   weak: { hp: 200, lp: 5000, lift: 0, liftAt: 2600, drive: 0, hiss: 0.002 },
   old: { hp: 450, lp: 2800, lift: 3, liftAt: 1800, drive: 1.6, hiss: 0.0025 },
 } as const;
@@ -1628,8 +1629,21 @@ class AudioEngine {
       ng.gain.setValueAtTime(0.0001, t);
       ng.gain.linearRampToValueAtTime(P.hiss * 2.5, t + 0.03); // the burst as the key opens
       ng.gain.linearRampToValueAtTime(P.hiss, t + intro + 0.02);
-      ng.gain.setValueAtTime(P.hiss, t + intro + len);
-      ng.gain.linearRampToValueAtTime(0.0001, t + intro + len + 0.05);
+      // while the voice runs the static drifts (0.6..1.4 x every 70-160 ms) and now and then crackles (a 15 ms spike),
+      // like a handheld set moving about; it stays behind the words, never in place of them
+      let at = t + intro + 0.02;
+      const end = t + intro + len;
+      while (at < end) {
+        at += 0.07 + Math.random() * 0.09;
+        if (at >= end) break;
+        ng.gain.linearRampToValueAtTime(P.hiss * (0.6 + Math.random() * 0.8), at);
+        if (Math.random() < 0.12 && at + 0.03 < end) {
+          ng.gain.setValueAtTime(P.hiss * (2.5 + Math.random() * 1.5), at + 0.005);
+          ng.gain.setValueAtTime(P.hiss, at + 0.02);
+        }
+      }
+      ng.gain.setValueAtTime(P.hiss, end);
+      ng.gain.linearRampToValueAtTime(0.0001, end + 0.05);
       n.connect(nf).connect(ng).connect(this.buses.sfx);
       n.start(t);
       n.stop(t + intro + len + 0.1);

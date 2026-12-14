@@ -2,7 +2,7 @@ import { h, input } from '../../core/stage';
 import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
 import { audio } from '../../systems/audio';
-import { createNewGame, getSave, latestSave, listSaves, type SaveRecord } from '../../systems/save';
+import { createNewGame, latestSave, listSaves, type SaveRecord } from '../../systems/save';
 import { confirmDialog } from '../../ui/dialog';
 import { buildLogo } from '../../ui/logo';
 import { MenuList } from '../../ui/menuList';
@@ -203,11 +203,8 @@ export class TitleScene {
     if (this.busy) return;
     this.busy = true;
     try {
-      if (await getSave('auto')) {
-        const ok = await this.confirm('confirm.overwrite.title', 'confirm.overwrite.body');
-        if (!ok) return;
-      }
-      this.launch(await createNewGame('auto'), true);
+      // a new game writes nothing: saved slots stay as they are until the player saves over one
+      this.launch(await createNewGame(), true);
     } finally {
       this.busy = false;
     }

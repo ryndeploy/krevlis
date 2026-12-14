@@ -1,7 +1,7 @@
 import { h, input, type Layer, onHover } from '../core/stage';
 import { applyI18n, getLang, t } from '../i18n';
 import { audio } from '../systems/audio';
-import { formatPlayTime, listSaves, type SaveRecord, type SlotId } from '../systems/save';
+import { formatPlayTime, listSaves, SLOT_IDS, type SaveRecord, type SlotId } from '../systems/save';
 import { confirmDialog, toast } from '../ui/dialog';
 import { MenuList } from '../ui/menuList';
 import { Panel } from '../ui/panel';
@@ -92,9 +92,9 @@ export class PauseMenu implements Layer {
   }
 }
 
-/** Manual save into slot 1–4 (the autosave slot is the game's own). */
+/** Manual save into slot 1–5 (there is no autosave). */
 class SavePanel extends Panel {
-  private slots: SlotId[] = ['slot1', 'slot2', 'slot3', 'slot4'];
+  private slots: SlotId[] = [...SLOT_IDS];
   private records = new Map<SlotId, SaveRecord>();
   private cards: HTMLElement[] = [];
   private index = 0;
@@ -110,7 +110,7 @@ class SavePanel extends Panel {
 
   private async refresh(): Promise<void> {
     const all = await listSaves();
-    this.records = new Map(all.map((r) => [r.slot, r]));
+    this.records = new Map(all.map((r) => [r.slot as SlotId, r]));
     const fmt = new Intl.DateTimeFormat(getLang() === 'ko' ? 'ko-KR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
     this.cards = this.slots.map((slot, i) => {
       const rec = this.records.get(slot);

@@ -22,7 +22,7 @@ export class LoadPanel extends Panel {
 
   private async refresh(): Promise<void> {
     const all = await listSaves();
-    this.records = new Map(all.map((r) => [r.slot, r]));
+    this.records = new Map(all.map((r) => [r.slot as SlotId, r]));
     this.render();
   }
 
@@ -33,9 +33,9 @@ export class LoadPanel extends Panel {
     });
     this.cards = SLOT_IDS.map((slot, i) => {
       const rec = this.records.get(slot);
-      const name = slot === 'auto' ? t('load.slot.auto') : `${t('load.slot')} ${slot.slice(-1)}`;
+      const name = `${t('load.slot')} ${slot.slice(-1)}`;
       const card = h('div', { class: `slot${rec ? '' : ' is-empty'}`, role: 'button', tabindex: '-1' }, [
-        h('div', { class: 'slot-no', text: slot === 'auto' ? 'A' : slot.slice(-1).padStart(2, '0') }),
+        h('div', { class: 'slot-no', text: slot.slice(-1).padStart(2, '0') }),
         h('div', { class: 'slot-main' }, [
           h('div', { class: 'slot-name', text: name }),
           rec

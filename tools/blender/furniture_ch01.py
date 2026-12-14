@@ -14,6 +14,7 @@ where the code-built box it replaces was (see src/chapters/ch01/scene.ts).
 Names: COL_* objects become colliders in the game and are never drawn.
 """
 import bpy
+import bmesh
 import sys
 import math
 
@@ -230,17 +231,19 @@ def kitchen():
     return "furniture_kitchen.glb"
 
 
-def cyl(name, cx, cy, cz, rx, rz, h, m, verts=28):
-    """Oval cylinder in game space: centre (cx, cz), base at height cy, radii rx (game x) and rz (game z)."""
+def cyl(name, cx, cy, cz, rx, rz, h, m, verts=28, bevel=None):
+    """Oval cylinder in game space: centre (cx, cz), base at height cy, radii rx (game x) and rz (game z).
+    bevel: edge bevel width; default a quarter of the smaller radius (too wide for thin discs such as plates)."""
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=1.0, depth=h, location=(cx, -cz, cy + h / 2))
     ob = bpy.context.active_object
     ob.name = name
     ob.scale = (rx, rz, 1.0)
     ob.data.materials.append(m)
     bpy.ops.object.shade_smooth()
-    mod = ob.modifiers.new("bevel", "BEVEL")
-    mod.width = min(rx, rz) * 0.25
-    mod.segments = 2
+    if bevel != 0:
+        mod = ob.modifiers.new("bevel", "BEVEL")
+        mod.width = min(rx, rz) * 0.25 if bevel is None else bevel
+        mod.segments = 2
     return ob
 
 
@@ -372,6 +375,60 @@ def _rug_parts(name, x0, z0, x1, z1, field, border, line, fringe_along_x):
                 part(f"{name}_fringe_{end}_{i}", (x - 0.004, y0, za), (x + 0.004, y0 + 0.003, zb), FRINGE, bevel=0.0)
 
 
+def upper_cabinet():
+    """Kitchen wall cabinet over the counter, up to the ceiling (2.8 m): four bays, each a main cupboard with a short
+    storage box above. The second bay is open shelving with plates, bowls and cups, so it reads as where the
+    dishes go. Doors face the room (+x). 2026-12-14: was one floating box (1.45 .. 2.00 m)."""
+    X0, X1 = -8.13, -7.80          # wall .. front face
+    Y0, Y1 = 1.50, 2.795           # 38 cm over the microwave .. just under the ceiling
+    Z0, Z1 = 4.10, 6.25
+    YS = 2.38                      # main cupboard / top box split
+    T = 0.018                      # board thickness
+    FD = 0.02                      # door thickness, doors sit in front of the carcass
+    G = 0.004                      # gap between doors
+    XF = X1 - FD                   # carcass front
+    part("ucab_side_s", (X0, Y0, Z0), (XF, Y1, Z0 + T), WOOD_D, bevel=0.002)
+    part("ucab_side_n", (X0, Y0, Z1 - T), (XF, Y1, Z1), WOOD_D, bevel=0.002)
+    part("ucab_bottom", (X0, Y0, Z0 + T), (XF, Y0 + T, Z1 - T), WOOD_D, bevel=0.0)
+    part("ucab_top", (X0, Y1 - T, Z0 + T), (XF, Y1, Z1 - T), WOOD_D, bevel=0.0)
+    part("ucab_back", (X0, Y0 + T, Z0 + T), (X0 + 0.01, Y1 - T, Z1 - T), WOOD_D, bevel=0.0)
+    part("ucab_mid", (X0 + 0.01, YS - T / 2, Z0 + T), (XF, YS + T / 2, Z1 - T), WOOD_D, bevel=0.0)
+    w = (Z1 - Z0) / 4
+    OPEN = 1
+    for k in range(4):
+        b0, b1 = Z0 + k * w, Z0 + (k + 1) * w
+        if k > 0:
+            part(f"ucab_div_{k}", (X0 + 0.01, Y0 + T, b0 - T / 2), (XF, Y1 - T, b0 + T / 2), WOOD_D, bevel=0.0)
+        z0, z1, zc = b0 + G, b1 - G, (b0 + b1) / 2
+        # top box: a short door with a pull along its lower edge (it is reached from below)
+        part(f"ucab_topdoor_{k}", (XF, YS + G, z0), (X1, Y1 - G, z1), WOOD_M, bevel=0.004)
+        part(f"ucab_topdoor_pull_{k}", (X1, YS + 0.03, zc - 0.07), (X1 + 0.014, YS + 0.042, zc + 0.07), METAL, bevel=0.002)
+        if k == OPEN:
+            # open shelving: two shelves, dishes on all three levels
+            for j, y in enumerate((1.80, 2.09)):
+                part(f"ucab_shelf_{j}", (X0 + 0.01, y - T / 2, b0 + T / 2), (XF - 0.01, y + T / 2, b1 - T / 2), WOOD_D, bevel=0.0)
+            cx = (X0 + XF) / 2 + 0.01
+            # bottom: a stack of dinner plates and a stack of bowls
+            for i in range(6):
+                cyl(f"ucab_plate_{i}", cx, Y0 + T + i * 0.012, zc - 0.11, 0.115, 0.115, 0.009, WHITE, verts=32, bevel=0.002)
+            for i in range(3):
+                cyl(f"ucab_bowl_{i}", cx, Y0 + T + i * 0.03, zc + 0.12, 0.075 - i * 0.004, 0.075 - i * 0.004, 0.05, WHITE, verts=28)
+            # middle: cups in a row
+            for i, dz in enumerate((-0.15, -0.05, 0.05, 0.15)):
+                cyl(f"ucab_cup_{i}", cx - 0.03, 1.80 + T / 2, zc + dz, 0.038, 0.038, 0.09, WHITE if i % 2 == 0 else FABRIC, verts=24)
+            # top: side plates standing in a small stack and two glasses
+            for i in range(4):
+                cyl(f"ucab_sideplate_{i}", cx, 2.09 + T / 2 + i * 0.011, zc - 0.08, 0.09, 0.09, 0.008, WHITE, verts=28, bevel=0.002)
+            for i, dz in enumerate((0.09, 0.17)):
+                cyl(f"ucab_glass_{i}", cx - 0.02, 2.09 + T / 2, zc + dz, 0.032, 0.032, 0.11, SCREEN, verts=20)
+        else:
+            part(f"ucab_door_{k}", (XF, Y0 + T + G, z0), (X1, YS - G, z1), WOOD_M, bevel=0.004)
+            # a recessed panel line, then the handle near the lower corner on the side the door opens from
+            part(f"ucab_door_inset_{k}", (X1, Y0 + 0.08, z0 + 0.06), (X1 + 0.003, YS - 0.08, z1 - 0.06), WOOD_D, bevel=0.0)
+            hz = z1 - 0.035 if k in (0, 2) else z0 + 0.035
+            part(f"ucab_handle_{k}", (X1, Y0 + 0.05, hz - 0.008), (X1 + 0.022, Y0 + 0.2, hz + 0.008), METAL, bevel=0.003)
+
+
 def extras():
     """Loose furniture that fills the empty corners. Not replacing any code box."""
     # living room: rug under the coffee table (armchair and floor lamp removed: they blocked the way and the wall writing)
@@ -399,7 +456,7 @@ def extras():
     sink()
 
     # kitchen: upper cabinets on the west wall, a microwave on the counter
-    part("upper_cabinet", (-8.13, 1.45, 4.10), (-7.85, 2.00, 6.25), WOOD_M)
+    upper_cabinet()
     part("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90), METAL, bevel=0.01)
     collider("microwave", (-8.00, 0.92, 4.40), (-7.60, 1.12, 4.90))
     return "furniture_extra.glb"
@@ -663,8 +720,95 @@ def doors():
     for k, (x, z, a, m) in enumerate(((-1.42, 2.22, 0.05, SHOE_BLACK), (-1.42, 2.36, -0.04, SHOE_BLACK),
                                       (-1.75, 2.10, 0.5, SHOE_GREY), (-1.80, 2.24, 0.42, SHOE_GREY))):
         shoe(f"shoe_{k}", x, z, a + math.pi / 2, m)
+    coat()
     return "furniture_doors.glb"
 
+
+COAT = mat("coat_wool", (0.045, 0.055, 0.058), 0.97)
+COAT_D = mat("coat_wool_dark", (0.025, 0.03, 0.032), 0.97)
+HANGER = mat("hanger_wood", (0.14, 0.09, 0.05), 0.6)
+
+
+def loft(name, rings, m, n=28, cap=True):
+    """A closed tube through rings (game y, centre x, centre z, half-width along z, half-depth along x, squareness).
+    Each ring is a superellipse in the x-z plane at height y; the tube is smoothed by a subdivision modifier."""
+    verts, faces = [], []
+    for (y, cx, cz, hw, hd, e) in rings:
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c, sn = math.cos(a), math.sin(a)
+            gx = cx + hd * math.copysign(abs(c) ** (2 / e), c)
+            gz = cz + hw * math.copysign(abs(sn) ** (2 / e), sn)
+            verts.append((gx, -gz, y))
+    R = len(rings)
+    for r in range(R - 1):
+        for i in range(n):
+            a0, a1 = r * n + i, r * n + (i + 1) % n
+            faces.append((a0, a1, a1 + n, a0 + n))
+    if cap:
+        faces.append(tuple(range(n))[::-1])
+        faces.append(tuple(range((R - 1) * n, R * n)))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(m)
+    for poly in me.polygons:
+        poly.use_smooth = True
+    sub = ob.modifiers.new("subd", "SUBSURF")
+    sub.levels = 1
+    sub.render_levels = 1
+    return ob
+
+
+def coat():
+    """The coat on the hook by the door, over the shoe cabinet (top 1.03). 2026-12-14: replaces the flat code
+    silhouette (scene.ts). Back against the wall (x -1.205), front toward the room (-x); hook at z 4.20."""
+    XB = -1.205                      # back of the coat, against the wall
+    ZC = 4.20
+    # (y, half-width z, half-depth x, squareness): a coat on a hanger is broad and flat at the shoulders (the hanger
+    # holds them out), about 10 cm thick, a little wider at the hem
+    body = [(1.668, 0.04, 0.02, 2.0), (1.655, 0.10, 0.035, 2.4), (1.640, 0.165, 0.045, 3.0), (1.615, 0.185, 0.05, 3.2),
+            (1.55, 0.185, 0.052, 3.2), (1.42, 0.178, 0.052, 3.2), (1.30, 0.18, 0.05, 3.0), (1.18, 0.19, 0.048, 3.0),
+            (1.08, 0.198, 0.045, 2.8), (1.065, 0.198, 0.043, 2.6)]
+    loft("coat_body", [(y, XB - hd, ZC, hw, hd, e) for (y, hw, hd, e) in body], COAT)
+    # sleeves: set into the body's sides (they bulge out about 2.5 cm), hanging a touch forward; cuffs darker
+    for side in (-1, 1):
+        tag = 's' if side < 0 else 'n'
+        sl = [(1.61, 0.04, 0.038), (1.57, 0.046, 0.042), (1.42, 0.045, 0.041), (1.27, 0.043, 0.04), (1.19, 0.042, 0.039)]
+        sx = lambda y: XB - 0.058 - (1.61 - y) * 0.02
+        loft(f"coat_sleeve_{tag}", [(y, sx(y), ZC + side * 0.168, hw, hd, 2.4) for (y, hw, hd) in sl], COAT)
+        loft(f"coat_cuff_{tag}", [(y, sx(1.19), ZC + side * 0.168, 0.044, 0.041, 2.4) for y in (1.20, 1.165)], COAT_D)
+    # front details sit on the chest surface (about XB - 0.097 after smoothing), slightly sunk in so none floats
+    XF = XB - 0.1
+    for side in (-1, 1):
+        tag = 's' if side < 0 else 'n'
+        verts = [(XF + 0.03, -(ZC + side * 0.035), 1.662), (XF - 0.002, -(ZC + side * 0.115), 1.60),
+                 (XF - 0.002, -(ZC + side * 0.08), 1.47), (XF - 0.002, -(ZC + side * 0.008), 1.43)]
+        me = bpy.data.meshes.new(f"coat_lapel_{tag}")
+        me.from_pydata(verts, [], [(0, 1, 2, 3)] if side > 0 else [(3, 2, 1, 0)])
+        me.update()
+        ob = bpy.data.objects.new(f"coat_lapel_{tag}", me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.data.materials.append(COAT_D)
+        sol = ob.modifiers.new("thick", "SOLIDIFY")
+        sol.thickness = 0.005
+    part("coat_placket", (XB - 0.104, 1.08, ZC - 0.006), (XB - 0.09, 1.43, ZC + 0.006), COAT_D, bevel=0.002)
+    for k, y in enumerate((1.40, 1.30, 1.20)):
+        part(f"coat_button_{k}", (XB - 0.104, y - 0.01, ZC + 0.016), (XB - 0.094, y + 0.01, ZC + 0.036), BLACK, bevel=0.004)
+    for side in (-1, 1):
+        part(f"coat_pocket_{'s' if side < 0 else 'n'}", (XB - 0.099, 1.215, ZC + side * 0.11 - 0.055),
+             (XB - 0.086, 1.24, ZC + side * 0.11 + 0.055), COAT_D, bevel=0.003)
+    # the hanger: a wooden bar inside the shoulders and a wire hook up to the hook on the rail (y 1.66 .. 1.71)
+    part("coat_hanger_bar", (XB - 0.06, 1.622, ZC - 0.15), (XB - 0.035, 1.642, ZC + 0.15), HANGER, bevel=0.006)
+    part("coat_hanger_wire", (XB - 0.05, 1.632, ZC - 0.0015), (XB - 0.045, 1.687, ZC + 0.0015), METAL, bevel=0.0)
+    part("coat_hanger_hook", (XB - 0.053, 1.684, ZC - 0.003), (XB + 0.003, 1.69, ZC + 0.003), METAL, bevel=0.0)
 
 # ------------------------------------------------------------------ small props (evidence and dressing)
 # Each prop is built AT THE ORIGIN under an empty PROP_<id>, in the prop's own game-space frame (the same

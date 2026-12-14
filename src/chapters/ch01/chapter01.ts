@@ -419,8 +419,10 @@ export class Chapter01 implements Layer {
       if (this.st.gear.picked.includes(id)) this.world.spares[id].visible = false;
       add({ id, name: { ko: '예비 배터리', en: 'Spare battery' }, hit: A[id], enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
     }
-    // food inside the fridge: only reachable while the doors are open (the closed doors block the ray)
+    // food inside the fridge: only reachable while the doors are open (the closed doors block the ray).
+    // Only the items listed in FRIDGE_ITEMS can be looked at; the egg tray is scenery (2026-12-14).
     for (const it of this.world.fridge.items) {
+      if (!FRIDGE_ITEMS[it.id]) continue;
       add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, onUse: () => void this.inspectFridgeItem(it) });
     }
     // everything solid and shown blocks the ray; decals, tape and hidden stand-ins (code-built
@@ -703,7 +705,6 @@ export class Chapter01 implements Layer {
     const e = this.st.inventory.find((x) => x.id === id);
     if (!d || !e || !d.use) return false;
     e.used++;
-    void this.autosave();
     if (d.use === 'flashlight') {
       this.toggleFlashlight();
       return false;
@@ -754,7 +755,6 @@ export class Chapter01 implements Layer {
         f.on = false;
         audio.flashDie();
         this.hud.notice(t('gear.dead'), 'log');
-        void this.autosave();
       }
     }
     const show = this.hasItem('flashlight') && !this.phoneUp() && this.mode !== 'pause' && this.mode !== 'end';
@@ -794,7 +794,6 @@ export class Chapter01 implements Layer {
     if (relight) audio.flashOn();
     this.swapping = false;
     this.hud.notice(t('gear.swapped'), 'log');
-    void this.autosave();
   }
 
   /** Picks up a spare battery lying in the level. */
@@ -807,7 +806,6 @@ export class Chapter01 implements Layer {
     if (cell) cell.visible = false;
     audio.batteryPick();
     this.hud.notice(t('gear.picked'), 'log');
-    void this.autosave();
   }
 
   // ================================================================ Aaron's phone
@@ -818,7 +816,6 @@ export class Chapter01 implements Layer {
 
   private logCall(who: string, status: CallStatus, dur: number): void {
     this.st.calls.push({ who, status, at: this.clock(), dur });
-    void this.autosave(); // quietly: hanging up shows no notice
   }
 
   /**
@@ -933,14 +930,12 @@ export class Chapter01 implements Layer {
   /** What the shared phone OS asks of the game, common to both phones. */
   private phoneHooks(): Omit<PhoneHooks, 'close'> {
     return {
-      // reading on the phone saves quietly: only the evidence/log notices show, never a stack of "자동 저장됨"
-      changed: () => void this.autosave(),
+      changed: () => {},
       clock: () => this.clock(),
       flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
       log: (id) => {
         if (LOG[id] && !this.st.log.includes(id)) {
           this.addLog(id);
-          void this.autosave();
         }
       },
       snapshot: () => this.grabFrame(480, 853),
@@ -980,7 +975,6 @@ export class Chapter01 implements Layer {
         if (to !== 'david' || this.st.flags.photosSent) return; // once only: a second send never rings twice
         this.st.flags.photosSent = true;
         this.addLog('photosSent');
-        void this.autosave();
         this.setObjective();
         this.checkDavid();
       },
@@ -1008,7 +1002,6 @@ export class Chapter01 implements Layer {
     if (!lines) return;
     if (!this.st.radio.some((r) => r.id === id)) {
       this.st.radio.push({ id, at: this.clock() });
-      void this.autosave();
     }
     await this.say(lines);
   }
@@ -1129,7 +1122,6 @@ export class Chapter01 implements Layer {
         variant: 'table',
         hooks: {
           ...this.phoneHooks(),
-          unlocked: () => void this.autosave(),
           evidence: (id) => this.secureFromPhone(id),
           hasEvidence: (id) => this.st.evidence.includes(id),
         },
@@ -1157,7 +1149,6 @@ export class Chapter01 implements Layer {
     if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     this.checkDavid();
     this.evidenceTag = true;
-    void this.autosave();
   }
 
   private collect(id: string): void {
@@ -1179,7 +1170,6 @@ export class Chapter01 implements Layer {
       this.setObjective(); // now: send the photos to David
     }
     this.evidenceTag = true;
-    void this.autosave();
     // the record card replaces the inspect view; the recorder stays open for its tape
     if (id !== 'recorder') this.inspect.close(true);
   }
@@ -1273,7 +1263,6 @@ export class Chapter01 implements Layer {
     this.markExamined('breaker');
     if (!this.st.log.includes('power')) {
       this.addLog('power');
-      void this.autosave();
     }
     await this.say([{ who: 'self', text: OBSERVATIONS.breaker.body }]);
   }
@@ -1321,7 +1310,6 @@ export class Chapter01 implements Layer {
       this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.allFound')], 'done', 6000);
       this.checkNoah();
     } else this.hud.showProgress(pr.required.have, pr.required.total, [], 'info', 3500);
-    void this.autosave();
   }
 
   /** The next story beat (the sound from the bathroom) opens once the key evidence and David's call are in. */
@@ -1395,7 +1383,6 @@ export class Chapter01 implements Layer {
       this.addLog('enter');
       this.setObjective();
       void this.say(LINES.enter);
-      void this.autosave();
     }
     if (this.noahArmed && this.mode === 'play' && !this.runningEvent) {
       const eye = this.player.camera.position;
@@ -1508,7 +1495,6 @@ export class Chapter01 implements Layer {
     this.st.flags.david = true;
     this.addLog('david');
     this.setObjective();
-    await this.autosave();
     this.checkNoah();
   }
 
@@ -1527,7 +1513,6 @@ export class Chapter01 implements Layer {
     if (this.disposed) return;
     this.inspect.close();
     this.setObjective();
-    void this.autosave();
     this.checkNoah();
   }
 
@@ -1578,7 +1563,6 @@ export class Chapter01 implements Layer {
     this.setObjective();
     const pr = this.progress();
     this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.complete')], 'done', 6500);
-    await this.autosave();
   }
 
   private async endChapter(): Promise<void> {
@@ -1598,7 +1582,6 @@ export class Chapter01 implements Layer {
     this.ambience = null;
     audio.step('concrete', 0.7);
     await this.wait(1400);
-    await this.writeSave('auto', 'end');
     const pr = this.progress();
     this.endRoot = h('div', { class: 'ch-end' }, [
       h('div', { class: 'ch-end-label', i18n: 'end.label' }),
@@ -1670,11 +1653,7 @@ export class Chapter01 implements Layer {
     const rec = this.buildRecord(slot, scene);
     if (this.st.flags.davidQueued && !this.st.flags.david) rec.state.flags.davidQueued = false;
     await putSave(rec);
-    if (slot === 'auto') this.save = rec;
+    this.save = rec;
     return savesArePersistent();
-  }
-
-  private async autosave(): Promise<void> {
-    await this.writeSave('auto');
   }
 }

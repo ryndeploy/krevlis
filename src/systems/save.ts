@@ -8,7 +8,8 @@
 import { newGear, normalizeGear, type GearState } from '../game/gear';
 
 export const SAVE_VERSION = 3;
-export const SLOT_IDS = ['auto', 'slot1', 'slot2', 'slot3', 'slot4'] as const;
+// five manual slots; there is no autosave (2026-12-14). An old 'auto' record is no longer listed.
+export const SLOT_IDS = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 
 export type ChapterId = 'prologue' | 'ch01' | 'ch02' | 'ch03' | 'ch04' | 'ch05' | 'ch06';
@@ -107,7 +108,8 @@ export interface PlayerPose {
 
 export interface SaveRecord {
   version: number;
-  slot: SlotId;
+  /** null: a game not saved to any slot yet (a new game until the player saves). */
+  slot: SlotId | null;
   createdAt: number;
   updatedAt: number;
   playTimeSec: number;
@@ -236,7 +238,26 @@ export async function listSaves(): Promise<SaveRecord[]> {
     () => tx<SaveRecord[]>('readonly', (s) => s.getAll() as IDBRequest<SaveRecord[]>),
     () => [...memory.values()],
   );
-  return all.filter(isSaveRecord);
+  return moveOldAutosave(all);
+}
+
+/**
+ * Saves made before 2026-12-14 may hold an 'auto' record (the old autosave slot). It moves once into the first
+ * empty manual slot so that progress is not lost; with every slot taken it stays where it was, unlisted.
+ */
+async function moveOldAutosave(all: SaveRecord[]): Promise<SaveRecord[]> {
+  const list = all.filter(isSaveRecord);
+  const old = all.find((r) => (r?.slot as string) === 'auto');
+  const free = SLOT_IDS.find((id) => !list.some((r) => r.slot === id));
+  if (!old || !free || useMemory) return list;
+  const moved: SaveRecord = { ...old, slot: free, state: normalizeState(old.state) };
+  if (!isSaveRecord(moved)) return list;
+  await putSave(moved);
+  await withDb(
+    () => tx('readwrite', (s) => s.delete('auto')),
+    () => undefined,
+  );
+  return [...list, moved];
 }
 
 export async function getSave(slot: SlotId): Promise<SaveRecord | undefined> {
@@ -248,6 +269,7 @@ export async function getSave(slot: SlotId): Promise<SaveRecord | undefined> {
 }
 
 export async function putSave(record: SaveRecord): Promise<void> {
+  if (!record.slot) return; // a game not saved to a slot has nowhere to go
   memory.set(record.slot, record);
   await withDb(
     () => tx('readwrite', (s) => s.put(record)),
@@ -268,17 +290,17 @@ export async function latestSave(): Promise<SaveRecord | undefined> {
   return all.sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
 
-export async function createNewGame(slot: SlotId = 'auto'): Promise<SaveRecord> {
+/** A new game held in memory only: nothing is written until the player saves to a slot. */
+export async function createNewGame(): Promise<SaveRecord> {
   const now = Date.now();
   const record: SaveRecord = {
     version: SAVE_VERSION,
-    slot,
+    slot: null,
     createdAt: now,
     updatedAt: now,
     playTimeSec: 0,
     state: newGameState(),
   };
-  await putSave(record);
   return record;
 }
 
@@ -321,7 +343,7 @@ function isSaveRecord(v: unknown): v is SaveRecord {
   if (!v || typeof v !== 'object') return false;
   const r = v as SaveRecord;
   return (
-    (SLOT_IDS as readonly string[]).includes(r.slot) &&
+    (SLOT_IDS as readonly (string | null)[]).includes(r.slot) &&
     typeof r.createdAt === 'number' &&
     typeof r.updatedAt === 'number' &&
     typeof r.playTimeSec === 'number' &&

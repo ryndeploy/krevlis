@@ -43,7 +43,7 @@ export const STRINGS = {
     'confirm.import.title': '저장 데이터를 가져오시겠습니까?',
     'confirm.import.body': '같은 슬롯에 있는 기존 데이터는 가져온 데이터로 덮어씁니다.',
     'confirm.toTitle.title': '타이틀 화면으로 돌아가시겠습니까?',
-    'confirm.toTitle.body': '마지막 자동 저장 이후의 진행 상황은 저장되지 않습니다.',
+    'confirm.toTitle.body': '마지막으로 저장한 뒤의 진행 상황은 남지 않습니다.',
     'confirm.resetSettings.title': '설정을 초기화하시겠습니까?',
     'confirm.resetSettings.body': '모든 설정이 기본값으로 돌아갑니다.',
 
@@ -299,7 +299,7 @@ export const STRINGS = {
     'brief.p4.title': '기록과 결말',
     'brief.p4.l1': '어떤 증거를 확보하고, 공개하고, 혹은 파기하는지에 따라 결말이 달라집니다.',
     'brief.p4.l2': '기억 속 장면에서의 선택도 기록됩니다. 되돌릴 수 없는 선택이 있습니다.',
-    'brief.p4.l3': '진행 상황은 주요 지점마다 자동 저장됩니다.',
+    'brief.p4.l3': '자동 저장은 없습니다. ESC 메뉴의 저장에서 슬롯 5개 중 하나에 직접 저장하십시오.',
   },
   en: {
     'press.any': 'Press any key',
@@ -343,7 +343,7 @@ export const STRINGS = {
     'confirm.import.title': 'Import save data?',
     'confirm.import.body': 'Existing data in matching slots will be overwritten.',
     'confirm.toTitle.title': 'Return to the title screen?',
-    'confirm.toTitle.body': 'Progress since the last autosave will not be kept.',
+    'confirm.toTitle.body': 'Progress since your last save will not be kept.',
     'confirm.resetSettings.title': 'Reset settings?',
     'confirm.resetSettings.body': 'All settings will return to their defaults.',
 
@@ -599,7 +599,7 @@ export const STRINGS = {
     'brief.p4.title': 'Records and endings',
     'brief.p4.l1': 'Which evidence you secure, disclose or destroy changes how the story ends.',
     'brief.p4.l2': 'Choices made inside memories are recorded too. Some cannot be undone.',
-    'brief.p4.l3': 'Progress is saved automatically at key points.',
+    'brief.p4.l3': 'There is no autosave. Save to one of five slots from Save in the ESC menu.',
   },
 } as const;
 

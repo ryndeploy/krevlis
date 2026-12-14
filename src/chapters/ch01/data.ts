@@ -408,8 +408,8 @@ export const LINES = {
   ] satisfies Line[],
   bodyFlash: [
     { who: 'self', text: { ko: '……', en: '……' }, dur: 1.4 },
-    { who: 'self', text: { ko: '한순간, 내 얼굴이었다.', en: 'For a second it was my face.' } },
-    { who: 'self', text: { ko: '아니다. 피곤해서 그래. 조명 탓이다.', en: "No. I'm tired. It's the light." } },
+    { who: 'self', text: { ko: '…방금… 내 얼굴이… 보였는데…', en: '…Just now… that was… my face…' } },
+    { who: 'self', text: { ko: '…아니야. 피곤해서 그래… 불빛 때문이겠지.', en: "…No. I'm just tired… it's the light." } },
   ] satisfies Line[],
   davidCall: [
     { who: 'phone', name: N.david, text: { ko: '에런, 나야. 사진 받았어.', en: "Aaron, it's me. Got your photos." }, voice: DAVID_01 },
@@ -470,10 +470,6 @@ export const FRIDGE_ITEMS: Record<string, { name: Tx; body: Tx }> = {
   milk: {
     name: { ko: '우유', en: 'Milk' },
     body: { ko: '유통기한이 이틀 지났다. 뚜껑이 한 번 열렸다 닫힌 자국이 있다.', en: 'Two days past its date. The cap has been opened and closed once.' },
-  },
-  eggs: {
-    name: { ko: '달걀', en: 'Eggs' },
-    body: { ko: '한 판에서 두 개가 없다. 빈 자리의 먼지는 깨끗하다.', en: 'Two eggs are missing from the tray. The dust where they sat is clean.' },
   },
   cake: {
     name: { ko: '케이크', en: 'Cake' },
