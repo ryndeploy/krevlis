@@ -1281,8 +1281,11 @@ export function makeFridge(L: LevelBuilder): Fridge {
   L.root.add(group);
 
   // ---- body: separate meshes, open at the front, walls of equal thickness on both sides
+  // the fridge is a big solid object: it stops the flashlight and the beam leaves its shadow behind it (2026-12-15:
+  // it was shadow: false, so light passed straight through the body and the open doors). The glass shelves stay
+  // out of it: see-through glass casting a solid shadow would be wrong.
   const b = (min: [number, number, number], max: [number, number, number], m: THREE.Material, parent: THREE.Object3D = group) =>
-    L.box(min, max, m, { parent, shadow: false });
+    L.box(min, max, m, { parent, shadow: m !== shelf });
   b([BX0, 0, FZ0], [BX1, FH, FZ0 + W], white); // side, north
   b([BX0, 0, FZ1 - W], [BX1, FH, FZ1], white); // side, south
   b([BX0, 0, FZ0], [BX0 + W, FH, FZ1], inner); // back

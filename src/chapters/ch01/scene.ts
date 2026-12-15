@@ -733,8 +733,13 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const pl = new THREE.PointLight(0xc8dcd8, 4.5, 7, 1.5);
     pl.position.set(0, CH - 0.2, z);
     pl.castShadow = true;
-    pl.shadow.mapSize.set(256, 256);
-    pl.shadow.bias = -0.004;
+    // 2026-12-15: 512 (was 256) and a small depth bias with a normal bias (was -0.004 alone). The old bias
+    // pushed every shadow ~3 cm away from what cast it (light range 7 m x 0.004): thin things on the floor
+    // (newspapers, tape, the fallen board) lost their contact shadow and door shadows floated off the frame.
+    // The normal bias keeps the floor and walls free of acne instead. Drawn once, so the size costs nothing per frame.
+    pl.shadow.mapSize.set(512, 512);
+    pl.shadow.bias = -0.0005;
+    pl.shadow.normalBias = 0.02;
     pl.shadow.camera.near = 0.15;
     pl.shadow.autoUpdate = false;
     pl.shadow.needsUpdate = true;
@@ -852,7 +857,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
   const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);
   flashlight.castShadow = quality !== 'low';
   flashlight.shadow.mapSize.set(shadowSize, shadowSize);
-  flashlight.shadow.bias = -0.0006;
+  flashlight.shadow.bias = -0.0003;
+  flashlight.shadow.normalBias = 0.012; // grazing walls and floor stay clean without pushing shadows off their objects
   flashlight.shadow.camera.near = 0.1;
 
   // ---------------------------------------------------------------- noah
