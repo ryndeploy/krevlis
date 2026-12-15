@@ -16,6 +16,15 @@ export interface GearState {
   spares: number;
   /** Spare-battery pickups in the world already taken (ids). */
   picked: string[];
+  /**
+   * Aaron's power bank (2026-12-15): carried from the start, its own charge, and whether its cable is in the
+   * flashlight's charging port. While connected it tops the flashlight up (see chargeStep).
+   */
+  bank: {
+    /** 0..100 */
+    charge: number;
+    connected: boolean;
+  };
 }
 
 export const GEAR = {
@@ -32,10 +41,16 @@ export const GEAR = {
   /** How long a battery swap takes (ms): cap off and old cell out, then new cell in and cap on. */
   swapOutMs: 700,
   swapInMs: 650,
+  /** Flashlight % gained per second on the cable: empty to full in 90 s of game time. */
+  chargePerSec: 100 / 90,
+  /** Power-bank % spent for each 1 % the flashlight gains: a full bank gives about 1.7 full charges. */
+  bankPerPct: 0.6,
+  /** The bank's charge in a new game. */
+  bankStart: 80,
 };
 
 export function newGear(): GearState {
-  return { flashlight: { on: true, battery: 100 }, spares: 0, picked: [] };
+  return { flashlight: { on: true, battery: 100 }, spares: 0, picked: [], bank: { charge: GEAR.bankStart, connected: false } };
 }
 
 /** Brings a stored (or missing, pre-gear) value up to the current shape without losing what it holds. */
@@ -51,7 +66,42 @@ export function normalizeGear(raw: unknown): GearState {
   const s = Number(r.spares);
   g.spares = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0;
   g.picked = Array.isArray(r.picked) ? r.picked.filter((x): x is string => typeof x === 'string') : [];
+  // saves from before the power bank get one at its starting charge, unplugged
+  if (r.bank && typeof r.bank === 'object') {
+    const c = Number(r.bank.charge);
+    g.bank.charge = Number.isFinite(c) ? Math.max(0, Math.min(100, c)) : GEAR.bankStart;
+    g.bank.connected = r.bank.connected === true && g.bank.charge > 0 && g.flashlight.battery < 100;
+  }
   return g;
+}
+
+/** Why charging cannot start (null when it can). */
+export function cannotCharge(g: GearState): 'bankEmpty' | 'full' | null {
+  if (g.bank.charge <= 0) return 'bankEmpty';
+  if (g.flashlight.battery >= 100) return 'full';
+  return null;
+}
+
+/**
+ * One step of charging over dt seconds: the flashlight gains what the rate, the room left in it and the
+ * bank's charge allow, and the bank loses that times bankPerPct. Returns how it ended, if it did.
+ * Works whether the beam is on or off (the drain is applied apart, so a lit flashlight charges more slowly).
+ */
+export function chargeStep(g: GearState, dt: number): 'full' | 'bankEmpty' | null {
+  if (!g.bank.connected) return null;
+  const f = g.flashlight;
+  const add = Math.max(0, Math.min(dt * GEAR.chargePerSec, 100 - f.battery, g.bank.charge / GEAR.bankPerPct));
+  f.battery = Math.min(100, f.battery + add);
+  g.bank.charge = Math.max(0, g.bank.charge - add * GEAR.bankPerPct);
+  if (g.bank.charge < 0.01) {
+    g.bank.charge = 0;
+    return 'bankEmpty';
+  }
+  if (f.battery >= 99.999) {
+    f.battery = 100;
+    return 'full';
+  }
+  return null;
 }
 
 export type BatteryStage = 'ok' | 'low' | 'critical' | 'empty';

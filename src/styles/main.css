@@ -3777,6 +3777,34 @@ html:lang(ko) .evp-btn {
   background: none;
   border-color: rgba(181, 103, 91, 0.5);
 }
+/* the power bank: a quiet line under the flashlight row; while it charges, the flashlight's cells breathe slowly */
+.g-gear-bank {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.g-gear.is-charge .g-gear-bank {
+  color: #8fcf9f;
+}
+.g-gear.is-charge .g-gear-cells {
+  border-color: rgba(143, 207, 159, 0.55);
+}
+.g-gear.is-charge .g-gear-cells i:not(.is-full):first-of-type,
+.g-gear.is-charge .g-gear-cells i.is-full + i:not(.is-full) {
+  animation: g-gear-charge 1.6s ease-in-out infinite;
+}
+@keyframes g-gear-charge {
+  0%, 100% { background: rgba(200, 214, 210, 0.08); }
+  50% { background: rgba(143, 207, 159, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-gear.is-charge .g-gear-cells i {
+    animation: none !important;
+  }
+}
 .g-gear.is-swap .g-gear-cells i {
   animation: g-gear-swap 0.9s linear infinite;
 }

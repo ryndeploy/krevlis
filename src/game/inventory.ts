@@ -224,6 +224,9 @@ function meterBar(v: number, cls: string): HTMLElement {
 }
 
 export const ITEM_ICONS: Record<string, string> = {
+  // the power bank: a flat block with four charge dots and a short cable
+  power_bank:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="12" y="14" width="26" height="40" rx="4"/><circle cx="20" cy="46" r="1.4"/><circle cx="25" cy="46" r="1.4"/><circle cx="30" cy="46" r="1.4"/><path d="M27 22l-5 8h6l-5 8"/><path d="M25 14V9c0-3 3-4 6-4h12c4 0 6 3 6 7v10"/><rect x="45" y="22" width="8" height="8" rx="1.5"/></svg>',
   spare_battery:
     '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="10" y="22" width="40" height="20" rx="3"/><rect x="50" y="27" width="4" height="10"/><line x1="36" y1="22" x2="36" y2="42"/><path d="M18 32h8M22 28v8"/></svg>',
   my_phone:

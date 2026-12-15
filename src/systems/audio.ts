@@ -1404,6 +1404,30 @@ class AudioEngine {
     this.grain(t + 0.58, 2000, 3, 0.03, 0.12);
   }
 
+  /** Power bank: the cable's plug pushed into the flashlight's port (a small plastic click), then one soft rising blip. */
+  cableIn(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 2400, 4, 0.025, 0.06);
+    this.grain(t + 0.03, 900, 2, 0.04, 0.04);
+    this.tone(t + 0.22, 'sine', 880, 1180, 0.12, 0.018, 3000);
+  }
+
+  /** Power bank: the plug pulled out, a dull slip and click, no beep. */
+  cableOut(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1200, 2, 0.06, 0.05, 0.02);
+    this.grain(t + 0.05, 2800, 5, 0.02, 0.04);
+  }
+
+  /** Charging ended (full, or the bank ran dry): one soft falling blip. */
+  chargeDone(): void {
+    if (!this.ctx || !this.cool('chargeDone', 500)) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'sine', 1180, 880, 0.16, 0.016, 3000);
+  }
+
   /** A spare battery picked up off a surface. */
   batteryPick(): void {
     if (!this.ctx) return;

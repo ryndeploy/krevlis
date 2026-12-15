@@ -54,6 +54,7 @@ export class Hud {
   private gearKey: HTMLElement;
   private gearCells: HTMLElement[];
   private gearPct: HTMLElement;
+  private gearBank: HTMLElement;
   private gearState = '';
   onInventory: () => void = () => {};
   onCaseFile: () => void = () => {};
@@ -107,6 +108,7 @@ export class Hud {
     this.gear = h('div', { class: 'g-gear', role: 'status' }, [
       this.gearKey,
       h('div', { class: 'g-gear-row' }, [icon, h('div', { class: 'g-gear-cells' }, this.gearCells), this.gearPct]),
+      (this.gearBank = h('span', { class: 'g-gear-bank' })),
     ]);
     // top left: the objective, and the progress box under it with a gap. The box flows below the objective
     // (however many lines it has) instead of sitting at a fixed height; its slot folds to nothing while hidden.
@@ -228,8 +230,8 @@ export class Hud {
    * The flashlight chip: hidden until Aaron has the flashlight. Shows ON/OFF, five battery cells and the
    * percentage; amber when low, a muted red when nearly flat (no blinking), "교체 중" while a cell is swapped.
    */
-  setGear(v: { show: boolean; on: boolean; pct: number; stage: 'ok' | 'low' | 'critical' | 'empty'; swapping: boolean; key: string }): void {
-    const sig = `${v.show}|${v.on}|${v.pct}|${v.stage}|${v.swapping}|${v.key}`;
+  setGear(v: { show: boolean; on: boolean; pct: number; stage: 'ok' | 'low' | 'critical' | 'empty'; swapping: boolean; key: string; bank: number; charging: boolean }): void {
+    const sig = `${v.show}|${v.on}|${v.pct}|${v.stage}|${v.swapping}|${v.key}|${v.bank}|${v.charging}`;
     if (sig === this.gearState) return;
     this.gearState = sig;
     const g = this.gear;
@@ -241,7 +243,10 @@ export class Hud {
     const lit = v.pct <= 0 ? 0 : Math.max(1, Math.ceil(v.pct / 20));
     this.gearCells.forEach((c, i) => c.classList.toggle('is-full', i < lit));
     this.gearPct.textContent = v.swapping ? t('gear.swapping') : `${v.on ? 'ON' : 'OFF'} ${v.pct}%`;
-    const label = `${t('game.flashlight')} ${v.on ? 'ON' : 'OFF'} · ${t('gear.battery')} ${v.pct}%`;
+    // the power bank under the flashlight row: its own charge, and a plug mark while it charges the flashlight
+    g.classList.toggle('is-charge', v.charging);
+    this.gearBank.textContent = `${t('gear.bank')} ${v.bank}%${v.charging ? ` · ${t('gear.chargingShort')}` : ''}`;
+    const label = `${t('game.flashlight')} ${v.on ? 'ON' : 'OFF'} · ${t('gear.battery')} ${v.pct}% · ${t('gear.bank')} ${v.bank}%${v.charging ? ` · ${t('gear.chargingShort')}` : ''}`;
     g.setAttribute('aria-label', label);
     g.title = label;
   }

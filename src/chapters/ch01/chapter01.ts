@@ -8,7 +8,7 @@ import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallS
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
-import { GEAR, batteryPct, batteryStage, beamLevel } from '../../game/gear';
+import { GEAR, batteryPct, batteryStage, beamLevel, cannotCharge, chargeStep } from '../../game/gear';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
@@ -707,7 +707,7 @@ export class Chapter01 implements Layer {
       })
       .filter((x): x is InventoryItem => x !== null)
       .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id))
-      .concat(this.spareItem() ?? []);
+      .concat(this.spareItem() ?? [], this.bankItem() ?? []);
   }
 
   /**
@@ -738,8 +738,64 @@ export class Chapter01 implements Layer {
     return it;
   }
 
+  /**
+   * The power bank as the inventory shows it (equipment data, gear.bank): its charge, whether it is plugged
+   * into the flashlight, and the one button that plugs or unplugs it. Listed while Aaron has the flashlight.
+   */
+  private bankItem(): InventoryItem | null {
+    if (!this.hasItem('flashlight')) return null;
+    const g = this.st.gear;
+    const pct = batteryPct(g.bank.charge);
+    const on = g.bank.connected;
+    const why = on ? null : cannotCharge(g);
+    const it: InventoryItem = {
+      id: 'power_bank',
+      name: { ko: '보조배터리', en: 'Power bank' },
+      summary: { ko: `손전등 충전용. 잔량 ${pct}%.`, en: `For charging the flashlight. ${pct}% left.` },
+      detail: {
+        ko: '케이블을 손전등 손잡이의 충전 단자에 꽂으면 충전된다. 꽂은 채로 손전등을 쓸 수 있지만 켜 두면 더디게 찬다. 다 차거나 보조배터리가 비면 저절로 멈춘다. 배터리를 갈아 끼울 때는 케이블을 뺀다.',
+        en: 'Plug the cable into the port on the flashlight grip to charge it. The light still works while plugged in, but charges slower when on. It stops by itself when full or when the bank runs dry. The cable comes out for a battery swap.',
+      },
+      place: { ko: '에런의 장비', en: "Aaron's kit" },
+      at: '',
+      used: 0,
+      usable: !this.swapping && (on || !why),
+      useLabel: on ? { ko: '분리하기', en: 'Unplug' } : { ko: '손전등에 연결', en: 'Plug into flashlight' },
+      state: on ? { ko: `충전 중 · ${pct}%`, en: `Charging · ${pct}%` } : { ko: `${pct}%`, en: `${pct}%` },
+      meter: pct,
+    };
+    if (why === 'bankEmpty') it.noUseText = { ko: '보조배터리가 비었다.', en: 'The power bank is empty.' };
+    else if (why === 'full') it.noUseText = { ko: '손전등 배터리가 이미 가득 차 있다.', en: 'The flashlight is already full.' };
+    return it;
+  }
+
+  /** Plugs the power bank into the flashlight, or unplugs it. */
+  private toggleCharge(): void {
+    const g = this.st.gear;
+    if (this.swapping) return;
+    if (g.bank.connected) {
+      g.bank.connected = false;
+      audio.cableOut();
+      this.hud.notice(t('gear.unplugged'), 'log');
+      return;
+    }
+    const why = cannotCharge(g);
+    if (why) {
+      audio.locked();
+      this.hud.notice(t(why === 'full' ? 'gear.full' : 'gear.bankEmpty'), 'log');
+      return;
+    }
+    g.bank.connected = true;
+    audio.cableIn();
+    this.hud.notice(t('gear.charging'), 'log');
+  }
+
   /** Uses an inventory item. Returns true when the case file should close for what the item opens. */
   private useItem(id: string): boolean {
+    if (id === 'power_bank') {
+      this.toggleCharge();
+      return false;
+    }
     if (id === 'spare_battery') {
       if (this.swapping || this.st.gear.spares <= 0) {
         audio.locked();
@@ -808,8 +864,20 @@ export class Chapter01 implements Layer {
         this.hud.notice(t('gear.dead'), 'log');
       }
     }
+    // the power bank on its cable: tops the flashlight up whether the beam is on or off, ends by itself
+    const g = this.st.gear;
+    if (g.bank.connected && !this.swapping && this.mode !== 'end') {
+      const end = chargeStep(g, dt);
+      if (end) {
+        g.bank.connected = false;
+        audio.chargeDone();
+        this.hud.notice(t(end === 'full' ? 'gear.charged' : 'gear.bankDrained'), 'log');
+      }
+    }
     const show = this.hasItem('flashlight') && !this.phoneUp() && this.mode !== 'pause' && this.mode !== 'end';
     this.hud.setGear({
+      bank: batteryPct(g.bank.charge),
+      charging: g.bank.connected,
       show,
       on: this.flashOn,
       pct: batteryPct(f.battery),
@@ -832,6 +900,11 @@ export class Chapter01 implements Layer {
       return;
     }
     this.swapping = true;
+    // the cap comes off: the charging cable cannot stay in
+    if (g.bank.connected) {
+      g.bank.connected = false;
+      audio.cableOut();
+    }
     const relight = g.flashlight.on || g.flashlight.battery <= 0;
     g.flashlight.on = false;
     audio.batteryOut();
