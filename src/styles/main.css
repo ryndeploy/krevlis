@@ -1348,6 +1348,15 @@ html:lang(ko) .briefing {
   opacity: 1;
   transition: opacity 0.08s linear;
 }
+/* Full black covers on the stage paint a little past its edge: the 16:9 frame sits on fractional pixels, so a cover
+   ending exactly there left the 3D picture's last row showing through as a thin light line at the bottom of the
+   opening (2026-12-15, user report). A shadow spread grows the paint without moving the content inside. */
+.op-black,
+.prologue,
+.briefing::after,
+.ch-end {
+  box-shadow: 0 0 0 12px #000;
+}
 .op-layer {
   position: absolute;
   inset: 0;
