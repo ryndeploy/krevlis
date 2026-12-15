@@ -21,7 +21,7 @@ import { preloadPhonePhotos, type PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
-import type { InteractKind, Interactable, InventoryItem } from '../../game/types';
+import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
 import { BUZZ_PATTERNS, claim, markBuzzed, ringBuzz, vibrate, type BuzzKind } from '../../game/phoneBuzz';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
@@ -610,7 +610,12 @@ export class Chapter01 implements Layer {
 
   private caseSource(): CaseSource {
     return {
-      evidence: () => this.st.evidence.map((id) => EVIDENCE_BY_ID.get(id)!).filter(Boolean),
+      // once each (a Set), required first then optional, each group in the order it was secured
+      evidence: () => {
+        const defs = [...new Set(this.st.evidence)].map((id) => EVIDENCE_BY_ID.get(id)).filter((d): d is EvidenceDef => !!d);
+        return [...defs.filter((d) => d.required), ...defs.filter((d) => !d.required)];
+      },
+      allEvidence: () => EVIDENCE,
       evidenceTotal: EVIDENCE.length,
       photo: (id) => this.st.photos[id],
       evidenceAt: (id) => this.st.evidenceAt[id] ?? LOG[id]?.time,

@@ -1,7 +1,8 @@
 import { h, input, type Layer } from '../../core/stage';
 import { applyI18n, t, type StringKey } from '../../i18n';
 import { audio } from '../../systems/audio';
-import { GAME_ACTIONS, keyLabel, settings } from '../../systems/settings';
+import { settings } from '../../systems/settings';
+import { keyboardMap } from './keyboardMap';
 
 /**
  * Investigation briefing shown after the opening of a new game:
@@ -66,19 +67,15 @@ export class BriefingScene implements Layer {
     ]);
   }
 
+  /** One keyboard with the player's own bindings lit (keyboardMap), and two notes the board cannot show. */
   private controlsPage(): HTMLElement {
     const keys = settings.get().controls.keys;
-    const rows = GAME_ACTIONS.map((a) =>
-      h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: keyLabel(keys[a]) }), h('span', { i18n: `key.${a}` })]),
-    );
-    rows.unshift(
-      h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'MOUSE' }), h('span', { i18n: 'brief.mouse' })]),
+    const notes = h('div', { class: 'kb-notes' }, [
       // the on-screen hints for these two show only the first few times (earlyHint): this page keeps them
-      h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'DRAG' }), h('span', { i18n: 'brief.drag' })]),
-    );
-    rows.push(h('div', { class: 'brief-key' }, [h('span', { class: 'keycap', text: 'PHONE' }), h('span', { i18n: 'brief.phone' })]));
-    // the number, title and lead stay put; only the key list scrolls when it is longer than the sheet
-    const page = this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), h('div', { class: 'brief-keys' }, rows)]);
+      h('p', {}, [h('b', { text: 'DRAG' }), h('span', { i18n: 'brief.drag' })]),
+      h('p', {}, [h('b', { text: 'PHONE' }), h('span', { i18n: 'brief.phone' })]),
+    ]);
+    const page = this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), keyboardMap(keys), notes]);
     page.classList.add('brief-page--keys');
     return page;
   }

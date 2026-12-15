@@ -264,7 +264,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.root.add(P.makeTape(L, tape, [V(1.08, 0.48, 0.47), V(0.35, 0.92, 0.47), V(-0.35, 1.3, 0.47), V(-1.08, 1.72, 0.47)], faceZ, { twist: 0.3 }));
     L.colliders.push({ minX: -1.1, maxX: 1.1, minZ: 0.36, maxZ: 0.48 });
   }
-  // blood on the corridor's east wall, low on the tiles where the drag trail meets the wall
+  // blood on the corridor's east wall, low on the tiles where the drag trail starts (he fell here, then was dragged in)
   placeBlood(L, { kind: 'swipe', surface: 'tile', w: 0.55, h: 0.3, seed: 6, dir: 0.1, age: 0.6, amount: 0.6 }, '-x', [1.0, 0.2, 4.55]);
   anchors.blood_hall = L.proxy([0.93, 0.25, 4.55], [0.2, 0.45, 0.6]);
 
@@ -415,7 +415,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     anchors.chain = L.proxy([chainAt.x, chainAt.y, chainAt.z], [0.3, 0.4, 0.3]);
     focus.chain = chainAt.clone();
     // blood on the door (evidence E-15): brushed on low, below the knee, on the inner face and along the free
-    // edge, the way whatever was dragged out went past it; a few flecks low on the outer face. The levers and
+    // edge, where he was dragged back in past it; a few flecks low on the outer face. The levers and
     // the lock stay clean (the chain was on from inside: no hand on this door is shown).
     placeBlood(L, { kind: 'swipe', surface: 'door', w: 0.56, h: 0.42, seed: 3, dir: 0.12, age: 0.55, amount: 1 }, '-z', [-0.6, 0.3, -0.025], leaf);
     placeBlood(L, { kind: 'spatter', surface: 'door', w: 0.36, h: 0.26, seed: 14, dir: -0.35, age: 0.5, amount: 0.55 }, '-z', [-0.3, 0.2, -0.025], leaf);
@@ -570,8 +570,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
     anchors.scrawl.userData.placed = true;
     focus.scrawl = new THREE.Vector3(SCRAWL_X, 1.6, 1.08); // set again after the widening (see widenFlat call)
   }
-  // the body, under a sheet, head toward the door; blood under the head, and
-  // blood dragged from it out through the doorway into the corridor
+  // the body, under a sheet, head toward the door; blood under the head, and the drag trail between it and the
+  // corridor: he was dragged back in from there (2026-12-15: read inward, first blow in the kitchen)
   L.root.add(P.makeDragTrail(L));
   {
     const sheet = new THREE.Mesh(sheetGeometryCached(L), L.mat({ map: P.sheetTex(L), roughness: 1, side: THREE.DoubleSide }));
@@ -636,6 +636,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([-8.0, 0.5, 1.2], [-7.45, 0.56, 2.65], L.mat({ color: 0x8e938f, roughness: 0.15 }));
   });
   anchors.tub = L.proxy([-7.7, 0.4, 1.9], [0.8, 0.5, 1.6]);
+  bathFittings(L, metal);
   // mirror over the sink
   {
     const mirror = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.55, 0.72)), L.mat({ color: 0x1a1e1f, roughness: 0.04, metalness: 1 }));
@@ -973,6 +974,67 @@ function seatLevers(root: THREE.Object3D): void {
     }
   }
   root.updateMatrixWorld(true);
+}
+
+/**
+ * Bathroom fittings, code-built placeholders (2026-12-15; to be replaced by Blender models with the rest of
+ * furniture_bath.glb). Pre-widening coordinates like the rest of the room (the widening moves them west).
+ * - the tub's drain at its south (tap) end, a plug on a short chain beside it;
+ * - a wall mixer on the south wall over the tub, its spout reaching north, and a hand shower: a slide bar on the
+ *   same wall, the head in its bracket at the top, the hose hanging in a loop from the mixer;
+ * - a toilet roll holder on the east wall beside the toilet, a roll on its arm, the loose end hanging down.
+ */
+function bathFittings(L: LevelBuilder, metal: THREE.Material): void {
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
+    const o = new THREE.Mesh(L.track(g), m);
+    o.position.set(x, y, z);
+    o.rotation.set(rx, 0, rz);
+    L.root.add(o);
+    return o;
+  };
+  const dark = L.mat({ color: 0x151717, roughness: 0.6 });
+  const rubber = L.mat({ color: 0x1c1d1d, roughness: 0.85 });
+  const hoseMat = L.mat({ color: 0x9a9e9c, roughness: 0.3, metalness: 0.7 });
+  // drain: a metal grate ring with a dark hole, flush on the tub floor (top at y 0.56), near the south end
+  const TX = -7.72;
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 24), metal, TX, 0.562, 1.32);
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.002, 20), dark, TX, 0.5645, 1.32);
+  add(new THREE.CylinderGeometry(0.028, 0.026, 0.012, 20), rubber, TX + 0.1, 0.566, 1.3); // the plug, lying beside it
+  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.004, 6, 4), metal, TX + 0.035 + i * 0.011, 0.563, 1.31 - (i % 2) * 0.004);
+  // mixer on the south wall (inner face z ~1.07) over the tub, spout reaching north
+  const WZ = 1.075;
+  add(new THREE.BoxGeometry(0.2, 0.06, 0.05), metal, TX, 0.78, WZ + 0.025);
+  for (const dx of [-0.075, 0.075]) add(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 12), metal, TX + dx, 0.78, WZ + 0.06, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.012, 0.014, 0.16, 12), metal, TX, 0.765, WZ + 0.12, Math.PI / 2 + 0.12);
+  // slide bar and the shower head in its bracket at the top
+  const BX = TX - 0.18;
+  add(new THREE.CylinderGeometry(0.011, 0.011, 1.0, 12), metal, BX, 1.45, WZ + 0.04);
+  for (const y of [0.95, 1.95]) add(new THREE.BoxGeometry(0.03, 0.03, 0.04), metal, BX, y, WZ + 0.02);
+  add(new THREE.BoxGeometry(0.04, 0.035, 0.05), metal, BX, 1.82, WZ + 0.06); // the bracket
+  add(new THREE.CylinderGeometry(0.014, 0.018, 0.2, 12), metal, BX, 1.82, WZ + 0.1, 0.35); // handle, leaning out
+  // the head faces north and down into the tub (its +y face turned to (0, -0.45, 0.89))
+  add(new THREE.CylinderGeometry(0.05, 0.055, 0.03, 24), metal, BX, 1.93, WZ + 0.16, 2.04);
+  add(new THREE.CylinderGeometry(0.046, 0.046, 0.002, 24), dark, BX, 1.923, WZ + 0.174, 2.04); // nozzle face
+  // the hose: from under the mixer, a loop hanging into the tub, up to the bottom of the handle
+  const hb = new THREE.Vector3(BX, 1.72, WZ + 0.075);
+  const hose = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(TX - 0.04, 0.75, WZ + 0.05),
+    new THREE.Vector3(TX - 0.08, 0.62, WZ + 0.09),
+    new THREE.Vector3(TX - 0.16, 0.6, WZ + 0.13),
+    new THREE.Vector3(BX - 0.03, 0.9, WZ + 0.12),
+    new THREE.Vector3(BX - 0.01, 1.35, WZ + 0.09),
+    hb,
+  ]);
+  L.root.add(new THREE.Mesh(L.track(new THREE.TubeGeometry(hose, 48, 0.008, 8, false)), hoseMat));
+  // toilet roll holder on the east wall (inner face x ~-6.07), beside the toilet, at hand height when seated
+  const EX = -6.07;
+  add(new THREE.BoxGeometry(0.02, 0.06, 0.06), metal, EX - 0.01, 0.72, 1.62); // wall plate
+  add(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 10), metal, EX - 0.07, 0.72, 1.62, 0, Math.PI / 2); // arm, out from the wall
+  const paperMat = L.mat({ color: 0xe6e4dc, roughness: 0.95 });
+  // the roll on the arm (axis along x, like the arm), its loose end hanging down the side toward the room
+  add(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 24), paperMat, EX - 0.085, 0.705, 1.62, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.02, 0.02, 0.102, 16), L.mat({ color: 0x8c7a5c, roughness: 0.9 }), EX - 0.085, 0.705, 1.62, 0, Math.PI / 2); // cardboard core
+  add(new THREE.BoxGeometry(0.1, 0.12, 0.002), paperMat, EX - 0.085, 0.645, 1.676); // the loose end
 }
 
 /** A D-size cell (placeholder model): radius and length in metres. */

@@ -24,7 +24,10 @@ export interface RelatedRef {
 
 /** What the case file reads from the running chapter. */
 export interface CaseSource {
+  /** Secured evidence, once each: required first, then optional, each in the order it was secured. */
   evidence(): EvidenceDef[];
+  /** Every piece of evidence the chapter has (secured or not), for the two counts and the unsecured rows. */
+  allEvidence(): EvidenceDef[];
   evidenceTotal: number;
   photo(id: string): string | undefined;
   /** Game clock "HH:MM" when the evidence was secured. */
@@ -107,19 +110,53 @@ export class CaseFile extends Panel {
   // ---------------------------------------------------------------- EVIDENCE
 
   private renderEvidence(): void {
+    // Two counts, required and optional, read from the saved evidence ids only (2026-12-15, user spec). Optional
+    // evidence never blocks progress; its row says so. Unsecured rows show the number and "not secured", not the
+    // name: the name would tell the player what to look for.
     const list = this.src.evidence();
-    const progress = h('div', { class: 'case-progress' }, [
-      h('span', { text: t('case.progress') }),
-      h('span', { class: 'case-progress-n', text: `${list.length} / ${this.src.evidenceTotal}` }),
-      h('div', { class: 'case-bar' }, [h('div', { class: 'case-bar-fill', style: { width: `${(list.length / Math.max(1, this.src.evidenceTotal)) * 100}%` } })]),
-    ]);
-    if (list.length === 0) {
-      this.content.replaceChildren(progress, h('p', { class: 'panel-note', text: t('case.none') }));
-      return;
-    }
+    const all = this.src.allEvidence();
+    const got = new Set(list.map((e) => e.id));
+    const groups = [
+      { req: true, label: t('case.req'), defs: all.filter((d) => d.required) },
+      { req: false, label: t('case.opt'), defs: all.filter((d) => !d.required) },
+    ];
+    const progress = h(
+      'div',
+      { class: 'case-counts' },
+      groups.map((g) => {
+        const have = g.defs.filter((d) => got.has(d.id)).length;
+        const full = have >= g.defs.length;
+        return h('div', { class: `case-progress${g.req ? '' : ' case-progress--opt'}`, 'data-full': full ? '1' : null }, [
+          h('span', { text: g.label }),
+          h('span', { class: 'case-progress-n', text: `${have} / ${g.defs.length}` }),
+          h('div', { class: 'case-bar' }, [h('div', { class: 'case-bar-fill', style: { width: `${(have / Math.max(1, g.defs.length)) * 100}%` } })]),
+        ]);
+      }),
+    );
     const detail = h('div', { class: 'case-detail' });
     const col = h('div', { class: 'case-list' });
-    this.items = list.map((ev, i) => {
+    // the focusable rows (this.items) follow evidence() one for one; the unsecured rows sit between them
+    const at = new Map(list.map((e, i) => [e.id, i]));
+    this.items = list.map((ev, i) => this.row(ev, i));
+    for (const g of groups) {
+      col.append(h('div', { class: `case-group${g.req ? '' : ' case-group--opt'}` }, [h('span', { text: g.label }), g.req ? null : h('small', { text: t('case.optNote') })]));
+      for (const d of g.defs) {
+        const i = at.get(d.id);
+        col.append(i !== undefined ? this.items[i] : h('div', { class: 'case-item is-missing', 'aria-disabled': 'true' }, [h('span', { class: 'case-no', text: d.no }), h('span', { class: 'case-name', text: t('case.missing') })]));
+      }
+    }
+    if (list.length === 0) {
+      this.content.replaceChildren(progress, h('div', { class: 'case-split' }, [col, h('div', { class: 'case-detail' }, [h('p', { class: 'panel-note', text: t('case.none') })])]));
+      return;
+    }
+    this.content.replaceChildren(progress, h('div', { class: 'case-split' }, [col, detail]));
+    this.index = Math.min(this.index, list.length - 1);
+    this.focus(this.index, false);
+  }
+
+  /** One secured row in the list. */
+  private row(ev: EvidenceDef, i: number): HTMLElement {
+    {
       const el = h('div', { class: 'case-item', role: 'button' }, [
         h('span', { class: 'case-no', text: ev.no }),
         h('span', { class: 'case-name', text: tr(ev.name) }),
@@ -131,12 +168,9 @@ export class CaseFile extends Panel {
         this.focus(i, false, false);
       });
       el.addEventListener('click', () => this.focus(i, true, false));
+      if (!ev.required) el.classList.add('case-item--opt');
       return el;
-    });
-    col.append(...this.items);
-    this.content.replaceChildren(progress, h('div', { class: 'case-split' }, [col, detail]));
-    this.index = Math.min(this.index, list.length - 1);
-    this.focus(this.index, false);
+    }
   }
 
   private showDetail(ev: EvidenceDef): void {

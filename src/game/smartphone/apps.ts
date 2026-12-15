@@ -396,7 +396,17 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     prev = m.from;
   }
   const field = h('input', { class: 'sp-input', type: 'text', placeholder: x(app === 'messages' ? T('메시지 입력', 'Text message') : T('메시지 보내기', 'Message')), maxlength: '120' }) as HTMLInputElement;
+  // What may be sent from here (2026-12-15, user spec: nothing the story does not need). Only Aaron's phone has an
+  // outbox; on it the one real send is the scene photos to David, through + and its sheet. Free text is not sent
+  // anywhere (nobody answers it and the story never reads it): the field stays as a phone's bar but is disabled. The
+  // victim's phone is evidence: read only, no compose bar at all. Texts typed in older saves still show (sentFor).
+  const ownPhone = !!c.hooks.outbox;
+  const ob = c.hooks.outbox?.();
+  const photosHere = !!ob && ob.thread === t.id && !ob.done;
+  field.disabled = true;
+  field.placeholder = x(photosHere ? T('+를 눌러 현장 사진 보내기', 'Tap + to send the scene photos') : T('보낼 메시지 없음', 'Nothing to send'));
   const send = () => {
+    if (field.disabled) return;
     const v = field.value.trim();
     if (!v) return;
     c.state.sent = [...(c.state.sent ?? []), { thread: t.id, text: v, time: c.hooks.clock() }];
@@ -419,7 +429,6 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
   let box: HTMLElement;
   if (app === 'messenger') {
     // Relay's bar: + (attach), the field in a pill, and a mic that turns into send while there is text
-    field.placeholder = x(T('Relay 메시지', 'Relay message'));
     const right = h('button', { class: 'sp-mg-in-btn sp-mg-in-hash', type: 'button', 'aria-label': 'send', html: ICONS.mic, onclick: () => (field.value.trim() ? send() : audio.phoneUi('tab')) });
     field.addEventListener('input', () => {
       const on = field.value.trim().length > 0;
@@ -434,7 +443,7 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
       showSheet();
     };
     box = h('div', { class: 'sp-mg-compose' }, [
-      h('button', { class: 'sp-mg-in-btn sp-mg-in-plus', type: 'button', 'aria-label': 'attach', html: ICONS.plus, onclick: plus }),
+      h('button', { class: `sp-mg-in-btn sp-mg-in-plus${photosHere ? ' is-ready' : ''}`, type: 'button', 'aria-label': 'attach', html: ICONS.plus, onclick: plus }),
       field,
       h('button', { class: 'sp-mg-in-btn sp-mg-in-emoji', type: 'button', 'aria-label': 'camera', html: ICONS.cam, onclick: () => c.os.open('camera') }),
       right,
@@ -461,6 +470,7 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
       voice,
     ]);
   }
+  if (!ownPhone) box = h('div', { class: 'sp-readonly', text: x(T('피해자의 휴대폰 — 읽기만 한다 (증거 보존)', "The victim's phone — read only (evidence)")) });
   const title = threadTitle(c, t);
   const el = page(c, title, out, {
     cls: `sp-convo sp-convo--${app}`,

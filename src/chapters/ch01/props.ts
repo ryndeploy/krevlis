@@ -555,8 +555,8 @@ export function poolTex(L: LevelBuilder): THREE.CanvasTexture {
 }
 
 /**
- * Blood dragged across the floor: from the pool by the head, through the 307
- * doorway and out into the corridor, thinning as it runs out. A drag leaves
+ * Blood dragged across the floor between the pool by the head and the corridor, through the 307 doorway; thin at
+ * the corridor end. Read inward (2026-12-15): he was dragged back in from the corridor to where he lies. A drag leaves
  * parallel streaks (cloth, hair, fingers), skips where the weight lifted, and
  * ragged edges. One floor decal covering world x -2.5…0.5, z 2.2…3.9.
  */
@@ -1313,8 +1313,9 @@ export function makeFridge(L: LevelBuilder): Fridge {
   };
   food('milk', [-7.95, 0.515, 6.40], [-7.85, 0.75, 6.49], 0xdfe6ea, 0.5); // milk carton
   food('eggs', [-7.92, 0.835, 6.40], [-7.64, 0.875, 6.70], 0xc9b99a, 0.7); // egg tray
-  food('cake', [-7.88, 1.465, 6.42], [-7.68, 1.6, 6.62], 0xf2e6dc, 0.6); // half a cake
-  b([-7.88, 1.6, 6.42], [-7.68, 1.625, 6.62], L.mat({ color: 0xc97a8a, roughness: 0.5 })); // icing
+  food('cake', [-7.89, 1.465, 6.41], [-7.67, 1.625, 6.63], 0xe9e4da, 0.75); // a whole cake in a white bakery box
+  b([-7.785, 1.465, 6.405], [-7.775, 1.63, 6.635], L.mat({ color: 0x9a3a46, roughness: 0.5 })); // ribbon around it
+  b([-7.67, 1.53, 6.47], [-7.665, 1.57, 6.53], L.mat({ color: 0xf4f1e8, roughness: 0.9 })); // pick-up sticker
   const deco = (min: [number, number, number], max: [number, number, number], color: number) =>
     b(min, max, L.mat({ color, roughness: 0.6 }));
   deco([-7.78, 0.515, 6.55], [-7.62, 0.6, 6.78], 0x8a6f4e); // food container

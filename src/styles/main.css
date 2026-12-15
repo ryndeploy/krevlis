@@ -1729,6 +1729,150 @@ html:lang(ko) .briefing {
   scrollbar-width: thin;
   scrollbar-color: var(--faint) transparent;
 }
+/* the controls page: one keyboard, the keys in use lit with what they do (scenes/briefing/keyboardMap.ts) */
+/* the whole page (lead, board, notes) fits the sheet without scrolling: 44px keys, the mouse over the arrows */
+.brief-page--keys .brief-lead {
+  margin-bottom: 14px;
+}
+.kb-board {
+  display: flex;
+  align-items: stretch;
+  gap: 34px;
+  padding: 8px 20px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+.kb-main,
+.kb-arrows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.kb-row {
+  display: flex;
+  gap: 5px;
+}
+.kb-side {
+  display: flex;
+  flex-direction: column-reverse; /* the arrows at the bottom, level with the two bottom rows; the mouse above */
+  align-items: center;
+  justify-content: space-between;
+}
+.kb-key {
+  --u: 52px;
+  width: calc(var(--w, 1) * var(--u) + (var(--w, 1) - 1) * 5px);
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid rgba(200, 214, 210, 0.16);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: linear-gradient(#1a1f1f, #121616);
+  color: rgba(200, 214, 210, 0.32);
+  font-family: var(--mono);
+  overflow: hidden;
+}
+.kb-key b {
+  font-size: 13px;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.kb-key small {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10.5px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  text-align: center;
+  padding: 0 3px;
+}
+html:lang(ko) .kb-key small {
+  font-family: var(--sans-kr, inherit);
+  word-break: keep-all;
+}
+.kb-key--blank {
+  visibility: hidden;
+}
+.kb-key.is-lit {
+  border-color: rgba(111, 149, 146, 0.75);
+  background: linear-gradient(#24302e, #19211f);
+  color: var(--ink);
+  box-shadow: 0 0 12px rgba(111, 149, 146, 0.25);
+}
+.kb-key.is-lit small {
+  color: #9fc4bf;
+}
+.kb-key.is-fixed {
+  border-color: rgba(162, 43, 43, 0.7);
+  box-shadow: 0 0 12px rgba(162, 43, 43, 0.22);
+}
+.kb-key.is-fixed small {
+  color: #d9a0a0;
+}
+.kb-mouse {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.kb-mouse-body {
+  position: relative;
+  width: 46px;
+  height: 66px;
+  border: 1px solid rgba(111, 149, 146, 0.75);
+  border-radius: 23px 23px 21px 21px;
+  background: linear-gradient(#24302e, #19211f);
+  box-shadow: 0 0 12px rgba(111, 149, 146, 0.25);
+}
+.kb-mouse-body::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 26px;
+  width: 1px;
+  background: rgba(111, 149, 146, 0.75);
+}
+.kb-mouse small {
+  font-size: 13px;
+  color: #9fc4bf;
+  white-space: nowrap;
+}
+.kb-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.kb-notes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.kb-notes p {
+  margin: 0;
+  display: flex;
+  gap: 14px;
+}
+.kb-notes b {
+  min-width: 64px;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  padding-top: 2px;
+}
 .brief-key {
   display: flex;
   align-items: center;
@@ -2482,6 +2626,57 @@ html:lang(ko) .ch-end-btn {
 }
 .case-progress-n {
   color: #eef1ef;
+}
+/* required and optional counts, one line each (2026-12-15) */
+.case-counts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.case-counts .case-progress {
+  grid-template-columns: 130px 64px 1fr;
+}
+.case-progress[data-full] .case-progress-n {
+  color: #a9e0b5;
+}
+.case-progress[data-full] .case-bar-fill {
+  background: #8fcf9f;
+}
+.case-progress--opt .case-bar-fill {
+  background: var(--teal);
+}
+.case-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 10px 0 2px;
+  padding: 0 14px 6px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+}
+.case-group:first-child {
+  margin-top: 0;
+}
+.case-group small {
+  font-family: var(--serif-kr);
+  letter-spacing: 0;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--dim);
+}
+.case-item--opt .case-no {
+  color: var(--dim);
+}
+.case-item.is-missing {
+  cursor: default;
+  opacity: 0.4;
+  grid-template-rows: auto;
+}
+.case-item.is-missing .case-name {
+  font-size: 15px;
+  color: var(--dim);
 }
 .case-bar {
   height: 2px;

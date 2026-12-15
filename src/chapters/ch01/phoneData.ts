@@ -270,7 +270,7 @@ export const VICTIM_PHONE: PhoneData = {
     { id: 'v-ramen', src: picRamen, album: T('카메라', 'Camera'), day: YDAY, time: '21:52', caption: T('라면 · 맥주 한 캔', 'Ramen · one can of beer'), detail: T('식탁 위. 컵은 하나다.', 'On the kitchen table. One cup.') },
     { id: 'v-river', src: picRiver, album: T('카메라', 'Camera'), day: '2026-02-08', time: '17:31', caption: T('강변 · 해 질 녘', 'Riverside · dusk'), detail: T('출근길 다리 위에서. 하늘이 붉다.', 'From the bridge on the way to work. A red sky.') },
     { id: 'v-hardware', src: picHardware, album: T('카메라', 'Camera'), day: '2026-02-09', time: '10:49', caption: T('동문 철물 · 체인 진열대', 'Dongmun Hardware · chain rack'), detail: T('도어체인 여러 종류. 어느 걸 살지 비교하려고 찍은 듯하다.', 'Several kinds of door chain. Probably taken to compare.') },
-    { id: 'v-mom', src: picMom, album: T('엄마', 'Mom'), day: '2025-03-22', time: '18:20', caption: T('엄마 생신 · 부엌', "Mom's birthday · kitchen"), detail: T('국 냄비 옆에 서서 웃고 있는 엄마. 피해자가 찍었다.', 'Mom laughing beside a pot of soup. He took it.') },
+    { id: 'v-mom', src: picMom, album: T('엄마', 'Mom'), day: '2025-03-21', time: '18:20', caption: T('엄마 생신 · 부엌', "Mom's birthday · kitchen"), detail: T('국 냄비 옆에 서서 웃고 있는 엄마. 피해자가 찍었다.', 'Mom laughing beside a pot of soup. He took it.') },
     { id: 'v-mocha', src: picMocha, album: T('모카', 'Mocha'), day: '2026-02-07', time: '17:02', caption: T('비 오던 날 · 모카', 'Rainy day · Mocha'), detail: T('옆집 다나의 강아지. 피해자의 현관 앞에서 젖은 채로.', "Dana's dog, soaked, at his front door.") },
     {
       id: 'v-west',

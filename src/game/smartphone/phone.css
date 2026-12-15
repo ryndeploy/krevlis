@@ -2637,3 +2637,34 @@ button.sp-row:hover {
     animation: none;
   }
 }
+
+/* nothing to send here: the bar stays, dimmed (apps.ts conversation, 2026-12-15) */
+.sp-input:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sp-mg-in-plus.is-ready {
+  color: #fff;
+  background: #4a7cc4;
+  border-radius: 50%;
+  animation: sp-ready 1.6s ease-in-out infinite;
+}
+@keyframes sp-ready {
+  50% {
+    box-shadow: 0 0 0 5px rgba(74, 124, 196, 0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-mg-in-plus.is-ready {
+    animation: none;
+  }
+}
+/* the victim's phone: read only, a quiet line where the compose bar would be */
+.sp-readonly {
+  flex: none;
+  padding: 10px 14px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: calc(11px * var(--ui-text, 1));
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+}

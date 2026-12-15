@@ -358,6 +358,9 @@ export class Smartphone implements Layer {
   }
 
   private show(s: Screen): void {
+    // a locked phone shows nothing but its lock screen, whatever asked for another page (2026-12-15: the back key
+    // once got past it; this keeps any later path from doing the same). Only the passcode check unlocks it.
+    if (this.spec.passcode && !this.state.unlocked && s.kind !== 'lock') s = { kind: 'lock' };
     for (const f of this.cleanup) f();
     this.cleanup = [];
     this.rememberScroll();
@@ -479,6 +482,12 @@ export class Smartphone implements Layer {
     if (diff === 1) return tr(T('어제', 'Yesterday'));
     const m = d.getMonth() + 1;
     const dd = d.getDate();
+    // another year carries its year, as a phone shows it: without it last March read as next month (2026-12-15,
+    // user report: Mom's birthday photo from 2025 looked dated after the murder)
+    if (d.getFullYear() !== t0.getFullYear()) {
+      const y = d.getFullYear();
+      return tr({ ko: `${y}년 ${m}월 ${dd}일`, en: `${m}/${dd}/${y}` });
+    }
     const ko = long ? `${m}월 ${dd}일 ${DOW_KO[d.getDay()]}요일` : `${m}월 ${dd}일`;
     const en = long ? `${DOW_EN[d.getDay()]}, ${m}/${dd}` : `${m}/${dd}`;
     return tr({ ko, en });
@@ -577,7 +586,8 @@ export class Smartphone implements Layer {
     this.draw();
     if (this.code.length < 4) return;
     this.busy = true;
-    if (this.code === this.spec.passcode) {
+    // exact four-digit string compare: the keypad and the number keys only ever add single digits
+    if (this.code === String(this.spec.passcode).trim()) {
       this.state.unlocked = true;
       audio.phoneKey('ok');
       this.hooks.unlocked?.();

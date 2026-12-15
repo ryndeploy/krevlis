@@ -224,8 +224,8 @@ EVIDENCE.push({
   name: { ko: '현관문의 혈흔', en: 'Blood on the front door' },
   summary: { ko: '문짝 안쪽 아래, 무릎보다 낮은 곳에 쓸린 핏자국', en: 'Blood brushed onto the inner face, below the knee' },
   detail: {
-    ko: '현관문 문짝 안쪽 면 아래쪽과 열리는 쪽 가장자리에 쓸린 핏자국. 모두 무릎보다 낮다.\n쓸린 결이 바닥의 끌린 자국과 같은 방향이다. 바깥 면 아래에도 작은 방울 몇 개.\n손으로 짚은 자국은 없다.',
-    en: 'Blood brushed onto the lower inner face of the door and along its opening edge, all of it below the knee.\nThe streaks run the same way as the drag marks on the floor. A few small drops low on the outer face too.\nNo hand marks.',
+    ko: '현관문 문짝 안쪽 면 아래쪽과 열리는 쪽 가장자리에 쓸린 핏자국. 모두 무릎보다 낮다.\n쓸린 결이 바닥의 끌린 자국과 같은 방향이다. 바깥에서 안쪽으로. 바깥 면 아래에도 작은 방울 몇 개.\n손으로 짚은 자국은 없다.',
+    en: 'Blood brushed onto the lower inner face of the door and along its opening edge, all of it below the knee.\nThe streaks run the same way as the drag marks on the floor: from outside, in. A few small drops low on the outer face too.\nNo hand marks.',
   },
 });
 
@@ -481,7 +481,9 @@ export const FRIDGE_ITEMS: Record<string, { name: Tx; body: Tx }> = {
   },
   cake: {
     name: { ko: '케이크', en: 'Cake' },
-    body: { ko: '반쯤 남은 케이크. 초는 꽂혀 있지 않다. 누구의 생일이었을까.', en: 'Half a cake. No candles in it. Whose birthday was it?' },
+    // an untouched cake for tonight's dinner at Mom's (his calendar: 18:00; his note: off on the 14th, Mom's). It used
+    // to be half a birthday cake, but nobody's birthday is near: Mom's is March 21 (2026-12-15, user report)
+    body: { ko: '흰 상자에 든 케이크. 아직 손대지 않았다. 옆면 스티커: "2/13 픽업". 오늘 저녁 어디 가져가려던 걸까.', en: 'A cake in a white box, untouched. A sticker on the side: "Pick-up 2/13". Meant for somewhere tonight?' },
   },
 };
 
@@ -493,11 +495,14 @@ export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   window: { name: { ko: '침실 창문', en: 'Bedroom window' }, body: { ko: '안에서 걸쇠가 잠겨 있다. 바깥은 3층 높이, 발 디딜 곳이 없다.', en: 'Latched from inside. Three floors up, nothing to stand on outside.' } },
   mirror: { name: { ko: '욕실 거울', en: 'Bathroom mirror' }, body: { ko: '김이 서렸던 자국이 마르고 있다. 비친 건 나뿐이다.', en: 'Old condensation drying on the glass. Only me in it.' } },
   tv: { name: { ko: '텔레비전', en: 'Television' }, body: { ko: '꺼져 있다. 대기 전원 불빛도 없다. 화면에 먼지가 없다. 최근까지 켜져 있었다.', en: 'Off, not even the standby light. No dust on the screen — it was on until recently.' } },
-  fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '안쪽 불이 켜지지 않는다. 그래도 아직 서늘하다. 우유, 달걀, 반쯤 남은 케이크. 생일이었나.', en: 'The light inside stays off. Still cool, though. Milk, eggs, half a cake. A birthday?' } },
+  fridge: { name: { ko: '냉장고', en: 'Fridge' }, body: { ko: '안쪽 불이 켜지지 않는다. 그래도 아직 서늘하다. 우유, 달걀, 상자에 든 케이크.', en: 'The light inside stays off. Still cool, though. Milk, eggs, a boxed cake.' } },
   microwave: { name: { ko: '전자레인지', en: 'Microwave' }, body: { ko: '시계 창이 꺼져 있다. 버튼을 눌러도 아무 반응이 없다.', en: 'The clock is dark. The buttons do nothing.' } },
   breaker: { name: { ko: '분전반', en: 'Breaker panel' }, body: { ko: '메인 차단기가 내려가 있다. 나머지는 다 올라가 있는데, 집 안 어디에도 전기가 안 들어온다.\n감식이 끝날 때까지 손대지 않는다.', en: 'The main breaker is down. The rest are up, and nothing in the flat has power.\nNot touching it until forensics are done.' } },
-  blood_hall: { name: { ko: '복도 벽의 혈흔', en: 'Blood on the corridor wall' }, body: { ko: '벽 아래쪽 타일에 쓸린 핏자국. 바닥의 끌린 자국이 여기까지 와서 벽에 닿았다.', en: 'Blood brushed low on the tiles. The drag marks on the floor reach the wall here.' } },
-  blood_kitchen: { name: { ko: '부엌 바닥의 핏방울', en: 'Drops on the kitchen floor' }, body: { ko: '조리대 앞에 둥근 핏방울 몇 개. 위에서 곧게 떨어졌다. 거실의 끌린 자국과는 이어지지 않는다.', en: 'A few round drops in front of the counter, fallen straight down. They do not join the drag marks in the living room.' } },
+  // the attack, as the blood reads (2026-12-15, user's decision): a first blow to the head in the kitchen, standing;
+  // he got as far as the corridor; dragged back in on the floor, past the door, to the living room. Observations
+  // only: nothing here says who.
+  blood_hall: { name: { ko: '복도 벽의 혈흔', en: 'Blood on the corridor wall' }, body: { ko: '벽 아래쪽 타일에 쓸린 핏자국. 바닥의 끌린 자국은 여기서 시작된다. 여기까지 나왔다가, 다시 안으로 끌려 들어갔다.', en: 'Blood brushed low on the tiles. The drag marks on the floor start here. He got this far, then was dragged back inside.' } },
+  blood_kitchen: { name: { ko: '부엌 바닥의 핏방울', en: 'Drops on the kitchen floor' }, body: { ko: '조리대 앞에 둥근 핏방울 몇 개. 위에서 곧게 떨어졌다. 서 있을 때 흘린 피다. 상판 모서리에도 문질린 자국. 처음 맞은 곳은 여기다.', en: 'A few round drops in front of the counter, fallen straight down: he was standing when he bled here. A smear on the edge of the counter too. This is where the first blow landed.' } },
   bed: { name: { ko: '침대', en: 'Bed' }, body: { ko: '잠든 흔적이 없다. 이불이 각 잡혀 개어져 있다.', en: 'Not slept in. The blanket is folded with corners.' } },
   tub: { name: { ko: '욕조', en: 'Bathtub' }, body: { ko: '말라 있다. 배수구 근처에 물방울 몇 개.', en: 'Dry. A few drops near the drain.' } },
 };
@@ -524,7 +529,7 @@ export const RADIO: Record<string, Line[]> = {
   witness: [
     { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_04 },
     { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
-    { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 단톡에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
+    { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 팀 채팅방에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },
   ],
 };
