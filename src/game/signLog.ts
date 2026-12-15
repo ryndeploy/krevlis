@@ -147,12 +147,14 @@ export class SignLog implements Layer {
   /** Aaron's row, a cell at a time, a letter at a time (the pen goes on to the next cell when one is done). */
   private writeIn(): void {
     const cells = [...this.root.querySelectorAll<HTMLElement>('.sgn-row--mine .sgn-hand')];
-    let at = 380;
+    // a pen, not a typewriter: a letter every 170 ms, a pause between cells (2026-12-16: was 55 ms, too fast)
+    const PER = 170;
+    let at = 600;
     for (const c of cells) {
       const text = c.dataset.text ?? '';
-      for (let i = 1; i <= text.length; i++) this.timers.push(window.setTimeout(() => (c.textContent = text.slice(0, i)), at + i * 55));
+      for (let i = 1; i <= text.length; i++) this.timers.push(window.setTimeout(() => (c.textContent = text.slice(0, i)), at + i * PER));
       this.timers.push(window.setTimeout(() => audio.paper(), at));
-      at += text.length * 55 + 260;
+      at += text.length * PER + 650;
     }
   }
 

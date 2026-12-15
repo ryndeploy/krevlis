@@ -50,6 +50,13 @@ html:lang(ko) .dialog,
 html:lang(ko) .prologue {
   word-break: keep-all;
 }
+/* Korean everywhere breaks between words, never inside one, and a paragraph's last line is never a lone "다." or a
+   single word: the browser evens the last lines out (2026-12-16, user request) */
+html:lang(ko) body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
 
 button {
   font: inherit;
