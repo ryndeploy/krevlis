@@ -165,7 +165,9 @@ export class Approach implements Layer {
 
   begin(): void {
     if (this.disposed) return;
-    this.hud.retireLookHint();
+    // 'click to look around' is up on the street, from the first step to the door (2026-12-16, user request: it used
+    // to come on the third floor); the lobby and the third floor no longer show it
+    if (this.where !== 'street') this.hud.retireLookHint();
     this.setObjective();
     if (!this.f.approachStarted) {
       this.f.approachStarted = true;
@@ -218,6 +220,7 @@ export class Approach implements Layer {
     if (this.mode !== 'play') return;
     this.mode = 'event';
     this.hud.setCrosshair(false);
+    this.hud.retireLookHint();
     this.player.releaseKeys();
     this.cctv.setDim(0);
     audio.door(true);
