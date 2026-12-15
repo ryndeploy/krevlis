@@ -187,7 +187,8 @@ button {
 .hud--bottom .version {
   font-size: 12px;
   letter-spacing: 0.16em;
-  color: var(--faint);
+  /* the same colour as the key hints beside them ('ENTER 선택'); --faint was too hard to read (2026-12-15, user request) */
+  color: var(--dim);
   text-transform: none;
 }
 .hud--bottom .copy {

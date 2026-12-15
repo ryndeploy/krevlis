@@ -4,11 +4,15 @@ export type Quality = 'low' | 'medium' | 'high';
 export type DisplayMode = 'windowed' | 'fullscreen';
 /** Browsers always present on vsync; 'on' = uncapped rAF, numbers = frame cap. */
 export type VSync = 'on' | '60' | '30';
-/** Size of the small UI text (phone apps, case file details, inventory notes); subtitles and objectives keep theirs. */
-export type TextSize = 'small' | 'normal' | 'large' | 'xl';
-export const TEXT_SIZES: TextSize[] = ['small', 'normal', 'large', 'xl'];
+/**
+ * Size of the small UI text (phone apps, case file details, inventory notes); subtitles and objectives keep theirs.
+ * Only larger than normal: the 'small' step was removed (2026-12-15, user request); a saved 'small' loads as normal.
+ * Panels and buttons never change size, only the text in them.
+ */
+export type TextSize = 'normal' | 'large' | 'xl';
+export const TEXT_SIZES: TextSize[] = ['normal', 'large', 'xl'];
 /** How much the small UI text grows at each size (CSS `--ui-text`). */
-export const TEXT_SCALE: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.15, xl: 1.3 };
+export const TEXT_SCALE: Record<TextSize, number> = { normal: 1, large: 1.15, xl: 1.3 };
 
 export type GameAction =
   | 'moveForward'
