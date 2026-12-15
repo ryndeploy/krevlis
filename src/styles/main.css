@@ -2080,6 +2080,9 @@ html:lang(ko) .g-verb {
   transform: translateX(-50%);
   max-width: 1180px;
   text-align: center;
+  /* a two-line subtitle splits into two even lines between words: never "...내려왔습니" / "다." */
+  word-break: keep-all;
+  text-wrap: balance;
   font-family: var(--serif);
   font-size: 30px;
   line-height: 1.5;
