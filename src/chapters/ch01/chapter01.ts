@@ -34,6 +34,7 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
+import { addContactShadows, CH01_CONTACT_SHADOWS } from '../../render/contactShadows';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
@@ -182,6 +183,8 @@ export class Chapter01 implements Layer {
         if (box.setFromObject(m).max.x < -1.1) m.receiveShadow = true;
       });
     }
+    // soft darkness on the floor under the furniture (transparent: the merge leaves them as they are)
+    addContactShadows(W.L.root, CH01_CONTACT_SHADOWS);
     const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
@@ -195,8 +198,13 @@ export class Chapter01 implements Layer {
     this.cctv.attachCamera(this.player.camera);
     this.world.scene.add(this.player.camera);
     const fl = this.world.flashlight;
-    fl.position.set(0.12, -0.12, 0.05);
-    fl.target.position.set(0.05, -0.05, -1);
+    // held in the hand, chest-low and to the right (2026-12-16: was 12 cm right, 12 cm down). Indoors the
+    // flashlight is the only light that casts shadows, and a bulb close to the eye drops every shadow straight
+    // behind its object where the eye cannot see it: a table showed no shadow on the floor at all. From the
+    // hand the shadow falls beside and behind the table, readable on the floor. Aimed back toward the
+    // crosshair, so the beam's centre still meets what the player looks at a few metres away.
+    fl.position.set(0.2, -0.32, 0.0);
+    fl.target.position.set(0.0, 0.0, -2.5);
     this.player.camera.add(fl, fl.target);
     this.dust = new BeamDust();
     this.world.scene.add(this.dust.points);

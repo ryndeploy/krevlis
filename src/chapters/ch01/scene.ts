@@ -1001,12 +1001,13 @@ function bathFittings(L: LevelBuilder, metal: THREE.Material): void {
   const dark = L.mat({ color: 0x151717, roughness: 0.6 });
   const rubber = L.mat({ color: 0x1c1d1d, roughness: 0.85 });
   const hoseMat = L.mat({ color: 0x9a9e9c, roughness: 0.3, metalness: 0.7 });
-  // drain: a metal grate ring with a dark hole, flush on the tub floor (top at y 0.56), near the south end
+  // drain: a metal grate ring with a dark hole on the basin's floor (y 0.12, furniture_bath.glb), near the south end
   const TX = -7.72;
-  add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 24), metal, TX, 0.562, 1.32);
-  add(new THREE.CylinderGeometry(0.022, 0.022, 0.002, 20), dark, TX, 0.5645, 1.32);
-  add(new THREE.CylinderGeometry(0.028, 0.026, 0.012, 20), rubber, TX + 0.1, 0.566, 1.3); // the plug, lying beside it
-  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.004, 6, 4), metal, TX + 0.035 + i * 0.011, 0.563, 1.31 - (i % 2) * 0.004);
+  const FY = 0.12;
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 24), metal, TX, FY + 0.002, 1.32);
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.002, 20), dark, TX, FY + 0.0045, 1.32);
+  add(new THREE.CylinderGeometry(0.028, 0.026, 0.012, 20), rubber, TX + 0.1, FY + 0.006, 1.3); // the plug, lying beside it
+  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.004, 6, 4), metal, TX + 0.035 + i * 0.011, FY + 0.003, 1.31 - (i % 2) * 0.004);
   // mixer on the south wall (inner face z ~1.07) over the tub, spout reaching north
   const WZ = 1.075;
   add(new THREE.BoxGeometry(0.2, 0.06, 0.05), metal, TX, 0.78, WZ + 0.025);
@@ -1025,8 +1026,8 @@ function bathFittings(L: LevelBuilder, metal: THREE.Material): void {
   const hb = new THREE.Vector3(BX, 1.72, WZ + 0.075);
   const hose = new THREE.CatmullRomCurve3([
     new THREE.Vector3(TX - 0.04, 0.75, WZ + 0.05),
-    new THREE.Vector3(TX - 0.08, 0.62, WZ + 0.09),
-    new THREE.Vector3(TX - 0.16, 0.6, WZ + 0.13),
+    new THREE.Vector3(TX - 0.08, 0.5, WZ + 0.12),
+    new THREE.Vector3(TX - 0.16, 0.38, WZ + 0.17), // the loop hangs down into the basin
     new THREE.Vector3(BX - 0.03, 0.9, WZ + 0.12),
     new THREE.Vector3(BX - 0.01, 1.35, WZ + 0.09),
     hb,

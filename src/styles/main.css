@@ -1730,15 +1730,16 @@ html:lang(ko) .briefing {
   scrollbar-color: var(--faint) transparent;
 }
 /* the controls page: one keyboard, the keys in use lit with what they do (scenes/briefing/keyboardMap.ts) */
-/* the whole page (lead, board, notes) fits the sheet without scrolling: 44px keys, the mouse over the arrows */
+/* the whole page (lead, board, notes) fits the sheet without scrolling: a full tenkeyless board, the mouse beside it */
 .brief-page--keys .brief-lead {
   margin-bottom: 14px;
 }
 .kb-board {
   display: flex;
   align-items: stretch;
-  gap: 34px;
-  padding: 8px 20px;
+  justify-content: center;
+  gap: 16px;
+  padding: 8px 14px;
   background: rgba(0, 0, 0, 0.32);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1754,14 +1755,8 @@ html:lang(ko) .briefing {
   display: flex;
   gap: 5px;
 }
-.kb-side {
-  display: flex;
-  flex-direction: column-reverse; /* the arrows at the bottom, level with the two bottom rows; the mouse above */
-  align-items: center;
-  justify-content: space-between;
-}
 .kb-key {
-  --u: 52px;
+  --u: 44px;
   width: calc(var(--w, 1) * var(--u) + (var(--w, 1) - 1) * 5px);
   height: 44px;
   display: flex;
@@ -1816,11 +1811,18 @@ html:lang(ko) .kb-key small {
 .kb-key.is-fixed small {
   color: #d9a0a0;
 }
+/* Enter: a fixed meaning like Esc, but not a warning: lit in the plain key colour, a dashed edge */
+.kb-key.is-sys {
+  border-style: dashed;
+  border-bottom-style: solid;
+}
 .kb-mouse {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  padding-left: 4px;
 }
 .kb-mouse-body {
   position: relative;
@@ -1841,9 +1843,13 @@ html:lang(ko) .kb-key small {
   background: rgba(111, 149, 146, 0.75);
 }
 .kb-mouse small {
-  font-size: 13px;
+  font-size: 12px;
   color: #9fc4bf;
-  white-space: nowrap;
+  text-align: center;
+  max-width: 70px;
+}
+html:lang(ko) .kb-mouse small {
+  word-break: keep-all;
 }
 .kb-extra {
   display: flex;

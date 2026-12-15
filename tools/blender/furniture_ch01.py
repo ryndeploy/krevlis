@@ -498,9 +498,30 @@ def extras():
 
 
 def bath():
-    # bathtub: shell with a rim and a lighter inner floor
-    part("tub_shell", (-8.10, 0.0, 1.10), (-7.35, 0.55, 2.75), WHITE)
-    part("tub_inner", (-8.00, 0.50, 1.20), (-7.45, 0.56, 2.65), METAL, bevel=0.0)
+    """Bathtub, hollow (2026-12-16; it was a solid block with a metal slab on top, and the drain sat on the slab).
+
+    An enamel shell 0.75 x 1.65 m, 0.55 m high, with walls 7 cm thick and a basin cut out of it: the basin's
+    floor is at y 0.12 (43 cm deep), its inside corners rounded. The drain (code-built, scene.ts bathFittings)
+    sits on that floor at the south end, under the taps.
+    """
+    shell = part("tub_shell", (-8.10, 0.0, 1.10), (-7.35, 0.55, 2.75), WHITE, bevel=0.02)
+    cut = box_mesh("tub_cut", (-8.03, 0.12, 1.17), (-7.42, 0.80, 2.68))
+    bev = cut.modifiers.new("round", "BEVEL")
+    bev.width = 0.06
+    bev.segments = 4
+    boo = shell.modifiers.new("basin", "BOOLEAN")
+    boo.operation = "DIFFERENCE"
+    boo.solver = "EXACT"
+    boo.object = cut
+    # bake the cut into the shell's own mesh, then drop the cutter (it must not be exported)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(shell.evaluated_get(dg))
+    shell.modifiers.clear()
+    shell.data = me
+    bpy.data.objects.remove(cut, do_unlink=True)
+    for p in shell.data.polygons:
+        p.use_smooth = False
     collider("tub", (-8.10, 0.0, 1.10), (-7.35, 0.55, 2.75))
     return "furniture_bath.glb"
 

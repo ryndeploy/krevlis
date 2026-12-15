@@ -1187,7 +1187,10 @@ export function makeTape(
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const m = new THREE.Mesh(L.track(geo), mat);
-  m.castShadow = L.castShadows;
+  // no shadow (2026-12-16): the tape hangs across the doorway a hand's width from the eye, and the flashlight
+  // (beside the eye) threw it as a long black band across the room, the size of a wall. Thin plastic tape this
+  // close gives no shadow worth having; it still takes shadows and is lit as before.
+  m.castShadow = false;
   m.userData.noRay = true;
   return m;
 }
