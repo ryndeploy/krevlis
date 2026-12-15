@@ -153,7 +153,7 @@ export class Hud {
     this.setObjective(this.objectiveText.textContent);
   }
 
-  notice(text: string, kind: 'evidence' | 'log' | 'save' = 'log'): void {
+  notice(text: string, kind: 'evidence' | 'log' | 'save' | 'phone' = 'log'): void {
     const el = h('div', { class: `g-notice g-notice--${kind}`, text });
     this.notices.append(el);
     requestAnimationFrame(() => el.classList.add('is-on'));

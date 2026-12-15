@@ -834,6 +834,36 @@ class AudioEngine {
     };
   }
 
+  /** A short notification buzz in the pocket: one pulse per 'on' step of a vibration pattern (ms on, off, ...). */
+  phoneBuzz(pattern: number[]): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('phoneBuzz', 400)) return;
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = 165;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 600;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    o.connect(lp).connect(g).connect(this.buses.sfx);
+    const t0 = ctx.currentTime + 0.03;
+    let at = t0;
+    pattern.forEach((ms, i) => {
+      const d = ms / 1000;
+      if (i % 2 === 0) {
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(0.07, at + 0.015);
+        g.gain.setValueAtTime(0.07, at + Math.max(0.02, d - 0.03));
+        g.gain.linearRampToValueAtTime(0.0001, at + d);
+      }
+      at += d;
+    });
+    o.start(t0);
+    o.stop(at + 0.05);
+    o.onended = () => (o.disconnect(), lp.disconnect(), g.disconnect());
+  }
+
   // ------------------------------------------------------------------ in-game
   // Every in-game sound builds its own short-lived node chain that stops itself
   // and disconnects on end; repeatable sounds share a per-key cooldown so mashing

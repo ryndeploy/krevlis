@@ -23,6 +23,7 @@ import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
 import type { InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
+import { BUZZ_PATTERNS, claim, markBuzzed, ringBuzz, vibrate, type BuzzKind } from '../../game/phoneBuzz';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
 import { BeamDust } from '../../game/beamDust';
@@ -97,6 +98,8 @@ export class Chapter01 implements Layer {
   private waiters: { at: number; done: () => void }[] = [];
   /** Stops the phone's buzz while it rings; held so a pause can silence it. */
   private stopRingBuzz: (() => void) | null = null;
+  /** Seconds until the next look for new messages on Aaron's phone. */
+  private inboxCheckIn = 0;
   private ambience: GameAmbience | null = null;
   private st: GameState;
   private mode: Mode = 'play';
@@ -363,6 +366,11 @@ export class Chapter01 implements Layer {
     }
     this.player.update(dt);
     this.inspect.update(dt);
+    this.inboxCheckIn -= dt;
+    if (this.inboxCheckIn <= 0) {
+      this.inboxCheckIn = 0.5;
+      this.checkInbox();
+    }
     this.world.fridge.update(dt);
     this.updateGear(dt);
     this.updateLights(dt, t);
@@ -861,7 +869,7 @@ export class Chapter01 implements Layer {
   private async phoneCall(who: string, lines: Line[]): Promise<CallStatus> {
     const c = this.caller(who);
     if (!c || !this.hasItem('my_phone')) return 'missed';
-    this.stopRingBuzz = audio.phoneVibration();
+    this.stopRingBuzz = this.startRingBuzz();
     const ring = this.call.ring(c);
     this.showRingOnPhone();
     // the phone comes up at once on its incoming-call screen, answered or declined there with the mouse. There is
@@ -979,6 +987,57 @@ export class Chapter01 implements Layer {
     this.hud.setCrosshair(true);
     this.player.releaseKeys();
     void this.relock();
+  }
+
+  /** The ring: the buzz sound (as before) and, with vibration on, the device's motor. Returns a stop function. */
+  private startRingBuzz(): () => void {
+    const sound = audio.phoneVibration();
+    const motor = ringBuzz(14);
+    return () => (sound(), motor());
+  }
+
+  /**
+   * Incoming texts and messenger messages on Aaron's phone, each with its notification key. Only his phone:
+   * the victim's phone is evidence and never notifies. Story flags open messages the same way the phone shows them.
+   */
+  private inboxKeys(): { key: string; kind: BuzzKind; from: string }[] {
+    const has = (n: string) => !!this.st.flags[n] || this.st.evidence.includes(n);
+    const out: { key: string; kind: BuzzKind; from: string }[] = [];
+    const lists: [typeof AARON_PHONE.threads, BuzzKind][] = [
+      [AARON_PHONE.threads, 'message'],
+      [AARON_PHONE.chats, 'chat'],
+    ];
+    for (const [list, kind] of lists)
+      for (const th of list)
+        for (const m of th.msgs) if (m.from !== 'me' && !m.deleted && (!m.flag || has(m.flag))) out.push({ key: `${kind}:${th.id}:${m.day}${m.time}`, kind, from: m.from });
+    return out;
+  }
+
+  /** What was already on the phone when the chapter started: no buzz for those. */
+  private inboxSeeded = false;
+
+  /** A message that has just come in buzzes the phone once (Settings › Accessibility › Smartphone Vibration). */
+  private checkInbox(): void {
+    const keys = this.inboxKeys();
+    if (!this.inboxSeeded) {
+      this.inboxSeeded = true;
+      markBuzzed(keys.map((k) => k.key));
+      return;
+    }
+    if (!this.hasItem('my_phone')) return markBuzzed(keys.map((k) => k.key));
+    // several at once (one flag opening a few) buzz as one
+    const fresh = keys.filter((k) => claim(k.key));
+    if (!fresh.length) return;
+    const last = fresh[fresh.length - 1];
+    // vibration on: the motor, the phone shaking on screen (only Aaron's phone, when it is out) and the buzz sound
+    const buzzed = vibrate(last.kind, this.myPhone?.os?.root.querySelector('.sp-device'));
+    if (buzzed) audio.phoneBuzz(BUZZ_PATTERNS[last.kind]);
+    // in the pocket: a notice says who it is from (with vibration off it comes silently)
+    if (!this.myPhone) {
+      const who = AARON_PHONE.contacts.find((k) => k.id === last.from);
+      const what = t(last.kind === 'chat' ? 'phone.new.chat' : 'phone.new.message');
+      this.hud.notice(`${buzzed ? t('phone.buzzing') + ' — ' : ''}${what}${who ? ' · ' + tr(who.name) : ''}`, 'phone');
+    }
   }
 
   /** What the shared phone OS asks of the game, common to both phones. */
@@ -1102,7 +1161,7 @@ export class Chapter01 implements Layer {
         this.pause = null;
         this.ambience?.duck(1, 0.4);
         this.call.resume();
-        if (this.call.state === 'ringing' && this.stopRingBuzz) this.stopRingBuzz = audio.phoneVibration();
+        if (this.call.state === 'ringing' && this.stopRingBuzz) this.stopRingBuzz = this.startRingBuzz();
         this.dialogue.resume();
         this.mode = prev === 'event' ? 'event' : 'play';
         this.hud.setCrosshair(true);

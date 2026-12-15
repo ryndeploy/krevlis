@@ -7,6 +7,7 @@ import {
   RENDER_SCALES,
   RESERVED_KEYS,
   settings,
+  TEXT_SIZES,
   type GameAction,
   type Settings,
 } from '../../systems/settings';
@@ -14,8 +15,8 @@ import { confirmDialog, toast } from '../../ui/dialog';
 import { Panel } from '../../ui/panel';
 import { setDisplayMode } from '../../platform';
 
-type Tab = 'graphics' | 'audio' | 'controls' | 'language';
-const TABS: Tab[] = ['graphics', 'audio', 'controls', 'language'];
+type Tab = 'graphics' | 'audio' | 'controls' | 'access' | 'language';
+const TABS: Tab[] = ['graphics', 'audio', 'controls', 'access', 'language'];
 
 interface OptionRow {
   kind: 'option';
@@ -212,6 +213,25 @@ export class SettingsPanel extends Panel {
           { kind: 'header', label: 'settings.keys' },
           ...GAME_ACTIONS.map((action): KeyRow => ({ kind: 'key', action })),
           { kind: 'button', label: 'common.reset', run: () => this.resetAll() },
+        ];
+      case 'access':
+        return [
+          {
+            kind: 'option',
+            label: 'settings.textSize',
+            desc: 'settings.textSize.desc',
+            values: TEXT_SIZES.map((v) => ({ v, label: () => t(`settings.textSize.${v}` as StringKey) })),
+            get: (s) => s.accessibility.textSize,
+            set: (v) => settings.update((s) => (s.accessibility.textSize = v as Settings['accessibility']['textSize'])),
+          },
+          {
+            kind: 'option',
+            label: 'settings.vibration',
+            desc: 'settings.vibration.desc',
+            values: onOff,
+            get: (s) => s.accessibility.vibration,
+            set: (v) => settings.update((s) => (s.accessibility.vibration = Boolean(v))),
+          },
         ];
       case 'language':
         return [

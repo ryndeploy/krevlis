@@ -40,7 +40,7 @@
     inset 0 0 0 1px #000;
   overflow: hidden;
   color: var(--sp-ink);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   display: flex;
   flex-direction: column;
 }
@@ -454,7 +454,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: #cdd5d3;
   margin-top: 3px;
 }
@@ -587,7 +587,7 @@ i.k-case {
   margin-bottom: 4px;
 }
 .sp-group-title {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--sp-dim);
   margin: 14px 12px 7px;
 }
@@ -627,11 +627,11 @@ button.sp-row:hover {
   text-overflow: ellipsis;
 }
 .sp-row-sub {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: var(--sp-dim);
 }
 .sp-row-right {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: var(--sp-dim);
   flex: none;
 }
@@ -669,20 +669,20 @@ button.sp-row:hover {
   margin: 40px 0;
 }
 .sp-note {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: var(--sp-dim);
   margin: 6px 8px 12px;
 }
 .sp-count {
   text-align: center;
   color: var(--sp-dim);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   margin: 0 0 12px;
 }
 .sp-text {
   margin: 0 4px 10px;
   line-height: 1.6;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--ui-text, 1));
   white-space: pre-wrap;
 }
 .sp-clip2,
@@ -739,7 +739,7 @@ button.sp-row:hover {
   background: none;
   padding: 8px 15px;
   border-radius: 24px;
-  font-size: 12px !important;
+  font-size: calc(12px * var(--ui-text, 1)) !important;
   color: var(--sp-dim) !important;
   cursor: pointer;
   white-space: nowrap;
@@ -774,7 +774,7 @@ button.sp-row:hover {
   border: 1px solid rgba(111, 149, 146, 0.65);
   background: rgba(111, 149, 146, 0.18);
   border-radius: 14px;
-  font-size: 11.5px !important;
+  font-size: calc(11.5px * var(--ui-text, 1)) !important;
   cursor: pointer;
 }
 .sp-ev--done {
@@ -901,7 +901,7 @@ button.sp-row:hover {
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
   flex: none;
   align-self: flex-start;
@@ -914,7 +914,7 @@ button.sp-row:hover {
 }
 .sp-daysep {
   text-align: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
   margin: 14px 0 8px;
 }
@@ -927,7 +927,7 @@ button.sp-row:hover {
   align-items: flex-end;
 }
 .sp-msg-from {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
   margin: 4px 0 3px 4px;
 }
@@ -963,7 +963,7 @@ button.sp-row:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--ui-text, 1));
   color: var(--sp-dim);
   white-space: nowrap;
   flex: none;
@@ -1058,7 +1058,7 @@ button.sp-row:hover {
   padding: 0;
   border: 2px solid currentColor;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   font-weight: 600;
   line-height: 20px;
   text-align: center;
@@ -1098,7 +1098,7 @@ button.sp-row:hover {
   background: #303134;
   color: var(--sp-ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-text, 1));
   cursor: pointer;
 }
 .sp-ntp-pill-ic {
@@ -1194,12 +1194,12 @@ button.sp-row:hover {
   border-radius: 50%;
   background: #eef0ef;
   color: #1f2021;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-text, 1));
   font-weight: 700;
 }
 .sp-ntp-card-from {
   flex: 1;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
 }
 .sp-ntp-card-foot .sp-ntp-ic {
@@ -1248,7 +1248,7 @@ button.sp-row:hover {
 }
 .sp-inet-label {
   margin: 4px 4px 8px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   font-weight: 600;
   color: var(--sp-dim);
 }
@@ -1317,7 +1317,7 @@ button.sp-row:hover {
   padding: 0;
   border: 1.8px solid currentColor;
   border-radius: 5px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-text, 1));
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -1426,7 +1426,7 @@ button.sp-row:hover {
   gap: 5px;
   border: 0;
   background: none;
-  font-size: 10.5px !important;
+  font-size: calc(10.5px * var(--ui-text, 1)) !important;
   cursor: pointer;
   min-width: 0;
 }
@@ -1447,7 +1447,7 @@ button.sp-row:hover {
 }
 .sp-weburl {
   flex: 1;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--sp-dim);
   background: #222627;
   border-radius: 16px;
@@ -1614,7 +1614,7 @@ button.sp-row:hover {
   color: var(--sp-dim);
 }
 .sp-album span {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
 }
 .sp-photopage .sp-scroll {
@@ -1654,7 +1654,7 @@ button.sp-row:hover {
   align-items: center;
   gap: 16px;
   margin: 10px 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--sp-dim);
 }
 .sp-photo-info {
@@ -1688,16 +1688,16 @@ button.sp-row:hover {
   cursor: pointer;
 }
 .sp-notecard span {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: #b9c2c0;
   flex: 1;
 }
 .sp-notecard small {
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-text, 1));
   color: var(--sp-dim);
 }
 .sp-note-date {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
   margin: 6px 4px;
 }
@@ -1775,7 +1775,7 @@ button.sp-row:hover {
   border-left-color: var(--sp-red);
 }
 .sp-event-time {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--sp-dim);
   width: 56px;
   flex: none;
@@ -1944,7 +1944,7 @@ button.sp-row:hover {
   padding: 22px 18px 26px;
 }
 .sp-lc-status {
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   color: #e6eef0;
   font-variant-numeric: tabular-nums;
 }
@@ -1956,7 +1956,7 @@ button.sp-row:hover {
 }
 .sp-lc-sub {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: rgba(230, 238, 240, 0.7);
   text-align: center;
 }
@@ -1975,7 +1975,7 @@ button.sp-row:hover {
   border: 0;
   background: none;
   color: #fff;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   cursor: pointer;
 }
 .sp-lc-ic {
@@ -2027,7 +2027,7 @@ button.sp-row:hover {
 }
 .sp-call-label {
   color: var(--sp-dim);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   letter-spacing: 0.1em;
 }
 .sp-call-avatar {
@@ -2221,7 +2221,7 @@ button.sp-row:hover {
   padding: 8px 0 4px;
 }
 .sp-mg-sec-title {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-text, 1));
   color: var(--sp-dim);
   padding: 4px 16px 6px;
 }
@@ -2350,7 +2350,7 @@ button.sp-row:hover {
   font-variant-numeric: tabular-nums;
 }
 .sp-agenda-time small {
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   font-weight: 500;
 }
 .sp-agenda-time b {
@@ -2457,4 +2457,183 @@ button.sp-row:hover {
 }
 .sp-share {
   margin-top: 10px;
+}
+
+/* ---------------------------------------------------------------- Relay (the messenger, 2026-12-15)
+   A made-up US-style chat app, so foreign players do not read it as a Korean one: round avatars at the end
+   of a run, names only in groups, the time under each run, 'Read' / 'Delivered' under the last own message,
+   muted blue for own bubbles, tabs Chats · People · Settings with labels. Overrides the older rules above. */
+.sp-convo--messenger .sp-scroll {
+  background: #0b0e12;
+}
+.sp-mg-av,
+.sp-mg-me .sp-mg-av,
+.sp-mg-av.is-group i {
+  border-radius: 50%;
+}
+.sp-mg-av {
+  background: linear-gradient(150deg, #5d6f86, #2e3846);
+}
+.sp-convo--messenger .sp-msg {
+  margin: 0 0 2px;
+}
+.sp-convo--messenger .sp-msg.is-runend {
+  margin-bottom: 10px;
+}
+.sp-convo--messenger .sp-msg.is-them,
+.sp-convo--messenger .sp-msg.has-av {
+  padding-left: 0;
+  margin-top: 0;
+}
+.sp-convo--messenger .sp-msg-line > .sp-mg-av {
+  position: static;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 12px;
+  align-self: flex-end;
+}
+.sp-convo--messenger .sp-msg.is-them.no-av .sp-msg-line {
+  padding-left: 33px;
+}
+.sp-convo--messenger .sp-msg.is-them .sp-msg-from {
+  margin: 6px 0 3px 45px;
+}
+.sp-convo--messenger .sp-bubble,
+.sp-convo--messenger .sp-msg.is-them.no-av .sp-bubble,
+.sp-convo--messenger .sp-msg.is-me .sp-bubble {
+  border-radius: 18px;
+}
+.sp-convo--messenger .sp-msg.is-them .sp-bubble {
+  background: #262b31;
+}
+.sp-convo--messenger .sp-msg.is-me .sp-bubble {
+  background: #3a5f93;
+  color: #f2f6fb;
+}
+.sp-convo--messenger .sp-msg.is-me.is-runend .sp-bubble {
+  border-bottom-right-radius: 5px;
+}
+.sp-convo--messenger .sp-msg.is-them.is-runend .sp-bubble {
+  border-bottom-left-radius: 5px;
+}
+.sp-msg-foot {
+  margin: 3px 6px 0;
+  font-size: calc(10px * var(--ui-text, 1));
+  color: var(--sp-dim);
+}
+.sp-convo--messenger .sp-msg.is-them .sp-msg-foot {
+  margin-left: 39px;
+}
+.sp-msg-foot.is-receipt {
+  color: #8fb0dd;
+}
+.sp-convo--messenger .sp-daypill {
+  background: none;
+  padding: 0;
+  font-weight: 600;
+  opacity: 1;
+  color: var(--sp-dim);
+}
+.sp-mg-tab {
+  width: 72px;
+  height: auto;
+  padding: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.sp-mg-tab-label {
+  font-size: 10px;
+  line-height: 1.2;
+}
+.sp-mg-tab.is-on {
+  color: #8fb0dd;
+}
+.sp-mg-badge {
+  left: 40px;
+}
+.sp-mg .sp-mg-badge,
+.sp-thread--mg .sp-badge--in {
+  background: #4a7cc4;
+}
+.sp-mg-pill.is-on {
+  background: #3a5f93;
+  color: #f2f6fb;
+}
+.sp-mg-compose {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #14181d;
+}
+.sp-mg-in-plus {
+  border: 0;
+  color: #8fb0dd;
+}
+.sp-mg-in-hash.is-send {
+  background: #4a7cc4;
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- vibration (Settings › Accessibility)
+   'translate' / 'rotate' add to the device's own transform instead of replacing it. */
+@keyframes sp-buzz {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  25% { translate: -1.8px 0.4px; rotate: -0.5deg; }
+  75% { translate: 1.8px -0.4px; rotate: 0.5deg; }
+}
+@keyframes sp-ringbuzz {
+  0.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  2.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  5.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  7.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  10.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  12.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  15.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  17.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  20.00% { translate: 0px 0; rotate: 0deg; }
+  22.50% { translate: 0px 0; rotate: 0deg; }
+  25.00% { translate: 0px 0; rotate: 0deg; }
+  27.50% { translate: 0px 0; rotate: 0deg; }
+  30.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  32.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  35.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  37.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  40.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  42.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  45.00% { translate: -1.6px 0; rotate: -0.5deg; }
+  47.50% { translate: 1.6px 0; rotate: 0.5deg; }
+  50.00% { translate: 0px 0; rotate: 0deg; }
+  52.50% { translate: 0px 0; rotate: 0deg; }
+  55.00% { translate: 0px 0; rotate: 0deg; }
+  57.50% { translate: 0px 0; rotate: 0deg; }
+  60.00% { translate: 0px 0; rotate: 0deg; }
+  62.50% { translate: 0px 0; rotate: 0deg; }
+  65.00% { translate: 0px 0; rotate: 0deg; }
+  67.50% { translate: 0px 0; rotate: 0deg; }
+  70.00% { translate: 0px 0; rotate: 0deg; }
+  72.50% { translate: 0px 0; rotate: 0deg; }
+  75.00% { translate: 0px 0; rotate: 0deg; }
+  77.50% { translate: 0px 0; rotate: 0deg; }
+  80.00% { translate: 0px 0; rotate: 0deg; }
+  82.50% { translate: 0px 0; rotate: 0deg; }
+  85.00% { translate: 0px 0; rotate: 0deg; }
+  87.50% { translate: 0px 0; rotate: 0deg; }
+  90.00% { translate: 0px 0; rotate: 0deg; }
+  92.50% { translate: 0px 0; rotate: 0deg; }
+  95.00% { translate: 0px 0; rotate: 0deg; }
+  97.50% { translate: 0px 0; rotate: 0deg; }
+  100.00% { translate: 0px 0; rotate: 0deg; }
+}
+.sp-device.sp-buzz {
+  animation: sp-buzz 80ms linear infinite;
+}
+.sp-device.sp-ringbuzz {
+  animation: sp-ringbuzz 1.6s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-device.sp-buzz,
+  .sp-device.sp-ringbuzz {
+    animation: none;
+  }
 }

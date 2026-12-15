@@ -661,7 +661,7 @@ html:lang(ko) .panel-title {
 .panel-note {
   margin: 24px 16px;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-text, 1));
   color: var(--dim);
 }
 
@@ -727,7 +727,7 @@ html:lang(ko) .row-label {
 }
 .row-desc {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   line-height: 1.5;
   letter-spacing: 0.04em;
   color: var(--dim);
@@ -933,7 +933,7 @@ html:lang(ko) .slot-chapter {
 }
 .slot-meta {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   line-height: 1.8;
   color: var(--dim);
   text-align: right;
@@ -958,7 +958,7 @@ html:lang(ko) .slot-chapter {
   gap: 14px 20px;
   margin: 10px 16px 36px;
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
 }
 .facts dt {
   color: var(--dim);
@@ -1005,7 +1005,7 @@ html:lang(ko) .action {
   background: rgba(0, 0, 0, 0.85);
   border: 1px solid var(--line);
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   letter-spacing: 0.08em;
   color: var(--ink);
   white-space: nowrap;
@@ -2043,6 +2043,23 @@ html:lang(ko) .g-obj-text {
 .g-notice--evidence {
   border-right-color: var(--blood-hi);
 }
+/* Aaron's phone buzzing in his pocket (a new text or message): a short shake, blue like Relay */
+.g-notice--phone {
+  border-right-color: #8fb0dd;
+}
+.g-notice--phone.is-on {
+  animation: g-notice-buzz 90ms linear 4;
+}
+@keyframes g-notice-buzz {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -2px 0; }
+  75% { translate: 2px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-notice--phone.is-on {
+    animation: none;
+  }
+}
 html:lang(ko) .g-notice {
   font-family: var(--serif-kr);
   font-size: 15px;
@@ -2217,7 +2234,7 @@ html:lang(ko) .g-prog-msg {
   transform: translate(-50%, 4px);
   padding: 5px 10px;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.08em;
   color: var(--ink);
   background: rgba(4, 6, 6, 0.9);
@@ -2282,7 +2299,7 @@ html:lang(ko) .g-tool-tip {
 }
 .ins-tag {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   letter-spacing: 0.26em;
   color: var(--teal);
 }
@@ -2323,7 +2340,7 @@ html:lang(ko) .ins-body {
 .ins-status {
   min-height: 20px;
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   letter-spacing: 0.16em;
   color: var(--blood-hi);
 }
@@ -2373,7 +2390,7 @@ html:lang(ko) .ch-end-btn {
 }
 .ins-hint {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.14em;
   color: var(--dim);
 }
@@ -2443,7 +2460,7 @@ html:lang(ko) .ch-end-btn {
 .case-no {
   grid-row: span 2;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   color: var(--teal);
   padding-top: 4px;
 }
@@ -2454,7 +2471,7 @@ html:lang(ko) .ch-end-btn {
 }
 .case-sum {
   font-family: var(--serif-kr);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -2478,7 +2495,7 @@ html:lang(en) .case-detail {
 }
 .case-d-no {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.22em;
   color: var(--teal);
 }
@@ -2510,7 +2527,7 @@ html:lang(en) .case-log-row {
 }
 .case-log-time {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--teal);
   padding-top: 3px;
 }
@@ -2695,7 +2712,7 @@ html:lang(ko) .ch-end-next {
   width: 34px;
   height: 34px;
   border: 1px solid transparent;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
   color: var(--ink-2);
   background: none;
   cursor: pointer;
@@ -2707,7 +2724,7 @@ html:lang(ko) .ch-end-next {
 }
 .evp-tag {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.24em;
   color: var(--blood-hi);
 }
@@ -2748,13 +2765,13 @@ html:lang(en) .evp-text {
   gap: 10px;
   align-items: baseline;
   margin-bottom: 10px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
   color: var(--ink-2);
 }
 .evp-place span,
 .case-d-place span {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   letter-spacing: 0.18em;
   color: var(--dim);
 }
@@ -2779,7 +2796,7 @@ html:lang(en) .evp-sum {
 }
 .evp-hint {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.14em;
   color: var(--dim);
 }
@@ -2787,7 +2804,7 @@ html:lang(en) .evp-sum {
   padding: 11px 22px;
   border: 1px solid rgba(162, 43, 43, 0.8);
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-text, 1));
   letter-spacing: 0.12em;
   color: var(--ink);
   background: rgba(124, 31, 31, 0.35);
@@ -2842,7 +2859,7 @@ html:lang(ko) .evp-btn {
   gap: 4px;
   margin: 0 0 16px;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   letter-spacing: 0.06em;
   color: var(--dim);
 }
@@ -2858,13 +2875,13 @@ html:lang(ko) .evp-btn {
   font-weight: 400;
   color: var(--ink-2);
   font-family: var(--serif-kr);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-text, 1));
 }
 .inv-use {
   margin-top: 8px;
   padding: 10px 26px;
   font-family: var(--serif-kr);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
   color: var(--ink);
   background: rgba(111, 149, 146, 0.14);
   border: 1px solid rgba(111, 149, 146, 0.5);
@@ -2876,7 +2893,7 @@ html:lang(ko) .evp-btn {
 }
 .inv-nouse {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--faint);
 }
 .case-d-photo-btn {
@@ -2897,7 +2914,7 @@ html:lang(ko) .evp-btn {
   bottom: 6px;
   padding: 2px 6px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-text, 1));
   color: var(--ink-2);
   background: rgba(0, 0, 0, 0.6);
   opacity: 0;
@@ -2913,7 +2930,7 @@ html:lang(ko) .evp-btn {
 }
 .case-rel-label {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   letter-spacing: 0.2em;
   color: var(--teal);
   margin-bottom: 8px;
@@ -2938,11 +2955,11 @@ html:lang(ko) .evp-btn {
 }
 .case-rel-name {
   font-family: var(--serif-kr);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
 }
 .case-rel-why {
   font-family: var(--serif-kr);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--dim);
   line-height: 1.5;
 }
@@ -2978,7 +2995,7 @@ html:lang(ko) .evp-btn {
 }
 .case-zoom-esc {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--faint);
 }
 
@@ -3084,14 +3101,14 @@ html:lang(ko) .evp-btn {
 }
 .call-row-time {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   color: var(--dim);
 }
 .call-row-name {
   font-size: 18px;
 }
 .call-row-status {
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--dim);
 }
 .call-row--missed .call-row-status,
@@ -3101,7 +3118,7 @@ html:lang(ko) .evp-btn {
 .call-back {
   padding: 5px 12px;
   font-family: var(--serif-kr);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--ink);
   background: rgba(111, 149, 146, 0.16);
   border: 1px solid rgba(111, 149, 146, 0.5);
@@ -3164,7 +3181,7 @@ html:lang(ko) .evp-btn {
 }
 .inv-tile-name {
   font-family: var(--serif-kr);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-text, 1));
   color: var(--ink);
 }
 .inv-tile-badge {
@@ -3192,7 +3209,7 @@ html:lang(ko) .evp-btn {
 }
 .case-radio-lines b {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   font-weight: 400;
   letter-spacing: 0.12em;
   color: var(--teal);
@@ -3300,7 +3317,7 @@ html:lang(ko) .evp-btn {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-family: var(--serif-kr);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-text, 1));
   color: var(--ink-2);
 }
 .invw-slot-state {
@@ -3309,7 +3326,7 @@ html:lang(ko) .evp-btn {
   right: 6px;
   padding: 1px 5px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-text, 1));
   letter-spacing: 0.04em;
   color: var(--ink);
   background: rgba(111, 149, 146, 0.35);
@@ -3317,7 +3334,7 @@ html:lang(ko) .evp-btn {
 .invw-count {
   align-self: flex-end;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   letter-spacing: 0.2em;
   color: var(--dim);
 }
@@ -3349,7 +3366,7 @@ html:lang(ko) .evp-btn {
   margin-bottom: 10px;
   padding: 2px 10px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   letter-spacing: 0.08em;
   color: var(--ink);
   border: 1px solid rgba(111, 149, 146, 0.5);
@@ -3357,13 +3374,13 @@ html:lang(ko) .evp-btn {
 .invw-sum {
   margin: 0 0 10px;
   font-family: var(--serif-kr);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
   color: var(--ink);
 }
 .invw-text {
   margin: 0 0 8px;
   font-family: var(--serif-kr);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   line-height: 1.7;
   color: var(--ink-2);
 }
@@ -3374,7 +3391,7 @@ html:lang(ko) .evp-btn {
   padding-top: 12px;
   border-top: 1px solid var(--line);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--dim);
 }
 .invw-meta div {
@@ -3388,13 +3405,13 @@ html:lang(ko) .evp-btn {
 .invw-meta b {
   font-weight: 400;
   font-family: var(--serif-kr);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--ink-2);
 }
 .invw-use {
   padding: 10px 30px;
   font-family: var(--serif-kr);
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-text, 1));
   color: var(--ink);
   background: rgba(111, 149, 146, 0.16);
   border: 1px solid rgba(111, 149, 146, 0.55);
@@ -3405,7 +3422,7 @@ html:lang(ko) .evp-btn {
   background: rgba(111, 149, 146, 0.32);
 }
 .invw-nouse {
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-text, 1));
   color: var(--faint);
 }
 .invw-none {
@@ -3547,7 +3564,7 @@ html:lang(ko) .evp-btn {
   gap: 14px;
   margin: 12px 0 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-text, 1));
   color: var(--faint);
 }
 .invw-battery b {

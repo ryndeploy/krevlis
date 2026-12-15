@@ -13,7 +13,7 @@ import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
 import { audio } from './systems/audio';
 import type { SaveRecord } from './systems/save';
-import { settings } from './systems/settings';
+import { settings, TEXT_SCALE } from './systems/settings';
 
 const stage = document.getElementById('stage')!;
 const fadeEl = document.getElementById('fade')!;
@@ -30,6 +30,9 @@ const applySettings = () => {
   const s = settings.get();
   setLang(s.language);
   cctv.applySettings(s);
+  // the small UI text only (styles read --ui-text); subtitles, objectives and evidence counts do not
+  document.documentElement.style.setProperty('--ui-text', String(TEXT_SCALE[s.accessibility.textSize]));
+  document.documentElement.dataset.textSize = s.accessibility.textSize;
 };
 document.documentElement.lang = settings.get().language;
 applySettings();

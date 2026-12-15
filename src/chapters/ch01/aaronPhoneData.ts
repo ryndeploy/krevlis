@@ -291,7 +291,7 @@ export const AARON_PHONE: PhoneData = {
   },
   store: {
     apps: [
-      { id: 'messenger', name: T('메신저', 'Messenger'), dev: 'Talk Corp', version: '11.2.0', size: '310MB', installed: '2022-03-01', about: T('채팅, 단체방, 통화', 'Chats, groups, calls') },
+      { id: 'messenger', name: T('Relay', 'Relay'), dev: 'Relay Labs, Inc.', version: '11.2.0', size: '310MB', installed: '2022-03-01', about: T('채팅, 단체방, 통화', 'Chats, groups, calls') },
       { id: 'portal', name: T('경찰 업무포털', 'Police portal'), dev: 'Gravehill PD', version: '2.4.7', size: '58MB', installed: '2024-09-12', about: T('업무 메일, 결재, 보안 인증 (기관 전용)', 'Work mail, approvals, security certificate (agency only)'), perms: T('카메라, 위치, 저장공간', 'Camera, location, storage') },
       { id: 'map', name: T('그레이브힐 지도', 'Gravehill Maps'), dev: 'MapCo', version: '6.1.3', size: '142MB', installed: '2022-03-01', about: T('길찾기, 대중교통', 'Directions, transit') },
       { id: 'youtube', name: T('YouTube', 'YouTube'), dev: 'Google LLC', version: '19.48.3', size: '172MB', installed: '2022-03-01', about: T('동영상 감상', 'Watch videos') },

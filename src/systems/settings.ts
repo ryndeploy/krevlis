@@ -4,6 +4,11 @@ export type Quality = 'low' | 'medium' | 'high';
 export type DisplayMode = 'windowed' | 'fullscreen';
 /** Browsers always present on vsync; 'on' = uncapped rAF, numbers = frame cap. */
 export type VSync = 'on' | '60' | '30';
+/** Size of the small UI text (phone apps, case file details, inventory notes); subtitles and objectives keep theirs. */
+export type TextSize = 'small' | 'normal' | 'large' | 'xl';
+export const TEXT_SIZES: TextSize[] = ['small', 'normal', 'large', 'xl'];
+/** How much the small UI text grows at each size (CSS `--ui-text`). */
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.15, xl: 1.3 };
 
 export type GameAction =
   | 'moveForward'
@@ -68,6 +73,12 @@ export interface Settings {
     keys: Record<GameAction, string>;
   };
   language: Lang;
+  /** Separate from the language: switching language keeps these. */
+  accessibility: {
+    textSize: TextSize;
+    /** The phone buzzes on calls, messages and alerts (a real vibration where the device has one). */
+    vibration: boolean;
+  };
 }
 
 export const RENDER_SCALES = [0.5, 0.67, 0.75, 0.85, 1];
@@ -102,6 +113,7 @@ export function defaultSettings(): Settings {
       },
     },
     language: lang,
+    accessibility: { textSize: 'normal', vibration: true },
   };
 }
 
@@ -158,6 +170,10 @@ class SettingsStore {
           ...(!parsed.controls?.sensDefault10 ? { sensitivity: parsed.controls?.sensitivity === 5 || parsed.controls?.sensitivity === undefined ? 10 : parsed.controls.sensitivity, sensDefault10: true } : {}),
         },
         language: parsed.language === 'en' || parsed.language === 'ko' ? parsed.language : defaults.language,
+        accessibility: {
+          textSize: TEXT_SIZES.includes(parsed.accessibility?.textSize as TextSize) ? (parsed.accessibility!.textSize as TextSize) : defaults.accessibility.textSize,
+          vibration: typeof parsed.accessibility?.vibration === 'boolean' ? parsed.accessibility.vibration : defaults.accessibility.vibration,
+        },
       };
     } catch {
       return defaults;

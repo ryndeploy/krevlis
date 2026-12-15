@@ -9,7 +9,8 @@ const S = (body: string, vb = 24) => `<svg viewBox="0 0 ${vb} ${vb}" fill="none"
 const APP: Record<AppId, string> = {
   phone: S('<path d="M7 3.5c-.9 0-2.5 1.4-2.5 3 0 6.6 6.4 13 13 13 1.6 0 3-1.6 3-2.5l-.2-.6-3.6-1.6-1.8 1.8c-2.4-1-4.4-3-5.4-5.4l1.8-1.8L9.7 3.7z"/>'),
   messages: S('<path d="M4 6.5C4 5 5.2 4 6.6 4h10.8C18.8 4 20 5 20 6.5v7c0 1.5-1.2 2.5-2.6 2.5H10l-4.2 3.6V16H6.6C5.2 16 4 15 4 13.5z"/><circle cx="8.6" cy="10" r=".6" fill="currentColor"/><circle cx="12" cy="10" r=".6" fill="currentColor"/><circle cx="15.4" cy="10" r=".6" fill="currentColor"/>'),
-  messenger: S('<path d="M12 4c4.7 0 8 2.9 8 6.6s-3.3 6.6-8 6.6c-.9 0-1.8-.1-2.6-.3L5.6 19l.9-3.4C5 14.4 4 12.6 4 10.6 4 6.9 7.3 4 12 4z"/><path d="M8.5 10.8h7"/>'),
+  // Relay (the messenger): two passed-along speech bubbles, a made-up brand (no real chat app's mark)
+  messenger: S('<path d="M9 4.5h9.5A1.5 1.5 0 0 1 20 6v6a1.5 1.5 0 0 1-1.5 1.5H18v2.8l-2.8-2.8"/><path d="M4 9.5A1.5 1.5 0 0 1 5.5 8h8A1.5 1.5 0 0 1 15 9.5v5a1.5 1.5 0 0 1-1.5 1.5H9.2L6 19v-3h-.5A1.5 1.5 0 0 1 4 14.5z"/>'),
   contacts: S('<circle cx="12" cy="9" r="3.4"/><path d="M5.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/>'),
   mail: S('<rect x="3.5" y="6" width="17" height="12.5" rx="1.6"/><path d="M4 7l8 6 8-6"/>'),
   internet: S('<circle cx="12" cy="12" r="7.5"/><path d="M4.8 9.5c3.5 1.8 10.9 1.8 14.4 0M4.8 14.5c3.5-1.8 10.9-1.8 14.4 0"/><ellipse cx="12" cy="12" rx="3.4" ry="7.5"/>'),
