@@ -4,6 +4,7 @@ All voiced lines of CH.01 (ElevenLabs, eleven_v3, paid Starter plan: commercial 
   python tools/voice_elevenlabs.py generate <raw_dir>   # needs ELEVENLABS_API_KEY; writes <raw_dir>/<name>.mp3
   python tools/voice_elevenlabs.py process  <raw_dir>   # levels <raw_dir>/<name>.mp3 into src/assets/voice/<name>.mp3
   python tools/voice_elevenlabs.py tape     <raw_dir>   # <raw_dir>/tape_01.mp3 -> src/assets/voice/tape_01.mp3 (needs numpy)
+  python tools/voice_elevenlabs.py memo     <raw_dir>   # Nathan's voice memos: <raw_dir>/nathan_0N.mp3 -> src/assets/voice/ (numpy)
 
 The 2026-12-14 files were generated through the ElevenLabs MCP (same voices, model and prompts as below), then
 leveled with `process`. Only lines made on a paid plan may ship: free-plan takes have no commercial licence.
@@ -24,8 +25,11 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     'aaron': ('f14l8F7DkFcg4k5lUY2f', 'Chad - Horror Narrator'),  # low, worn, a little rasp
     'noah': ('p4obTiHKLtDPScKL6P2f', 'Cole - Calm, conversational'),  # flat, close, ~100 Hz
     'ellis': ('c1uwEpPUcC16tq1udqxk', 'Harper Lawson'),  # radio; woman, matter-of-fact, ~200 Hz
+    # the victim, Nathan Cole: an American man in his early 40s, everyday tone. A tenor (~140 Hz) so he is never
+    # mistaken for Noah (~103 Hz), David (~95 Hz) or Aaron (~67 Hz); picked over Chris (~101 Hz) on 2026-12-16
+    'nathan': ('cjVigY5qzO86Huf0OWal', 'Eric - Smooth, Trustworthy'),
 }
-LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7}
+LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0}
 
 LINES = {
     'david_01': "[calm] Aaron, it's me. Got your photos.",
@@ -53,6 +57,21 @@ LINES = {
     'ellis_03': "[matter of fact] I'm taking witnesses downstairs. Call me when you're done.",
     'ellis_04': '[matter of fact] Miller, 306 downstairs. [curious] The old lady heard a door upstairs shut once, around four.',
     'ellis_05': '[matter of fact] One bang. No footsteps. I will post the rest in the group chat.',
+    # leaving the flat (the longer version, data.ts RADIO.report, 2026-12-16): Ellis calls first, then the report
+    'ellis_06': "[casually] Miller. How's it up there? [concerned] You okay?",
+    'aaron_13': "[tired] Yeah. I'm done up here.",
+    'aaron_14': "[tired] I'll put it together and send you the rest of the records.",
+    'ellis_07': "[matter of fact] I'm talking with David right now. Send it over, I'll pass it on.",
+}
+# Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
+# speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at
+# its listed length (12 / 21 / 40 s, the 0:40 is on evidence E-12): the take, placed in the room it was recorded in.
+MEMOS = {
+    'nathan_01': ("[casual] Order flowers before Mom's birthday. [thoughtful] Hydrangeas.", 12.0, 'day'),
+    'nathan_02': ("[tired] [flatly] Camera three's off again. Oh-three twenty-eight. Reboot does nothing. [sighs] "
+                  'Report it in the morning.', 21.0, 'booth'),
+    'nathan_03': ("[shaky] [whispering] …He came in smiling. Didn't even wipe his feet. [breathing heavily] I locked "
+                  'the door. [desperate] I locked it.', 40.0, 'night'),
 }
 # The cassette on the bedside table (E-09): Aaron's voice, played off a cheap portable recorder. The take is clean;
 # `tape` gives it the recorder (band, wow and flutter, a driven preamp) and the crackle, baked into the file so it
@@ -65,7 +84,7 @@ OUT = Path('src/assets/voice')
 def generate(raw: Path) -> None:
     key = os.environ['ELEVENLABS_API_KEY']
     raw.mkdir(parents=True, exist_ok=True)
-    for name, text in [*LINES.items(), *((n, txt) for n, (_, txt) in TAPE.items())]:
+    for name, text in [*LINES.items(), *((n, txt) for n, (_, txt) in TAPE.items()), *((n, m[0]) for n, m in MEMOS.items())]:
         voice = VOICES[TAPE[name][0] if name in TAPE else name.split('_')[0]][0]
         req = urllib.request.Request(
             f'https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128',
@@ -157,5 +176,84 @@ def tape(raw: Path, seed: int = 14) -> None:
         print(name, '%.1f LUFS -> %.1f LUFS, peak %.1f dBFS, pause %.2f-%.2f s' % (lufs, *loudness(dst), g0 / sr, g1 / sr))
 
 
+def memo(raw: Path, seed: int = 307) -> None:
+    """A phone's voice memo: a small mic (no deep lows, soft top) and the room it was made in, baked into the file.
+    day: a quiet flat at noon. booth: the guard booth at 3 am, mains hum and a fan. night: his flat at midnight; after
+    the words the phone keeps recording in his hand and pocket, and the last seconds are lost in noise (E-12)."""
+    import numpy as np
+    sr = 44100
+    rng = np.random.default_rng(seed)
+
+    def pcm(path: Path, fx: str) -> 'np.ndarray':
+        out = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-af', fx, '-ac', '1', '-ar', str(sr),
+                              '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+        return np.frombuffer(out, np.float32).copy()
+
+    def lowpass(x: 'np.ndarray', k: int) -> 'np.ndarray':  # a cheap moving-average smoother
+        return np.convolve(x, np.ones(k) / k, 'same')
+
+    def db(v: float) -> float:
+        return 10 ** (v / 20)
+
+    def handling(d: 'np.ndarray', at: float, level: float) -> None:  # a thumb on the case: a soft low knock
+        n = int(sr * 0.09)
+        i = int(at * sr)
+        n = min(n, len(d) - i)
+        t = np.arange(n) / sr
+        d[i:i + n] += level * np.sin(2 * np.pi * 95 * t) * np.exp(-t * 45) + lowpass(rng.standard_normal(n), 6) * level * 0.3 * np.exp(-t * 60)
+
+    for name, (_, length, room) in MEMOS.items():
+        voice = pcm(raw / f'{name}.mp3', 'highpass=f=140,lowpass=f=7500')  # the phone's mic
+        tmp = raw / f'{name}.v.wav'
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', str(tmp)],
+                       input=voice.astype(np.float32).tobytes(), check=True)
+        lufs, _ = loudness(tmp)
+        tmp.unlink()
+        voice *= db(LUFS['nathan'] - lufs)
+        n = int(length * sr)
+        d = np.zeros(n, np.float32)
+        t = np.arange(n) / sr
+        if room == 'day':
+            at = 1.1
+            d += lowpass(rng.standard_normal(n), 24) * db(-50)  # a quiet room, a little traffic through the window
+        elif room == 'booth':
+            at = 2.2
+            hum = sum(np.sin(2 * np.pi * f * t + rng.random() * 6) * a for f, a in ((60, 1), (120, 0.5), (180, 0.3), (300, 0.12)))
+            d += hum * db(-47) + lowpass(rng.standard_normal(n), 10) * db(-48)  # mains hum and the booth's fan
+        else:
+            at = 3.0
+            d += lowpass(rng.standard_normal(n), 30) * db(-56)  # a still room at night
+        i = int(at * sr)
+        d[i:i + len(voice)] += voice[:n - i]
+        handling(d, 0.12, db(-30))
+        if room == 'night':
+            end = at + len(voice) / sr
+            # the phone in his hand, then a pocket: muffled rubbing that comes and goes
+            k = end + 1.2
+            while k < length - 7:
+                m = int(sr * rng.uniform(0.4, 1.6))
+                j = int(k * sr)
+                m = min(m, n - j)
+                env = np.sin(np.linspace(0, np.pi, m)) ** 2
+                d[j:j + m] += lowpass(rng.standard_normal(m), 40) * env * db(rng.uniform(-40, -33))
+                k += m / sr + rng.uniform(0.8, 4.5)
+            # the last seconds: the mic chafing and the signal breaking up into noise, nothing in it can be made out
+            j = int((length - 6.5) * sr)
+            m = n - j
+            ramp = np.minimum(1, np.linspace(0, 2.2, m))
+            crackle = (rng.random(m) < 0.03) * rng.uniform(-1, 1, m)
+            d[j:] += (lowpass(rng.standard_normal(m), 3) * db(-34) + lowpass(rng.standard_normal(m), 50) * db(-30)
+                      + crackle * db(-26)) * ramp
+        else:
+            handling(d, length - 0.35, db(-32))
+        fade = int(sr * 0.02)
+        d[:fade] *= np.linspace(0, 1, fade)
+        d[-fade:] *= np.linspace(1, 0, fade)
+        dst = OUT / f'{name}.mp3'
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-',
+                        '-b:a', '96k', str(dst)], input=d.astype(np.float32).tobytes(), check=True)
+        print(name, room, '%.1f s, voice at %.1f s, %.1f LUFS, peak %.1f dBFS' % (length, at, *loudness(dst)))
+
+
 if __name__ == '__main__':
-    {'generate': generate, 'process': process, 'tape': tape}[sys.argv[1]](Path(sys.argv[2]))
+    {'generate': generate, 'process': process, 'tape': tape, 'memo': memo}[sys.argv[1]](Path(sys.argv[2]))

@@ -130,6 +130,8 @@ export interface Recording extends Clue {
   /** Seconds. */
   length: number;
   transcript: Tx;
+  /** The memo itself, the whole `length` of it (src/assets/voice). Without it the app plays a murmur. */
+  voice?: string;
 }
 
 export interface CalEvent extends Clue {

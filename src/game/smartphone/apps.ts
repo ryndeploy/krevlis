@@ -1030,6 +1030,10 @@ function recorderApp(c: AppCtx): HTMLElement {
     let playing = false;
     let tick = 0;
     let stopVoice: () => void = () => {};
+    // the memo's recording, fetched once; `run` drops a load that lands after the memo was stopped or restarted,
+    // so two takes never play over each other
+    let clip: Promise<AudioBuffer | null> | null = null;
+    let run = 0;
     const bar = h('i', { style: { width: `${(pos / r.length) * 100}%` } });
     const time = h('span', { class: 'sp-rec-time', text: `${fmt(pos)} / ${fmt(r.length)}` });
     const words = x(r.transcript);
@@ -1043,8 +1047,10 @@ function recorderApp(c: AppCtx): HTMLElement {
     const stop = () => {
       if (!playing) return;
       playing = false;
+      run++;
       clearInterval(tick);
       stopVoice();
+      stopVoice = () => {};
       btn.innerHTML = ICONS.play;
       save();
     };
@@ -1052,7 +1058,22 @@ function recorderApp(c: AppCtx): HTMLElement {
       if (pos >= r.length) pos = 0;
       playing = true;
       btn.innerHTML = ICONS.pause;
-      stopVoice = audio.voiceLine('tape', Math.max(0.5, r.length - pos));
+      stopVoice();
+      if (!r.voice) {
+        stopVoice = audio.voiceLine('tape', Math.max(0.5, r.length - pos));
+        clock();
+        return;
+      }
+      // the clock starts with the sound, from where the memo was left (recPos), through the phone's speaker
+      const my = ++run;
+      clip ??= audio.loadClip(r.voice);
+      void clip.then((buf) => {
+        if (!playing || my !== run) return;
+        stopVoice = buf ? audio.voiceClip(buf, 'phone', pos) : audio.voiceLine('phone', Math.max(0.5, r.length - pos));
+        clock();
+      });
+    };
+    const clock = () => {
       const t0 = performance.now() - pos * 1000;
       tick = window.setInterval(() => {
         pos = Math.min(r.length, (performance.now() - t0) / 1000);

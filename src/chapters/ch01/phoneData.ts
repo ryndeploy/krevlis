@@ -9,6 +9,10 @@ import picRiver from '../../assets/phone/victim/river.jpg';
 import picHardware from '../../assets/phone/victim/hardware.jpg';
 import picChain from '../../assets/phone/victim/chain_night.jpg';
 import picTenement from '../../assets/phone/victim/tenement.jpg';
+// Nathan's own voice, the only place it is heard (tools/voice_elevenlabs.py MEMOS, 2026-12-16)
+import memoFlower from '../../assets/voice/nathan_01.mp3';
+import memoShift from '../../assets/voice/nathan_02.mp3';
+import memoDoor from '../../assets/voice/nathan_03.mp3';
 
 /**
  * CHAPTER 01 — the victim's phone. Everything on it is Nathan Cole's: some of it is about the case,
@@ -299,8 +303,8 @@ export const VICTIM_PHONE: PhoneData = {
     },
   ],
   recordings: [
-    { id: 'rec-flower', title: T('메모 1 · 꽃 주문', 'Memo 1 · Flowers'), day: '2026-02-10', time: '12:20', length: 12, transcript: T('엄마 생신 전에 꽃 주문하기. 수국으로.', "Order flowers before Mom's birthday. Hydrangeas.") },
-    { id: 'rec-shift', title: T('메모 2', 'Memo 2'), day: '2026-02-11', time: '03:30', length: 21, transcript: T('3번 카메라 또 꺼짐. 03시 28분. 재부팅해도 안 됨. 아침에 보고.', 'Camera 3 off again. 03:28. Reboot does nothing. Report in the morning.') },
+    { id: 'rec-flower', title: T('메모 1 · 꽃 주문', 'Memo 1 · Flowers'), day: '2026-02-10', time: '12:20', length: 12, transcript: T('엄마 생신 전에 꽃 주문하기. 수국으로.', "Order flowers before Mom's birthday. Hydrangeas."), voice: memoFlower },
+    { id: 'rec-shift', title: T('메모 2', 'Memo 2'), day: '2026-02-11', time: '03:30', length: 21, transcript: T('3번 카메라 또 꺼짐. 03시 28분. 재부팅해도 안 됨. 아침에 보고.', 'Camera 3 off again. 03:28. Reboot does nothing. Report in the morning.'), voice: memoShift },
     {
       id: 'rec-door',
       title: T('메모 3', 'Memo 3'),
@@ -309,6 +313,7 @@ export const VICTIM_PHONE: PhoneData = {
       length: 40,
       transcript: T('…그 사람이 웃으면서 들어왔어. 발도 안 닦고. 문은 내가 잠갔다. 내가 잠갔어.', "…He came in smiling. Didn't even wipe his feet. I locked the door. I locked it."),
       ev: 'ph_voice',
+      voice: memoDoor,
     },
   ],
   calendar: [
