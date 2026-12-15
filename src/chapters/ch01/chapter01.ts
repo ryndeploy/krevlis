@@ -273,8 +273,6 @@ export class Chapter01 implements Layer {
       // no walking and no turning until the first five lines are through (2026-12-14 four lines, walking only;
       // 2026-12-15 five lines, the view held too, user request): the player hears where they are before setting off
       this.holdStill(true);
-      // after the walk in it was already shown on the street (approach.ts): not again up here
-      if (this.st.flags.approached) this.hud.retireLookHint();
       this.queue(async () => {
         await this.wait(1800);
         await this.radio('arrival', 5, () => this.holdStill(false));
