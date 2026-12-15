@@ -40,6 +40,9 @@ export class Hud {
   private progPips: HTMLElement;
   private progMsg: HTMLElement;
   private progTimer = 0;
+  private progClear = 0;
+  /** The look hint is over for good once the arrival lines are through (2026-12-15, user request). */
+  private lookHintRetired = false;
   /** The progress panel stays up between messages (pinProgress). */
   private progPinned = false;
   private dock: HTMLElement;
@@ -76,7 +79,9 @@ export class Hud {
     this.prog = h('div', { class: 'g-prog', role: 'status' }, [
       h('div', { class: 'g-prog-head' }, [h('span', { class: 'g-prog-label', i18n: 'prog.label' }), h('span', { class: 'g-prog-what', i18n: 'prog.required' }), this.progCount]),
       this.progPips,
-      this.progMsg,
+      // the message folds open and shut (grid rows), so the panel and its left line grow and shrink smoothly
+      // instead of jumping a whole line at once (2026-12-15, user report)
+      h('div', { class: 'g-prog-msgfold' }, [this.progMsg]),
     ]);
     // INVENTORY and PHONE: two separate tools, side by side, bottom right
     const tool = (cls: string, icon: string, label: string) => {
@@ -168,7 +173,9 @@ export class Hud {
   showProgress(have: number, total: number, lines: string[] = [], tone: ProgressTone = 'info', ms = 6000): void {
     this.progCount.textContent = `${have} / ${total}`;
     this.progPips.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < have ? 'is-have' : '' })));
+    clearTimeout(this.progClear);
     this.progMsg.replaceChildren(...lines.map((l) => h('div', { text: l })));
+    this.prog.classList.toggle('has-msg', lines.length > 0);
     this.prog.dataset.tone = tone;
     // every required item secured: the panel turns its 'complete' colour, whatever the message tone (2026-12-15, user request)
     this.prog.toggleAttribute('data-full', total > 0 && have >= total);
@@ -183,7 +190,8 @@ export class Hud {
           return;
         }
         // pinned: the message goes, the count stays (in its resting colour)
-        this.progMsg.replaceChildren();
+        this.prog.classList.remove('has-msg');
+        this.progClear = window.setTimeout(() => this.progMsg.replaceChildren(), 500);
         this.prog.dataset.tone = have >= total ? 'done' : 'info';
       }, ms);
   }
@@ -243,7 +251,13 @@ export class Hud {
 
   /** always: show it past the first sessions too (after the pause menu, where the mouse is not taken back). */
   setLookHint(on: boolean, always = false): void {
-    this.lookHint.classList.toggle('is-on', on && (always || this.lookHintEarly));
+    this.lookHint.classList.toggle('is-on', on && !this.lookHintRetired && (always || this.lookHintEarly));
+  }
+
+  /** Hides the look hint for the rest of the game (called when the arrival lines end; a loaded game never shows it). */
+  retireLookHint(): void {
+    this.lookHintRetired = true;
+    this.lookHint.classList.remove('is-on');
   }
 
   /** Hide crosshair and prompt (inspection, cutscenes). */
@@ -254,6 +268,7 @@ export class Hud {
 
   dispose(): void {
     clearTimeout(this.progTimer);
+    clearTimeout(this.progClear);
     this.root.remove();
   }
 }

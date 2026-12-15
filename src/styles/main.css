@@ -2178,8 +2178,24 @@ html:lang(ko) .g-notice {
 .g-prog[data-full] .g-prog-pips i.is-have {
   background: #8fcf9f;
 }
-.g-prog-msg:not(:empty) {
+.g-prog-msgfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.45s ease;
+}
+.g-prog.has-msg .g-prog-msgfold {
+  grid-template-rows: 1fr;
+}
+.g-prog-msg {
+  min-height: 0;
+  overflow: hidden;
+}
+/* the gap above the message is on its first line, inside the fold: padding on the fold's own child would not
+   shrink below itself and left a 10px step at both ends of the fold */
+.g-prog-msg > :first-child {
   margin-top: 10px;
+}
+.g-prog-msg:not(:empty) {
   font-family: var(--serif);
   font-size: 17px;
   line-height: 1.55;

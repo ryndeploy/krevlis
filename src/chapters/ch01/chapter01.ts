@@ -264,8 +264,10 @@ export class Chapter01 implements Layer {
       this.queue(async () => {
         await this.wait(1800);
         await this.radio('arrival', 5, () => this.holdStill(false));
+        // 'click to look around' only while the arrival lines play (2026-12-15, user request)
+        if (!this.disposed) this.hud.retireLookHint();
       });
-    }
+    } else this.hud.retireLookHint(); // a loaded game is past the arrival lines
     // where the story stands: the bathroom beat waits for David and the key evidence
     this.checkNoah();
     this.checkDavid();
