@@ -42,7 +42,7 @@ interface Placed extends Interactable {
 }
 
 /**
- * CHAPTER 01's walk in (config.ts CH01_EXT, 2026-12-16, user request): from the street in front of West Tenements,
+ * CHAPTER 01's walk in (2026-12-16, user request): from the street in front of West Tenements,
  * past the officer at the door and the scene log, up the stairwell to the third-floor door. The door hands over to
  * the CHAPTER 01 corridor, where Ellis's arrival radio plays as before.
  *

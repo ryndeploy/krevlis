@@ -34,7 +34,6 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
-import { CH01_EXT } from '../../config';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
@@ -1518,9 +1517,9 @@ export class Chapter01 implements Layer {
       await this.say([{ who: 'self', text: OBSERVATIONS.stairs.body }]);
       return;
     }
-    // the longer version (config.ts): Ellis's radio plays as he steps out of 307; if it has not yet (a save from
+    // Ellis's radio plays as he steps out of 307; if it has not yet (a save from
     // inside the corridor), it plays here first
-    if (CH01_EXT && !this.st.flags.reported && !(await this.reportToEllis())) return;
+    if (!this.st.flags.reported && !(await this.reportToEllis())) return;
     await this.endChapter();
   }
 
@@ -1622,7 +1621,7 @@ export class Chapter01 implements Layer {
   private completedObjectives(): Tx[] {
     const f = this.st.flags;
     const out: Tx[] = [];
-    // the walk in, when it was played (config.ts CH01_EXT)
+    // the walk in, when it was played
     if (f.approached) out.push(OBJECTIVES.street.text, OBJECTIVES.signin.text, OBJECTIVES.climb.text);
     if (f.entered) out.push(OBJECTIVES.enter.text);
     if (f.photosSent) out.push(OBJECTIVES.photos.text);
@@ -1646,8 +1645,8 @@ export class Chapter01 implements Layer {
       this.setObjective();
       void this.say(LINES.enter);
     }
-    // the longer version: out of 307 into the corridor with the scene done, Ellis radios (once)
-    if (CH01_EXT && !this.st.flags.reported && !this.reportQueued && this.mode === 'play' && !this.runningEvent && !this.dialogue.busy && p.x > -0.9 && this.canLeave()) {
+    // out of 307 into the corridor with the scene done, Ellis radios (once)
+    if (!this.st.flags.reported && !this.reportQueued && this.mode === 'play' && !this.runningEvent && !this.dialogue.busy && p.x > -0.9 && this.canLeave()) {
       this.reportQueued = true;
       this.queue(async () => {
         await this.reportToEllis();
@@ -1935,7 +1934,7 @@ export class Chapter01 implements Layer {
   }
 
   private endKeyOff: () => void = () => {};
-  /** The report to Ellis while it is up (CH01_EXT). */
+  /** The report to Ellis while it is up. */
   private reporting = false;
   private reportQueued = false;
   private nextStarted = false;

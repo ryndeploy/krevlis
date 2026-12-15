@@ -3,7 +3,7 @@ import type { Tx } from '../../game/text';
 import type { LogRow } from '../../game/signLog';
 
 /**
- * CHAPTER 01's longer version (config.ts CH01_EXT, 2026-12-16, user request): the walk in before the third-floor
+ * CHAPTER 01 main version (2026-12-16, user request): the walk in before the third-floor
  * corridor (the report to Ellis before leaving is a radio call: data.ts RADIO.report). Korean and English.
  *
  * Kept to the same rules as the rest of the game:

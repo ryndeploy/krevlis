@@ -9,7 +9,7 @@ import { CctvView } from './render/cctv';
 import { BriefingScene } from './scenes/briefing/briefingScene';
 import { OpeningScene } from './scenes/opening/openingScene';
 import { Chapter01 } from './chapters/ch01/chapter01';
-import { CH01_EXT, CH02_ENABLED } from './config';
+import { CH02_ENABLED } from './config';
 import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
 import { audio } from './systems/audio';
@@ -117,7 +117,7 @@ async function runChapter(rec: SaveRecord): Promise<void> {
   }
   // CHAPTER 01's longer version (config.ts): a game that has not reached the third floor starts with the walk in
   // (street, lobby, stairs); its third-floor door hands over to the corridor below, where the arrival radio plays
-  if (CH01_EXT && rec.state.chapter === 'ch01' && !rec.state.flags?.arrived && !rec.state.flags?.approached) {
+  if (rec.state.chapter === 'ch01' && !rec.state.flags?.arrived && !rec.state.flags?.approached) {
     const { Approach } = await import('./chapters/ch01/approach');
     const walk: InstanceType<typeof Approach> = new Approach(
       stage,

@@ -361,7 +361,7 @@ export const CALLERS: Record<string, CallerDef> = {
 // ------------------------------------------------------------------ objectives
 
 export const OBJECTIVES: Record<string, ObjectiveDef> = {
-  // the walk in (CHAPTER 01's longer version, config.ts CH01_EXT; 2026-12-16)
+  // the walk in (CHAPTER 01, 2026-12-16)
   street: { id: 'street', text: { ko: '건물로 들어간다', en: 'Go into the building' } },
   signin: { id: 'signin', text: { ko: '경비실 창구의 출입 기록부에 서명한다', en: 'Sign in on the scene log at the guard booth' } },
   climb: { id: 'climb', text: { ko: '계단으로 3층까지 올라간다', en: 'Take the stairs up to the third floor' } },
@@ -379,7 +379,7 @@ export const OBJECTIVES: Record<string, ObjectiveDef> = {
 // ------------------------------------------------------------------ case log
 
 export const LOG: Record<string, LogDef> = {
-  // the walk in and the first report (CHAPTER 01's longer version, config.ts CH01_EXT; 2026-12-16)
+  // the walk in and the first report (CHAPTER 01, 2026-12-16)
   approach: { id: 'approach', time: '04:35', text: { ko: '웨스트 공동주택 앞 도착. 순찰 12호차 대기 중.', en: 'At West Tenements. Patrol unit 12 outside.' } },
   signin: { id: 'signin', time: '04:37', text: { ko: '경비실 창구의 출입 기록부에 진입 서명.', en: 'Signed in on the scene log at the guard booth.' } },
   report: { id: 'report', time: '05:05', text: { ko: '엘리스에게 현장 보고. 엘리스가 데이비드에게 전달.', en: 'Reported the scene to Ellis. She passes it to David.' } },
@@ -544,7 +544,7 @@ export const RADIO: Record<string, Line[]> = {
     { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 팀 채팅방에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },
   ],
-  // the longer version only (config.ts CH01_EXT): Ellis calls first when he heads out, then the report goes
+  // Ellis calls first when he heads out, then the report goes
   // (2026-12-16, user request). Voiced 2026-12-16 (tools/voice_elevenlabs.py ellis_06 .. aaron_14).
   report: [
     { who: 'radio', name: N.ellis, text: { ko: '밀러, 위는 어때? 괜찮아?', en: "Miller. How's it up there? You okay?" }, voice: ELLIS_06 },
