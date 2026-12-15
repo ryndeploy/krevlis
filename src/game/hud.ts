@@ -170,6 +170,8 @@ export class Hud {
     this.progPips.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < have ? 'is-have' : '' })));
     this.progMsg.replaceChildren(...lines.map((l) => h('div', { text: l })));
     this.prog.dataset.tone = tone;
+    // every required item secured: the panel turns its 'complete' colour, whatever the message tone (2026-12-15, user request)
+    this.prog.toggleAttribute('data-full', total > 0 && have >= total);
     this.prog.classList.remove('is-new');
     void this.prog.offsetWidth;
     this.prog.classList.add('is-on', 'is-new');

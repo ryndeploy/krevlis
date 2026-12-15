@@ -413,6 +413,14 @@ button {
 .press-warn {
   color: #c9a26a;
 }
+/* the small lines under 'press any key' sit on the lit grey tiles and vanished into them: a dark halo
+   separates them from the wall without changing their colour (same --dim as '© 2026 은룡'; 2026-12-15, user request) */
+.press-sub,
+.press-tip {
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(0, 0, 0, 0.85);
+}
 @keyframes breathe {
   0%,
   100% {
@@ -2125,8 +2133,9 @@ html:lang(ko) .g-notice {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  font-size: 12px;
-  letter-spacing: 0.26em;
+  /* 12 → 14px: '수사 진행 · 필수 증거' was too small to read (2026-12-15, user request); fixed size, not --ui-text */
+  font-size: 14px;
+  letter-spacing: 0.22em;
   color: var(--ink-2);
 }
 .g-prog-label {
@@ -2136,7 +2145,7 @@ html:lang(ko) .g-notice {
   flex: 1;
 }
 .g-prog-count {
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: 0.12em;
   color: var(--ink);
 }
@@ -2155,6 +2164,19 @@ html:lang(ko) .g-notice {
 }
 .g-prog[data-tone='block'] .g-prog-pips i.is-have {
   background: rgba(200, 214, 210, 0.55);
+}
+/* every required item secured: a pale green that reads as 'done' against the teal/blood palette */
+.g-prog[data-full] {
+  border-left-color: #8fcf9f;
+  background: rgba(10, 22, 14, 0.66);
+}
+.g-prog[data-full] .g-prog-label,
+.g-prog[data-full] .g-prog-what,
+.g-prog[data-full] .g-prog-count {
+  color: #a9e0b5;
+}
+.g-prog[data-full] .g-prog-pips i.is-have {
+  background: #8fcf9f;
 }
 .g-prog-msg:not(:empty) {
   margin-top: 10px;
