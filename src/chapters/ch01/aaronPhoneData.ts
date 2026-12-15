@@ -169,6 +169,8 @@ export const AARON_PHONE: PhoneData = {
         { from: 'david', text: T('지난주 부검 소견서 메일로 보냈어요. 커피 한 잔 빚진 걸로.', 'Sent last week’s autopsy findings by mail. You owe me a coffee.'), day: '2026-02-09', time: '14:40' },
         { from: 'me', text: T('두 잔.', 'Two.'), day: '2026-02-09', time: '15:02' },
         { from: 'david', text: T('연락 받았어요. 현장 사진 먼저, 시신은 손대지 말고. 통화로 1차 소견 줄게요.', 'Got the call. Photos first, don’t touch the body. I’ll give you first findings by phone.'), day: TODAY, time: '04:22' },
+        // the nudge (2026-12-16, user request): once the scene is surveyed, a while without the photos and David asks
+        { from: 'david', text: T('아직 사진 멀었어?', 'Photos still a way off?'), day: TODAY, time: '04:50', flag: 'photoNudge' },
         { from: 'david', text: T('흉터 비교는 문서로 정리해서 보낼게요. 혈연은 아니에요. 그건 확실해요.', "I'll write up the scar comparison. No blood relation. That much is certain."), day: TODAY, time: '04:58', flag: 'david' },
       ],
     },

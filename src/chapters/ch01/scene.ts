@@ -988,7 +988,7 @@ function seatLevers(root: THREE.Object3D): void {
  * - the tub's drain at its south (tap) end, a plug on a short chain beside it;
  * - a wall mixer on the south wall over the tub, its spout reaching north, and a hand shower: a slide bar on the
  *   same wall, the head in its bracket at the top, the hose hanging in a loop from the mixer;
- * - a toilet roll holder on the east wall beside the toilet, a roll on its arm, the loose end hanging down.
+ * - a toilet roll holder on the east wall beside the toilet: a bar along the wall, the paper over the front.
  */
 function bathFittings(L: LevelBuilder, metal: THREE.Material): void {
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
@@ -1035,13 +1035,16 @@ function bathFittings(L: LevelBuilder, metal: THREE.Material): void {
   L.root.add(new THREE.Mesh(L.track(new THREE.TubeGeometry(hose, 48, 0.008, 8, false)), hoseMat));
   // toilet roll holder on the east wall (inner face x ~-6.07), beside the toilet, at hand height when seated
   const EX = -6.07;
-  add(new THREE.BoxGeometry(0.02, 0.06, 0.06), metal, EX - 0.01, 0.72, 1.62); // wall plate
-  add(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 10), metal, EX - 0.07, 0.72, 1.62, 0, Math.PI / 2); // arm, out from the wall
+  // 2026-12-16: the bar runs along the wall (it stuck straight out of it, the roll's end facing the room and the
+  // paper hanging on the wall side). Two brackets hold a bar parallel to the wall; the paper comes over the
+  // top and hangs down the front, on the room side.
+  const RX = EX - 0.07; // the bar / roll axis, 7 cm off the wall
+  for (const dz of [-0.065, 0.065]) add(new THREE.BoxGeometry(0.075, 0.03, 0.012), metal, EX - 0.0375, 0.72, 1.62 + dz); // brackets
+  add(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 10), metal, RX, 0.72, 1.62, Math.PI / 2); // bar, along the wall
   const paperMat = L.mat({ color: 0xe6e4dc, roughness: 0.95 });
-  // the roll on the arm (axis along x, like the arm), its loose end hanging down the side toward the room
-  add(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 24), paperMat, EX - 0.085, 0.705, 1.62, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(0.02, 0.02, 0.102, 16), L.mat({ color: 0x8c7a5c, roughness: 0.9 }), EX - 0.085, 0.705, 1.62, 0, Math.PI / 2); // cardboard core
-  add(new THREE.BoxGeometry(0.1, 0.12, 0.002), paperMat, EX - 0.085, 0.645, 1.676); // the loose end
+  add(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 24), paperMat, RX, 0.705, 1.62, Math.PI / 2); // the roll, hanging on the bar
+  add(new THREE.CylinderGeometry(0.02, 0.02, 0.102, 16), L.mat({ color: 0x8c7a5c, roughness: 0.9 }), RX, 0.705, 1.62, Math.PI / 2); // cardboard core
+  add(new THREE.BoxGeometry(0.002, 0.12, 0.1), paperMat, RX - 0.056, 0.645, 1.62); // the loose end, over the front
 }
 
 /** A D-size cell (placeholder model): radius and length in metres. */

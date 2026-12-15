@@ -23,7 +23,7 @@ import { Player } from '../../game/player';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
-import { BUZZ_PATTERNS, claim, markBuzzed, ringBuzz, vibrate, type BuzzKind } from '../../game/phoneBuzz';
+import { BUZZ_PATTERNS, claim, markBuzzed, vibrate, type BuzzKind } from '../../game/phoneBuzz';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
 import { BeamDust } from '../../game/beamDust';
@@ -34,12 +34,13 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
-import { addContactShadows, CH01_CONTACT_SHADOWS } from '../../render/contactShadows';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
 const RAY_FAR = 2.3;
+/** Play seconds with the photo objective up and nothing sent before David texts to ask (updatePhotoNudge). */
+const PHOTO_NUDGE_S = 75;
 /** How far small props are turned toward the camera when picked up. */
 const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, photo: 0.05 };
 /**
@@ -183,8 +184,6 @@ export class Chapter01 implements Layer {
         if (box.setFromObject(m).max.x < -1.1) m.receiveShadow = true;
       });
     }
-    // soft darkness on the floor under the furniture (transparent: the merge leaves them as they are)
-    addContactShadows(W.L.root, CH01_CONTACT_SHADOWS);
     const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
@@ -198,12 +197,13 @@ export class Chapter01 implements Layer {
     this.cctv.attachCamera(this.player.camera);
     this.world.scene.add(this.player.camera);
     const fl = this.world.flashlight;
-    // held in the hand, chest-low and to the right (2026-12-16: was 12 cm right, 12 cm down). Indoors the
-    // flashlight is the only light that casts shadows, and a bulb close to the eye drops every shadow straight
-    // behind its object where the eye cannot see it: a table showed no shadow on the floor at all. From the
-    // hand the shadow falls beside and behind the table, readable on the floor. Aimed back toward the
-    // crosshair, so the beam's centre still meets what the player looks at a few metres away.
-    fl.position.set(0.2, -0.32, 0.0);
+    // held up beside the head, a little above the eye and to the right (2026-12-16). A bulb below the eye
+    // (tried: 32 cm down, at the chest) threw every shadow upward: a chair's back climbed the wall above the
+    // chair. From above, shadows fall down and away behind things onto the floor, the way a ceiling light's
+    // do, and stay readable. The floor under a table now gets the table's real shadow, so no painted
+    // floor shadows are needed (they were tried and showed as a dark mat under the dining table).
+    // Aimed back toward the crosshair, so the beam's centre still meets what the player looks at.
+    fl.position.set(0.16, 0.1, 0.0);
     fl.target.position.set(0.0, 0.0, -2.5);
     this.player.camera.add(fl, fl.target);
     this.dust = new BeamDust();
@@ -383,6 +383,7 @@ export class Chapter01 implements Layer {
     }
     this.world.fridge.update(dt);
     this.updateGear(dt);
+    this.updatePhotoNudge(dt);
     this.updateLights(dt, t);
     this.dust?.update(dt, this.player.camera, this.world.flashlight, this.world.flashlight.intensity / 22, this.cctv.renderer);
     for (const f of this.world.animate) f(dt);
@@ -854,6 +855,21 @@ export class Chapter01 implements Layer {
   }
 
   /** Game time drains the battery while the beam is on (never when off, never while paused: frame() stops first). */
+  /** Play seconds since "send the photos to David" became the objective (not saved: a reload starts it over). */
+  private photoWait = 0;
+
+  /**
+   * David's nudge (2026-12-16, user request): the player may not know the photos are meant to be sent. Once the
+   * scene is surveyed (the photo objective is up), PHOTO_NUDGE_S seconds of play without sending them and David
+   * texts "아직 사진 멀었어?". Once only; the flag opens the message (aaronPhoneData) and the phone buzzes for it.
+   */
+  private updatePhotoNudge(dt: number): void {
+    const f = this.st.flags;
+    if (!f.photoHint || f.photosSent || f.photoNudge) return;
+    this.photoWait += dt;
+    if (this.photoWait >= PHOTO_NUDGE_S) f.photoNudge = true;
+  }
+
   private updateGear(dt: number): void {
     const f = this.st.gear.flashlight;
     if (this.flashOn && !this.swapping && this.mode !== 'end') {
@@ -1077,11 +1093,9 @@ export class Chapter01 implements Layer {
     void this.relock();
   }
 
-  /** The ring: the buzz sound (as before) and, with vibration on, the device's motor. Returns a stop function. */
+  /** The ring: the phone's buzz sound while it rings. Returns a stop function. */
   private startRingBuzz(): () => void {
-    const sound = audio.phoneVibration();
-    const motor = ringBuzz(14);
-    return () => (sound(), motor());
+    return audio.phoneVibration();
   }
 
   /**
@@ -1117,8 +1131,8 @@ export class Chapter01 implements Layer {
     const fresh = keys.filter((k) => claim(k.key));
     if (!fresh.length) return;
     const last = fresh[fresh.length - 1];
-    // vibration on: the motor, the phone shaking on screen (only Aaron's phone, when it is out) and the buzz sound
-    const buzzed = vibrate(last.kind, this.myPhone?.os?.root.querySelector('.sp-device'));
+    // vibration on: the buzz sound (a sound only: the phone on screen does not shake)
+    const buzzed = vibrate();
     if (buzzed) audio.phoneBuzz(BUZZ_PATTERNS[last.kind]);
     // in the pocket: a notice says who it is from (with vibration off it comes silently)
     if (!this.myPhone) {

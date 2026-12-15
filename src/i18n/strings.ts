@@ -88,7 +88,7 @@ export const STRINGS = {
     'settings.textSize.large': '크게',
     'settings.textSize.xl': '아주 크게',
     'settings.vibration': '휴대폰 진동',
-    'settings.vibration.desc': '전화·메시지·알림이 오면 휴대폰이 떨립니다. 진동을 지원하는 기기에서는 실제로도 진동합니다.',
+    'settings.vibration.desc': '전화·메시지·알림이 오면 휴대폰 진동음이 납니다.',
 
     'settings.resolution': '해상도',
     'settings.resolution.desc': '렌더링 해상도 배율입니다. 낮출수록 성능이 좋아집니다.',
@@ -423,7 +423,7 @@ export const STRINGS = {
     'settings.textSize.large': 'Large',
     'settings.textSize.xl': 'Extra Large',
     'settings.vibration': 'Smartphone Vibration',
-    'settings.vibration.desc': 'The phone shakes when a call, message or alert comes in. Devices that can vibrate also vibrate for real.',
+    'settings.vibration.desc': 'A call, message or alert comes in with the buzz of a phone on vibrate.',
 
     'settings.resolution': 'Resolution',
     'settings.resolution.desc': 'Rendering resolution scale. Lower values improve performance.',

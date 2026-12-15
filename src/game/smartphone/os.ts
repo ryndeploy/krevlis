@@ -4,7 +4,6 @@ import { settings } from '../../systems/settings';
 import type { PhoneState } from '../../systems/save';
 import { tr, type Tx } from '../text';
 import { earlyHint } from '../earlyHint';
-import { vibrationOn } from '../phoneBuzz';
 import { APPS, renderApp, type AppCtx } from './apps';
 import { ICONS, icon } from './icons';
 import type { AppId, CallRec, Clue, Contact, HomeFolder, HomeLayout, Photo, PhoneData } from './types';
@@ -755,7 +754,6 @@ export class Smartphone implements Layer {
 
   private setCall(el: HTMLElement | null): void {
     clearInterval(this.callTimer);
-    this.root.querySelector('.sp-device')?.classList.remove('sp-ringbuzz');
     this.callLayer?.remove();
     this.callLayer = el;
     if (el) {
@@ -773,8 +771,7 @@ export class Smartphone implements Layer {
     const el = this.callScreen(who, number, UI.incoming, [no, yes]);
     el.classList.add('is-ringing');
     this.setCall(el);
-    // the phone in hand shakes while it rings (Settings › Accessibility › Smartphone Vibration)
-    if (vibrationOn()) this.root.querySelector('.sp-device')?.classList.add('sp-ringbuzz');
+    // ringing is heard, not seen: the buzz sound plays (chapter startRingBuzz); the phone on screen stays still
   }
 
   /**

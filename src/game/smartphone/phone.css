@@ -2575,69 +2575,6 @@ button.sp-row:hover {
   color: #fff;
 }
 
-/* ---------------------------------------------------------------- vibration (Settings › Accessibility)
-   'translate' / 'rotate' add to the device's own transform instead of replacing it. */
-@keyframes sp-buzz {
-  0%, 100% { translate: 0 0; rotate: 0deg; }
-  25% { translate: -1.8px 0.4px; rotate: -0.5deg; }
-  75% { translate: 1.8px -0.4px; rotate: 0.5deg; }
-}
-@keyframes sp-ringbuzz {
-  0.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  2.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  5.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  7.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  10.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  12.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  15.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  17.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  20.00% { translate: 0px 0; rotate: 0deg; }
-  22.50% { translate: 0px 0; rotate: 0deg; }
-  25.00% { translate: 0px 0; rotate: 0deg; }
-  27.50% { translate: 0px 0; rotate: 0deg; }
-  30.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  32.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  35.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  37.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  40.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  42.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  45.00% { translate: -1.6px 0; rotate: -0.5deg; }
-  47.50% { translate: 1.6px 0; rotate: 0.5deg; }
-  50.00% { translate: 0px 0; rotate: 0deg; }
-  52.50% { translate: 0px 0; rotate: 0deg; }
-  55.00% { translate: 0px 0; rotate: 0deg; }
-  57.50% { translate: 0px 0; rotate: 0deg; }
-  60.00% { translate: 0px 0; rotate: 0deg; }
-  62.50% { translate: 0px 0; rotate: 0deg; }
-  65.00% { translate: 0px 0; rotate: 0deg; }
-  67.50% { translate: 0px 0; rotate: 0deg; }
-  70.00% { translate: 0px 0; rotate: 0deg; }
-  72.50% { translate: 0px 0; rotate: 0deg; }
-  75.00% { translate: 0px 0; rotate: 0deg; }
-  77.50% { translate: 0px 0; rotate: 0deg; }
-  80.00% { translate: 0px 0; rotate: 0deg; }
-  82.50% { translate: 0px 0; rotate: 0deg; }
-  85.00% { translate: 0px 0; rotate: 0deg; }
-  87.50% { translate: 0px 0; rotate: 0deg; }
-  90.00% { translate: 0px 0; rotate: 0deg; }
-  92.50% { translate: 0px 0; rotate: 0deg; }
-  95.00% { translate: 0px 0; rotate: 0deg; }
-  97.50% { translate: 0px 0; rotate: 0deg; }
-  100.00% { translate: 0px 0; rotate: 0deg; }
-}
-.sp-device.sp-buzz {
-  animation: sp-buzz 80ms linear infinite;
-}
-.sp-device.sp-ringbuzz {
-  animation: sp-ringbuzz 1.6s steps(1, end) infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sp-device.sp-buzz,
-  .sp-device.sp-ringbuzz {
-    animation: none;
-  }
-}
-
 /* nothing to send here: the bar stays, dimmed (apps.ts conversation, 2026-12-15) */
 .sp-input:disabled {
   opacity: 0.6;
