@@ -12,7 +12,10 @@
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/gaegu": "^5.3.1",
+    "@fontsource/gamja-flower": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/nanum-brush-script": "^5.3.1",
     "@fontsource/nanum-gothic-coding": "^5.3.1",
     "@fontsource/nanum-pen-script": "^5.3.1",
     "@fontsource/noto-serif-kr": "^5.3.2",

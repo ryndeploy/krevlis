@@ -3864,3 +3864,579 @@ html:lang(ko) .evp-btn {
 .invw-detail-meter {
   height: 6px;
 }
+
+/* ================================================================ CHAPTER 02 (2026-12-15) */
+
+/* end card: two buttons side by side when CHAPTER 02 is switched on */
+.ch-end-btn--next {
+  border-color: rgba(162, 43, 43, 0.8);
+  background: rgba(124, 31, 31, 0.35);
+}
+
+/* people other than Aaron, Noah and the tape (subtitles only) */
+.g-sub[data-speaker='npc'] .g-sub-who {
+  color: #93a8a4;
+}
+
+/* act title card */
+.c2-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.8));
+}
+.c2-title.is-on {
+  opacity: 1;
+}
+.c2-title-ch {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: 58px;
+  letter-spacing: 0.18em;
+  color: #e6eae9;
+}
+.c2-title-act {
+  font-family: var(--mono);
+  font-size: 18px;
+  letter-spacing: 0.32em;
+  color: var(--teal);
+}
+.c2-title-time {
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.3em;
+  color: var(--dim);
+}
+
+/* a paper note read in place (E / Esc closes) */
+.c2-note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  padding: 34px 42px 26px;
+  transform: translate(-50%, -46%);
+  background: #d9d4c6;
+  color: #23211c;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
+  opacity: 0;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.c2-note.is-on {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.c2-note-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.26em;
+  color: #6d4a3c;
+  margin-bottom: 16px;
+}
+.c2-note-body {
+  font-family: var(--type);
+  font-size: 22px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+html:lang(ko) .c2-note-body {
+  font-family: var(--type-kr);
+}
+.c2-note-hint {
+  margin-top: 22px;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: #6b675c;
+  text-align: right;
+}
+
+/* briefing board: what is known / what is not */
+.c2-split {
+  position: absolute;
+  left: 50%;
+  top: 120px;
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+  background: var(--line);
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.c2-split.is-on {
+  opacity: 1;
+}
+.c2-split-col {
+  width: 460px;
+  padding: 22px 28px;
+  background: var(--panel);
+}
+.c2-split-head {
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.26em;
+  color: var(--teal);
+  margin-bottom: 12px;
+}
+.c2-split-col + .c2-split-col .c2-split-head {
+  color: var(--blood-hi);
+}
+.c2-split-row {
+  padding: 6px 0;
+  font-size: 19px;
+  color: var(--ink);
+  border-bottom: 1px solid rgba(170, 190, 186, 0.07);
+}
+html:lang(ko) .c2-split-row {
+  font-family: var(--serif-kr);
+  font-size: 17px;
+}
+.c2-split-row.is-empty {
+  color: var(--dim);
+}
+
+/* dialogue choices (above the subtitles) */
+.choice {
+  position: absolute;
+  left: 50%;
+  bottom: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 760px;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+.choice.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.choice-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 20px;
+  text-align: left;
+  background: rgba(6, 9, 9, 0.78);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+.choice-row.is-on {
+  color: var(--ink);
+  border-color: rgba(162, 43, 43, 0.75);
+  background: rgba(40, 14, 14, 0.75);
+}
+.choice-row.is-picked {
+  background: rgba(124, 31, 31, 0.6);
+}
+.choice-key {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--dim);
+}
+.choice-text {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+html:lang(ko) .choice-text {
+  font-family: var(--serif-kr);
+  font-size: 20px;
+}
+
+/* case record form */
+.panel--record {
+  left: 50%;
+  right: auto;
+  top: 90px;
+  bottom: 90px;
+  width: 1280px;
+  margin-left: -640px;
+}
+.rec-wrap {
+  display: grid;
+  grid-template-columns: 520px 1fr;
+  gap: 28px;
+}
+.rec-list,
+.rec-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rec-sec {
+  margin: 14px 0 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.24em;
+  color: var(--teal);
+}
+.rec-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 18px;
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+}
+html:lang(ko) .rec-row {
+  font-family: var(--serif-kr);
+  font-size: 16px;
+}
+.rec-row.is-on {
+  border-color: rgba(162, 43, 43, 0.75);
+  color: var(--ink);
+  background: rgba(40, 14, 14, 0.6);
+}
+.rec-row.is-set {
+  color: var(--ink);
+}
+.rec-row.is-off {
+  opacity: 0.45;
+}
+.rec-submit {
+  margin-top: 10px;
+  justify-content: center;
+  font-family: var(--mono);
+  letter-spacing: 0.18em;
+  border-color: rgba(162, 43, 43, 0.6);
+}
+.rec-mark,
+.rec-no,
+.rec-where {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--dim);
+}
+.rec-name {
+  flex: 1;
+}
+.rec-where {
+  min-width: 18px;
+  text-align: right;
+  color: var(--teal);
+}
+.rec-note {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--blood-hi);
+}
+.rec-box {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.015);
+}
+.rec-box.is-target {
+  border-color: rgba(111, 149, 146, 0.45);
+}
+.rec-box-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 17px;
+  color: var(--ink);
+}
+html:lang(ko) .rec-box-head {
+  font-family: var(--serif-kr);
+  font-size: 15px;
+}
+.rec-box-head i {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--dim);
+}
+.rec-key {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border: 1px solid var(--faint);
+  color: var(--ink-2);
+}
+.rec-box-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rec-chip {
+  padding: 3px 8px;
+  font-size: 14px;
+  background: rgba(111, 149, 146, 0.16);
+  color: var(--ink);
+}
+html:lang(ko) .rec-chip {
+  font-family: var(--serif-kr);
+  font-size: 13px;
+}
+.rec-empty {
+  font-size: 13px;
+  color: var(--faint);
+}
+.rec-review {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 3;
+}
+.rec-rv-card {
+  width: 860px;
+  max-height: 86%;
+  overflow-y: auto;
+  padding: 28px 36px;
+  background: #0b0f0f;
+  border: 1px solid var(--line);
+}
+.rec-rv-row {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: 17px;
+  border-bottom: 1px solid rgba(170, 190, 186, 0.07);
+}
+html:lang(ko) .rec-rv-row {
+  font-family: var(--serif-kr);
+  font-size: 15px;
+}
+.rec-rv-row b {
+  font-weight: 400;
+  color: var(--dim);
+}
+.rec-warn {
+  margin-top: 16px;
+  font-size: 15px;
+  color: var(--blood-hi);
+}
+html:lang(ko) .rec-warn {
+  font-family: var(--serif-kr);
+}
+.rec-rv-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+.rec-rv-btn {
+  padding: 10px 20px;
+  border: 1px solid rgba(220, 230, 226, 0.35);
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.rec-rv-btn.is-main {
+  border-color: rgba(162, 43, 43, 0.8);
+  background: rgba(124, 31, 31, 0.45);
+}
+html:lang(ko) .rec-rv-btn {
+  font-family: var(--serif-kr);
+}
+
+/* ---------------------------------------------------------------- scene log at the guard booth (game/signLog.ts) */
+.sgn {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* an A4 sheet, upright, as tall as the screen allows */
+  height: 94%;
+  aspect-ratio: 210 / 297;
+  transform: translate(-50%, calc(-50% + 14px));
+  opacity: 0;
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+  z-index: 40;
+}
+.sgn.is-on {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.sgn-paper {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 7% 7% 5%;
+  background: linear-gradient(180deg, #d8d2c1, #cfc8b5);
+  color: #23252a;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
+  transform: rotate(-0.4deg);
+}
+.sgn-title {
+  font-family: var(--serif-kr);
+  font-size: 26px;
+  letter-spacing: 0.12em;
+}
+.sgn-sub {
+  margin: 6px 0 22px;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #4b4d50;
+}
+.sgn-table {
+  border-top: 1.5px solid #3a3d44;
+}
+/* a plain grid: every column the same width, every row (the header and Aaron's too) the same height, every cell the
+   same inner margin (2026-12-16, user request) */
+.sgn-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 64px;
+  border-bottom: 1px solid rgba(40, 45, 55, 0.45);
+}
+.sgn-row > span {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  border-left: 1px solid rgba(40, 45, 55, 0.25);
+  display: flex;
+  align-items: center;
+  /* a long purpose goes onto a second line inside its cell, never widens it */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sgn-row > span:first-child {
+  border-left: none;
+}
+.sgn-row--head > span {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: #4b4d50;
+}
+.sgn-hand {
+  font-family: var(--hand);
+  font-size: 23px;
+  line-height: 1;
+  color: #1c2747;
+}
+/* the others' hands: patrol unit 12 (round, upright), Ellis (brush, fast), anyone else (blunt) */
+.sgn-row--gaegu .sgn-hand {
+  font-family: 'Gaegu', var(--hand);
+  font-size: 19px;
+  color: #2a2a2e;
+}
+.sgn-row--brush .sgn-hand {
+  font-family: 'Nanum Brush Script', var(--hand);
+  font-size: 24px;
+  color: #141a30;
+}
+.sgn-row--gamja .sgn-hand {
+  font-family: 'Gamja Flower', var(--hand);
+  font-size: 19px;
+  color: #303744;
+}
+.sgn-hand--sig {
+  font-style: italic;
+}
+.sgn-sign img {
+  max-width: 100%;
+  max-height: 48px;
+}
+.sgn-sign--pad {
+  position: relative;
+  padding: 0 !important;
+}
+.sgn-pad {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  background: rgba(255, 250, 220, 0.35);
+  outline: 1px dashed rgba(28, 39, 71, 0.45);
+  outline-offset: -4px;
+}
+.sgn-here {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(28, 39, 71, 0.55);
+}
+.sgn.is-inked .sgn-here {
+  display: none;
+}
+.sgn-note {
+  min-height: 18px;
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #7a1f1a;
+}
+/* beside the sheet, at its foot: the hint and the buttons */
+/* the buttons stand right of the sheet, halfway down (clear of the HUD in the bottom corner; 2026-12-16) */
+.sgn-foot {
+  position: absolute;
+  left: calc(100% + 18px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 170px;
+}
+.sgn-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.sgn-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.sgn-btn {
+  padding: 9px 18px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--text, #d8d4c8);
+  background: rgba(8, 11, 12, 0.9);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.sgn-btn:hover:not(:disabled) {
+  border-color: #c9c2a8;
+}
+.sgn-btn--main {
+  border-color: #8a2a22;
+}
+.sgn-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

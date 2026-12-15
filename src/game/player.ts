@@ -50,6 +50,14 @@ export class Player {
   canLook = true;
   colliders: Collider[] = [];
   surfaces: SurfaceZone[] = [];
+  /**
+   * Floor height under the player (CHAPTER 02: the stairwell). Given the spot and the height the player stands at
+   * now, the floor there, or null where there is no floor within a step (a drop, the next storey's landing): the
+   * move is refused. Left null, the floor is flat at 0 (CHAPTER 01, where nothing changes).
+   */
+  floorAt: ((x: number, z: number, y: number) => number | null) | null = null;
+  /** Height of the floor the player stands on (smoothed); 0 on flat levels. */
+  floorY = 0;
   onStep: (surface: Surface, strength: number) => void = () => {};
 
   private held = new Set<string>();
@@ -179,8 +187,9 @@ export class Player {
     this.held.clear();
   }
 
-  place(x: number, z: number, yaw: number, pitch = 0): void {
+  place(x: number, z: number, yaw: number, pitch = 0, floorY = this.floorY): void {
     this.pos.set(x, z);
+    this.floorY = floorY;
     this.yaw = yaw;
     this.pitch = pitch;
     this.sync(0);
@@ -246,6 +255,10 @@ export class Player {
     this.moveAxis(mx, 0);
     this.moveAxis(0, mz);
     const moved = this.pos.distanceTo(before);
+    if (this.floorAt) {
+      const fy = this.floorAt(this.pos.x, this.pos.y, this.floorY);
+      if (fy !== null) this.floorY += (fy - this.floorY) * Math.min(1, dt * 14);
+    }
 
     // footsteps every ~0.68 m (longer strides when running)
     if (moved > 0) {
@@ -272,7 +285,7 @@ export class Player {
   private sync(bobAmount: number): void {
     const by = bobAmount ? Math.abs(Math.sin(this.bob)) * 0.028 * bobAmount : 0;
     const bx = bobAmount ? Math.cos(this.bob) * 0.012 * bobAmount : 0;
-    this.camera.position.set(this.pos.x + Math.cos(this.yaw) * bx, this.eye + by, this.pos.y - Math.sin(this.yaw) * bx);
+    this.camera.position.set(this.pos.x + Math.cos(this.yaw) * bx, this.floorY + this.eye + by, this.pos.y - Math.sin(this.yaw) * bx);
     this.camera.rotation.set(this.pitch, this.yaw, bobAmount ? Math.cos(this.bob) * 0.003 : 0);
   }
 
@@ -287,6 +300,8 @@ export class Player {
       if (dx) x = dx > 0 ? c.minX - RADIUS - 1e-4 : c.maxX + RADIUS + 1e-4;
       if (dz) z = dz > 0 ? c.minZ - RADIUS - 1e-4 : c.maxZ + RADIUS + 1e-4;
     }
+    // no floor there at this height (a drop, another storey): the step is not taken
+    if (this.floorAt && this.floorAt(x, z, this.floorY) === null) return;
     this.pos.set(x, z);
   }
 

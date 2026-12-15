@@ -20,6 +20,14 @@ export interface GameAmbience {
   stop(fade?: number): void;
 }
 
+/** CHAPTER 02's bed: one set of layers whose mix follows the place (see AudioEngine.startCh02Ambience). */
+export type Ch02Place = 'building' | 'street' | 'car' | 'station' | 'quiet';
+export interface Ch02Ambience extends GameAmbience {
+  setPlace(p: Ch02Place, sec?: number): void;
+  /** The car: 0 idling .. 1 cruising (engine pitch and road noise). */
+  setDrive(v: number): void;
+}
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Minimum gap between two focus ticks; faster requests collapse into one. */
 const MOVE_COOLDOWN_MS = 90;
@@ -896,6 +904,11 @@ class AudioEngine {
 
   /** Long-running bed for playable scenes: drone, room tone, unease, far events. */
   startGameAmbience(): GameAmbience {
+    return this.startGameAmbienceCore(true);
+  }
+
+  /** The bed itself; CHAPTER 02 leaves the room tone, the tube and the building's sounds to its place layers. */
+  private startGameAmbienceCore(withRoom = true): GameAmbience {
     const ctx = this.ctx;
     if (!ctx) return { setTension() {}, duck() {}, stop() {} };
     const t0 = ctx.currentTime;
@@ -941,7 +954,7 @@ class AudioEngine {
     rF.type = 'lowpass';
     rF.frequency.value = 280;
     const rG = ctx.createGain();
-    rG.gain.value = 0.03;
+    rG.gain.value = withRoom ? 0.03 : 0;
     room.connect(rF).connect(rG).connect(out);
     room.start();
     nodes.push(room, rF, rG);
@@ -975,7 +988,7 @@ class AudioEngine {
     hF.frequency.value = 240;
     hF.Q.value = 3;
     const hG = ctx.createGain();
-    hG.gain.value = 0.006;
+    hG.gain.value = withRoom ? 0.006 : 0;
     hum.connect(hF).connect(hG).connect(out);
     hum.start();
     nodes.push(hum, hF, hG);
@@ -989,9 +1002,9 @@ class AudioEngine {
       timers.push(id);
     };
     every(() => this.distantThud(), 30, 65);
-    every(() => this.pipeGroan(), 40, 80);
+    if (withRoom) every(() => this.pipeGroan(), 40, 80);
     every(() => this.distantMurmur(), 55, 110);
-    every(() => this.creak(), 18, 40);
+    if (withRoom) every(() => this.creak(), 18, 40);
 
     return {
       setTension: (v: number) => {
@@ -1026,6 +1039,220 @@ class AudioEngine {
         }, fade * 1000 + 300);
       },
     };
+  }
+
+  /**
+   * CHAPTER 02 (code-built, no recordings): the same drone and unease as CHAPTER 01 under four place layers that
+   * cross-fade as Aaron moves: a stairwell's tone and a fluorescent hum (building, station), wind and a far city
+   * (street), an engine, tyres on a wet road and the heater (car).
+   */
+  startCh02Ambience(): Ch02Ambience {
+    const ctx = this.ctx;
+    if (!ctx) return { setTension() {}, duck() {}, stop() {}, setPlace() {}, setDrive() {} };
+    const base = this.startGameAmbienceCore(false);
+    const t0 = ctx.currentTime;
+    const nodes: AudioNode[] = [];
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.exponentialRampToValueAtTime(1, t0 + 3);
+    out.connect(this.buses.ambience);
+    nodes.push(out);
+    const layer = () => {
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      g.connect(out);
+      nodes.push(g);
+      return g;
+    };
+    const room = layer();
+    const street = layer();
+    const car = layer();
+    const office = layer();
+    // building: low room tone and a tube
+    {
+      const n = this.noiseSource(true);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 240;
+      const g = ctx.createGain();
+      g.gain.value = 0.035;
+      n.connect(f).connect(g).connect(room);
+      n.start();
+      const hum = ctx.createOscillator();
+      hum.type = 'sawtooth';
+      hum.frequency.value = 120;
+      const hf = ctx.createBiquadFilter();
+      hf.type = 'bandpass';
+      hf.frequency.value = 240;
+      hf.Q.value = 4;
+      const hg = ctx.createGain();
+      hg.gain.value = 0.006;
+      hum.connect(hf).connect(hg).connect(room);
+      hum.start();
+      nodes.push(n, f, g, hum, hf, hg);
+    }
+    // street: wind (a slowly moving band) and the far city
+    {
+      const n = this.noiseSource(true);
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 500;
+      f.Q.value = 0.7;
+      const g = ctx.createGain();
+      g.gain.value = 0.05;
+      n.connect(f).connect(g).connect(street);
+      n.start();
+      const city = this.noiseSource(true);
+      const cf = ctx.createBiquadFilter();
+      cf.type = 'lowpass';
+      cf.frequency.value = 160;
+      const cg = ctx.createGain();
+      cg.gain.value = 0.05;
+      city.connect(cf).connect(cg).connect(street);
+      city.start();
+      nodes.push(n, f, g, city, cf, cg, this.slowLfo(0.07, 260, f.frequency), this.slowLfo(0.05, 0.02, g.gain));
+    }
+    // car: engine (two partials through a low-pass), tyres, heater fan
+    const eng: OscillatorNode[] = [];
+    const roadG = ctx.createGain();
+    roadG.gain.value = 0.02;
+    {
+      const ef = ctx.createBiquadFilter();
+      ef.type = 'lowpass';
+      ef.frequency.value = 180;
+      const eg = ctx.createGain();
+      eg.gain.value = 0.09;
+      ef.connect(eg).connect(car);
+      for (const [mult, type] of [
+        [1, 'sawtooth'],
+        [2, 'triangle'],
+      ] as const) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = 32 * mult;
+        o.connect(ef);
+        o.start();
+        eng.push(o);
+        nodes.push(o);
+      }
+      const road = this.noiseSource(true);
+      const rf = ctx.createBiquadFilter();
+      rf.type = 'lowpass';
+      rf.frequency.value = 420;
+      road.connect(rf).connect(roadG).connect(car);
+      road.start();
+      const fan = this.noiseSource(true);
+      const ff = ctx.createBiquadFilter();
+      ff.type = 'bandpass';
+      ff.frequency.value = 1400;
+      ff.Q.value = 0.8;
+      const fg = ctx.createGain();
+      fg.gain.value = 0.008;
+      fan.connect(ff).connect(fg).connect(car);
+      fan.start();
+      nodes.push(ef, eg, road, rf, roadG, fan, ff, fg);
+    }
+    // station: office tone, a brighter hum, the heating
+    {
+      const n = this.noiseSource(true);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 420;
+      const g = ctx.createGain();
+      g.gain.value = 0.03;
+      n.connect(f).connect(g).connect(office);
+      n.start();
+      const hum = ctx.createOscillator();
+      hum.type = 'square';
+      hum.frequency.value = 120;
+      const hf = ctx.createBiquadFilter();
+      hf.type = 'bandpass';
+      hf.frequency.value = 360;
+      hf.Q.value = 5;
+      const hg = ctx.createGain();
+      hg.gain.value = 0.004;
+      hum.connect(hf).connect(hg).connect(office);
+      hum.start();
+      nodes.push(n, f, g, hum, hf, hg);
+    }
+    const levels: Record<Ch02Place, [number, number, number, number]> = {
+      building: [1, 0.12, 0, 0],
+      street: [0, 1, 0, 0],
+      car: [0, 0.25, 1, 0],
+      station: [0, 0, 0, 1],
+      quiet: [0, 0, 0, 0],
+    };
+    let alive = true;
+    const api: Ch02Ambience = {
+      setTension: (v) => base.setTension(v),
+      duck: (level, sec) => {
+        base.duck(level, sec);
+        if (!alive) return;
+        const now = ctx.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
+        out.gain.setTargetAtTime(Math.max(0.0001, level), now, sec / 3);
+      },
+      setPlace: (p, sec = 1.2) => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        [room, street, car, office].forEach((g, i) => {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+          g.gain.setTargetAtTime(Math.max(0.0001, levels[p][i]), now, sec / 3);
+        });
+      },
+      setDrive: (v) => {
+        if (!alive) return;
+        const k = Math.max(0, Math.min(1, v));
+        const now = ctx.currentTime;
+        eng.forEach((o, i) => o.frequency.setTargetAtTime((32 + 26 * k) * (i + 1), now, 0.8));
+        roadG.gain.setTargetAtTime(0.02 + 0.16 * k, now, 0.8);
+      },
+      stop: (fade = 1.2) => {
+        base.stop(fade);
+        if (!alive) return;
+        alive = false;
+        const now = ctx.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
+        out.gain.setTargetAtTime(0.0001, now, fade / 4);
+        window.setTimeout(() => {
+          nodes.forEach((n) => {
+            if (n instanceof AudioScheduledSourceNode) n.stop();
+            n.disconnect();
+          });
+        }, fade * 1000 + 300);
+      },
+    };
+    return api;
+  }
+
+  /** A door: the latch, the swing, and it settling in its frame. `heavy` for a steel or a front door. */
+  door(heavy = false): void {
+    if (!this.ctx || !this.cool('door', 300)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1800, 6, 0.04, 0.05);
+    this.grain(t + 0.05, heavy ? 420 : 620, 2, heavy ? 0.5 : 0.35, heavy ? 0.04 : 0.025, 0.08);
+    this.tone(t + (heavy ? 0.55 : 0.4), 'sine', heavy ? 70 : 110, heavy ? 50 : 80, 0.18, heavy ? 0.08 : 0.04, 400);
+    this.grain(t + (heavy ? 0.56 : 0.41), 1300, 5, 0.05, 0.03);
+  }
+
+  /** A car door: the handle, a heavy shut. */
+  carDoor(): void {
+    if (!this.ctx || !this.cool('carDoor', 400)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 2200, 8, 0.03, 0.04);
+    this.tone(t + 0.35, 'sine', 90, 45, 0.22, 0.14, 300);
+    this.grain(t + 0.35, 700, 2, 0.12, 0.05);
+  }
+
+  /** Paper: a page turned, a pen on a clipboard. */
+  paper(): void {
+    if (!this.ctx || !this.cool('paper', 200)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 3800, 1.2, 0.16, 0.025, 0.03);
+    this.grain(t + 0.12, 5200, 1.5, 0.1, 0.012, 0.02);
   }
 
   /** Floorboards or the building settling somewhere out of sight. */

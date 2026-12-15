@@ -10,3 +10,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/special-elite/400.css';
 import '@fontsource/nanum-gothic-coding/400.css';
 import '@fontsource/nanum-pen-script/400.css';
+// the lobby sign-in log: each person who signed it writes in a hand of their own
+import '@fontsource/gaegu/400.css';
+import '@fontsource/nanum-brush-script/400.css';
+import '@fontsource/gamja-flower/400.css';

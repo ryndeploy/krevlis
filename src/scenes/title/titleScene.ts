@@ -1,4 +1,6 @@
 import { h, input } from '../../core/stage';
+import { ch02TestRecord } from '../../chapters/ch02/testState';
+import { CH02_TEST } from '../../config';
 import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
 import { softwareRendering } from '../../render/cctv';
@@ -209,8 +211,10 @@ export class TitleScene {
     if (this.busy) return;
     this.busy = true;
     try {
+      // test builds only (config.ts): a new game starts CHAPTER 02 as if CHAPTER 01 had just ended (no opening)
+      if (CH02_TEST) this.launch(ch02TestRecord());
       // a new game writes nothing: saved slots stay as they are until the player saves over one
-      this.launch(await createNewGame(), true);
+      else this.launch(await createNewGame(), true);
     } finally {
       this.busy = false;
     }

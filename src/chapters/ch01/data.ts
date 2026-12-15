@@ -10,11 +10,15 @@ import AARON_09 from '../../assets/voice/aaron_09.mp3';
 import AARON_10 from '../../assets/voice/aaron_10.mp3';
 import AARON_11 from '../../assets/voice/aaron_11.mp3';
 import AARON_12 from '../../assets/voice/aaron_12.mp3';
+import AARON_13 from '../../assets/voice/aaron_13.mp3';
+import AARON_14 from '../../assets/voice/aaron_14.mp3';
 import ELLIS_01 from '../../assets/voice/ellis_01.mp3';
 import ELLIS_02 from '../../assets/voice/ellis_02.mp3';
 import ELLIS_03 from '../../assets/voice/ellis_03.mp3';
 import ELLIS_04 from '../../assets/voice/ellis_04.mp3';
 import ELLIS_05 from '../../assets/voice/ellis_05.mp3';
+import ELLIS_06 from '../../assets/voice/ellis_06.mp3';
+import ELLIS_07 from '../../assets/voice/ellis_07.mp3';
 import DAVID_01 from '../../assets/voice/david_01.mp3';
 import DAVID_02 from '../../assets/voice/david_02.mp3';
 import DAVID_03 from '../../assets/voice/david_03.mp3';
@@ -357,6 +361,10 @@ export const CALLERS: Record<string, CallerDef> = {
 // ------------------------------------------------------------------ objectives
 
 export const OBJECTIVES: Record<string, ObjectiveDef> = {
+  // the walk in (CHAPTER 01's longer version, config.ts CH01_EXT; 2026-12-16)
+  street: { id: 'street', text: { ko: '건물로 들어간다', en: 'Go into the building' } },
+  signin: { id: 'signin', text: { ko: '경비실 창구의 출입 기록부에 서명한다', en: 'Sign in on the scene log at the guard booth' } },
+  climb: { id: 'climb', text: { ko: '계단으로 3층까지 올라간다', en: 'Take the stairs up to the third floor' } },
   enter: { id: 'enter', text: { ko: '307호 현장에 들어간다', en: 'Enter apartment 307' } },
   survey: { id: 'survey', text: { ko: '현장을 조사한다 — 피해자와 단서를 확인', en: 'Survey the scene — the victim and the clues' } },
   photos: { id: 'photos', text: { ko: '현장 사진을 데이비드에게 보낸다 — 휴대폰 메신저', en: 'Send the scene photos to David — phone messenger' } },
@@ -371,6 +379,10 @@ export const OBJECTIVES: Record<string, ObjectiveDef> = {
 // ------------------------------------------------------------------ case log
 
 export const LOG: Record<string, LogDef> = {
+  // the walk in and the first report (CHAPTER 01's longer version, config.ts CH01_EXT; 2026-12-16)
+  approach: { id: 'approach', time: '04:35', text: { ko: '웨스트 공동주택 앞 도착. 순찰 12호차 대기 중.', en: 'At West Tenements. Patrol unit 12 outside.' } },
+  signin: { id: 'signin', time: '04:37', text: { ko: '경비실 창구의 출입 기록부에 진입 서명.', en: 'Signed in on the scene log at the guard booth.' } },
+  report: { id: 'report', time: '05:05', text: { ko: '엘리스에게 현장 보고. 엘리스가 데이비드에게 전달.', en: 'Reported the scene to Ellis. She passes it to David.' } },
   arrive: { id: 'arrive', time: '04:38', text: { ko: '웨스트 공동주택 3층 도착. 307호, 출입 통제 중.', en: 'Arrived, West Tenements, 3rd floor. Apt. 307 taped off.' } },
   enter: { id: 'enter', time: '04:41', text: { ko: '현장 진입. 시신은 거실 바닥.', en: 'Entered the scene. Body on the living room floor.' } },
   scrawl: { id: 'scrawl', time: '04:43', text: { ko: '벽의 문장 확인 — 작성된 지 얼마 안 됨.', en: 'Wall writing noted — recent.' } },
@@ -531,5 +543,13 @@ export const RADIO: Record<string, Line[]> = {
     { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
     { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 팀 채팅방에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },
+  ],
+  // the longer version only (config.ts CH01_EXT): Ellis calls first when he heads out, then the report goes
+  // (2026-12-16, user request). Voiced 2026-12-16 (tools/voice_elevenlabs.py ellis_06 .. aaron_14).
+  report: [
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 위는 어때? 괜찮아?', en: "Miller. How's it up there? You okay?" }, voice: ELLIS_06 },
+    { who: 'aaron', name: N.says, text: { ko: '응. 여긴 다 봤어.', en: "Yeah. I'm done up here." }, voice: AARON_13 },
+    { who: 'aaron', name: N.says, text: { ko: '정리해서 나머지 기록도 보내줄게.', en: "I'll put it together and send you the rest of the records." }, voice: AARON_14 },
+    { who: 'radio', name: N.ellis, text: { ko: '지금 데이비드랑 얘기 중이야. 보내, 내가 넘길게.', en: "I'm talking with David right now. Send it over, I'll pass it on." }, voice: ELLIS_07 },
   ],
 };

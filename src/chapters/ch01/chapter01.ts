@@ -4,7 +4,7 @@ import { h, input, type Layer } from '../../core/stage';
 import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
-import { formatPlayTime, normalizeState, putSave, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
+import { formatPlayTime, normalizeState, putSave, SLOT_IDS, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
@@ -34,11 +34,14 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
+import { CH01_EXT } from '../../config';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
 const RAY_FAR = 2.3;
+/** The stairwell door at the corridor's south end (scene.ts, z 12.4): where the view turns for Ellis's radio. */
+const STAIR_DOOR = { x: 0, y: 1.3, z: 12.3 };
 /** Play seconds with the photo objective up and nothing sent before David texts to ask (updatePhotoNudge). */
 const PHOTO_NUDGE_S = 75;
 /** How far small props are turned toward the camera when picked up. */
@@ -151,6 +154,8 @@ export class Chapter01 implements Layer {
     private cctv: CctvView,
     private save: SaveRecord,
     private onQuit: () => void,
+    /** Set only when CHAPTER 02 is switched on (config.ts): the end card's continue button. */
+    private onNext?: (state: GameState, playTimeSec: number) => void,
   ) {
     this.st = normalizeState(save.state);
     this.playTime = save.playTimeSec;
@@ -286,6 +291,7 @@ export class Chapter01 implements Layer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.endKeyOff();
     this.cctv.stop();
     this.cctv.setShake(0, 0);
     this.dialogue.cancel();
@@ -1512,7 +1518,31 @@ export class Chapter01 implements Layer {
       await this.say([{ who: 'self', text: OBSERVATIONS.stairs.body }]);
       return;
     }
+    // the longer version (config.ts): Ellis's radio plays as he steps out of 307; if it has not yet (a save from
+    // inside the corridor), it plays here first
+    if (CH01_EXT && !this.st.flags.reported && !(await this.reportToEllis())) return;
     await this.endChapter();
+  }
+
+  /**
+   * The report to Ellis, by radio only (2026-12-16, user request: no report screen). Once the scene is done and he
+   * steps out of 307 into the corridor, he stops, the view turns to the stairwell door at the corridor's end, and
+   * Ellis radios: how is it up there; he has seen it all and will send the rest; she is with David and passes it on.
+   * True once it has played.
+   */
+  private async reportToEllis(): Promise<boolean> {
+    if (this.st.flags.reported) return true;
+    if (this.mode !== 'play' || this.reporting) return false;
+    this.reporting = true;
+    this.holdStill(true);
+    await this.turnTo(STAIR_DOOR.x, STAIR_DOOR.y, STAIR_DOOR.z, 900);
+    await this.radio('report');
+    this.reporting = false;
+    if (this.disposed) return false;
+    this.holdStill(false);
+    this.st.flags.reported = true;
+    this.addLog('report');
+    return true;
   }
 
   // ================================================================ progress lock
@@ -1592,6 +1622,8 @@ export class Chapter01 implements Layer {
   private completedObjectives(): Tx[] {
     const f = this.st.flags;
     const out: Tx[] = [];
+    // the walk in, when it was played (config.ts CH01_EXT)
+    if (f.approached) out.push(OBJECTIVES.street.text, OBJECTIVES.signin.text, OBJECTIVES.climb.text);
     if (f.entered) out.push(OBJECTIVES.enter.text);
     if (f.photosSent) out.push(OBJECTIVES.photos.text);
     if (f.david) out.push(OBJECTIVES.survey.text);
@@ -1613,6 +1645,14 @@ export class Chapter01 implements Layer {
       this.addLog('enter');
       this.setObjective();
       void this.say(LINES.enter);
+    }
+    // the longer version: out of 307 into the corridor with the scene done, Ellis radios (once)
+    if (CH01_EXT && !this.st.flags.reported && !this.reportQueued && this.mode === 'play' && !this.runningEvent && !this.dialogue.busy && p.x > -0.9 && this.canLeave()) {
+      this.reportQueued = true;
+      this.queue(async () => {
+        await this.reportToEllis();
+        this.reportQueued = false;
+      });
     }
     if (this.noahArmed && this.mode === 'play' && !this.runningEvent) {
       const eye = this.player.camera.position;
@@ -1864,11 +1904,24 @@ export class Chapter01 implements Layer {
         h('div', {}, [h('span', { i18n: 'end.optional' }), h('b', { text: `${pr.optional.have} / ${pr.optional.total}` })]),
         h('div', {}, [h('span', { i18n: 'end.time' }), h('b', { text: formatPlayTime(this.playTime) })]),
       ]),
-      h('div', { class: 'ch-end-next', i18n: 'end.next' }),
-      h('button', { class: 'ch-end-btn', type: 'button', i18n: 'end.toTitle' }),
+      h('div', { class: 'ch-end-next', i18n: this.onNext ? 'end.nextPlay' : 'end.next' }),
+      ...(this.onNext ? [h('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' })] : []),
+      h('button', { class: 'ch-end-btn ch-end-btn--title', type: 'button', i18n: 'end.toTitle' }),
     ]);
     applyI18n(this.endRoot);
-    this.endRoot.querySelector('button')!.addEventListener('click', () => void this.finishChapter());
+    this.endRoot.querySelector('.ch-end-btn--title')!.addEventListener('click', () => void this.finishChapter());
+    this.endRoot.querySelector('.ch-end-btn--next')?.addEventListener('click', () => this.nextChapter());
+    if (this.onNext) {
+      // Enter continues (the card says so); Escape is left to the title button
+      const onKey = (e: KeyboardEvent) => {
+        if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+        e.preventDefault();
+        window.removeEventListener('keydown', onKey);
+        this.nextChapter();
+      };
+      window.addEventListener('keydown', onKey);
+      this.endKeyOff = () => window.removeEventListener('keydown', onKey);
+    }
     this.stage.append(this.endRoot);
     requestAnimationFrame(() => this.endRoot?.classList.add('is-on'));
     audio.boom();
@@ -1876,8 +1929,25 @@ export class Chapter01 implements Layer {
 
   private async finishChapter(): Promise<void> {
     if (this.disposed) return;
+    this.endKeyOff();
     audio.select();
     this.onQuit();
+  }
+
+  private endKeyOff: () => void = () => {};
+  /** The report to Ellis while it is up (CH01_EXT). */
+  private reporting = false;
+  private reportQueued = false;
+  private nextStarted = false;
+
+  /** CHAPTER 02 switched on: hand the finished state over (nothing is written to a slot here). */
+  private nextChapter(): void {
+    if (this.disposed || !this.onNext || this.nextStarted) return;
+    this.nextStarted = true;
+    this.endKeyOff();
+    audio.select();
+    const state = this.buildRecord(this.save.slot ?? SLOT_IDS[0], 'end').state;
+    this.onNext(state, this.playTime);
   }
 
   // ================================================================ saving

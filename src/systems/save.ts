@@ -51,6 +51,60 @@ export interface GameState {
   radio: { id: string; at: string }[];
   /** Equipment that works in real time (flashlight on/off, battery, spare cells). Added to v3 saves; older ones get the defaults. */
   gear: GearState;
+  /**
+   * CHAPTER 02 (added 2026-12-15 within v3: an older save gets the empty value, the version stays 3). Choices made in
+   * the chapter go in `choices` (keys 'ch02.a01.street', 'ch02.a01.car'); CHAPTER 01's flags are left as they were.
+   */
+  ch02: Ch02State;
+  /**
+   * The signatures Aaron drew on the scene log at the guard booth (2026-12-16, within v3; optional, so older saves
+   * load as they are): small PNG data URLs, ink on transparent. ch01 the way in, ch02 the way out.
+   */
+  signature?: { ch01?: string; ch02?: string };
+}
+
+/** The case record Aaron files at the station (CHAPTER 02, ACT 01). */
+export interface CaseRecordState {
+  status: 'none' | 'draft' | 'submitted';
+  /** The classification picked for the case name ('homicide' | 'unattended' | 'unknown'), '' while unset. */
+  kind: string;
+  /** Field id -> evidence ids placed in it. */
+  fields: Record<string, string[]>;
+  /** Follow-up questions ticked. */
+  checks: string[];
+  /** Game clock "HH:MM" when it was submitted. */
+  submittedAt: string;
+}
+
+export interface Ch02State {
+  act: number;
+  /** Checkpoint within the act; a loaded game restarts at its start position. */
+  step: string;
+  flags: Record<string, boolean>;
+  record: CaseRecordState;
+}
+
+export function newCh02State(): Ch02State {
+  return { act: 1, step: 'stairs', flags: {}, record: { status: 'none', kind: '', fields: {}, checks: [], submittedAt: '' } };
+}
+
+function normalizeCh02(raw: unknown): Ch02State {
+  const c = newCh02State();
+  if (!raw || typeof raw !== 'object') return c;
+  const r = raw as Partial<Ch02State>;
+  if (Number.isFinite(Number(r.act))) c.act = Math.max(1, Math.floor(Number(r.act)));
+  if (typeof r.step === 'string' && r.step) c.step = r.step;
+  if (r.flags && typeof r.flags === 'object') for (const [k, v] of Object.entries(r.flags)) c.flags[k] = !!v;
+  const rec = r.record as Partial<CaseRecordState> | undefined;
+  if (rec && typeof rec === 'object') {
+    if (rec.status === 'draft' || rec.status === 'submitted') c.record.status = rec.status;
+    if (typeof rec.kind === 'string') c.record.kind = rec.kind;
+    if (rec.fields && typeof rec.fields === 'object')
+      for (const [k, v] of Object.entries(rec.fields)) if (Array.isArray(v)) c.record.fields[k] = v.filter((x): x is string => typeof x === 'string');
+    if (Array.isArray(rec.checks)) c.record.checks = rec.checks.filter((x): x is string => typeof x === 'string');
+    if (typeof rec.submittedAt === 'string') c.record.submittedAt = rec.submittedAt;
+  }
+  return c;
 }
 
 export interface InventoryEntry {
@@ -144,6 +198,7 @@ export function newGameState(): GameState {
     aaronPhone: { unlocked: true, seen: [] },
     radio: [],
     gear: newGear(),
+    ch02: newCh02State(),
   };
 }
 
@@ -170,6 +225,15 @@ export function normalizeState(raw: GameState): GameState {
   if (!Array.isArray(st.aaronPhone.seen)) st.aaronPhone.seen = [];
   if (!Array.isArray(st.radio)) st.radio = [];
   st.gear = normalizeGear((raw as Partial<GameState>).gear);
+  st.ch02 = normalizeCh02((raw as Partial<GameState>).ch02);
+  if (!st.choices || typeof st.choices !== 'object') st.choices = {};
+  // a signature is a PNG data URL or nothing: anything else is dropped
+  const sig = (raw as Partial<GameState>).signature;
+  const okSig = (v: unknown) => (typeof v === 'string' && v.startsWith('data:image/png;base64,') && v.length < 120_000 ? v : undefined);
+  const s1 = sig && typeof sig === 'object' ? okSig(sig.ch01) : undefined;
+  const s2 = sig && typeof sig === 'object' ? okSig(sig.ch02) : undefined;
+  if (s1 || s2) st.signature = { ...(s1 ? { ch01: s1 } : {}), ...(s2 ? { ch02: s2 } : {}) };
+  else delete st.signature;
   if (st.chapter === 'prologue') {
     st.chapter = 'ch01';
     st.scene = 'arrival';

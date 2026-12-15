@@ -1,5 +1,5 @@
 import { h, input, type Layer, onHover } from '../core/stage';
-import { applyI18n, getLang, t } from '../i18n';
+import { applyI18n, getLang, t, type StringKey } from '../i18n';
 import { audio } from '../systems/audio';
 import { formatPlayTime, listSaves, SLOT_IDS, type SaveRecord, type SlotId } from '../systems/save';
 import { confirmDialog, toast } from '../ui/dialog';
@@ -118,7 +118,7 @@ class SavePanel extends Panel {
         h('div', { class: 'slot-no', text: slot.slice(-1).padStart(2, '0') }),
         h('div', { class: 'slot-main' }, [
           h('div', { class: 'slot-name', text: `${t('load.slot')} ${slot.slice(-1)}` }),
-          h('div', { class: `slot-chapter${rec ? '' : ' slot-chapter--empty'}`, text: rec ? t('chapter.ch01') : t('load.empty') }),
+          h('div', { class: `slot-chapter${rec ? '' : ' slot-chapter--empty'}`, text: rec ? t(`chapter.${rec.state.chapter}` as StringKey) : t('load.empty') }),
         ]),
         rec
           ? h('div', { class: 'slot-meta' }, [h('div', { text: fmt.format(rec.updatedAt) }), h('div', { text: `${t('load.playtime')} ${formatPlayTime(rec.playTimeSec)}` })])

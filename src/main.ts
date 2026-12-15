@@ -9,10 +9,11 @@ import { CctvView } from './render/cctv';
 import { BriefingScene } from './scenes/briefing/briefingScene';
 import { OpeningScene } from './scenes/opening/openingScene';
 import { Chapter01 } from './chapters/ch01/chapter01';
+import { CH01_EXT, CH02_ENABLED } from './config';
 import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
 import { audio } from './systems/audio';
-import type { SaveRecord } from './systems/save';
+import { newCh02State, type GameState, type SaveRecord } from './systems/save';
 import { settings, TEXT_SCALE } from './systems/settings';
 
 const stage = document.getElementById('stage')!;
@@ -88,15 +89,75 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
     // the briefing has faded into solid black; keep it black from here
     setFade(1);
   }
+  await runChapter(rec);
+}
+
+/** Back to the title from inside a chapter. */
+async function quitToTitle(chapter: { dispose(): void }): Promise<void> {
+  await fade(fadeEl, 1, 900);
+  chapter.dispose();
+  await sleep(200);
+  await showTitle();
+}
+
+/**
+ * Starts the chapter a save belongs to. CHAPTER 02 runs only when the build switches it on (config.ts);
+ * otherwise every save, a ch02 one included, opens CHAPTER 01 as before.
+ */
+async function runChapter(rec: SaveRecord): Promise<void> {
+  if (CH02_ENABLED && rec.state.chapter === 'ch02') {
+    // loaded on demand: a build with CHAPTER 02 off drops this branch and the chapter's code with it
+    const { Chapter02 } = await import('./chapters/ch02/chapter02');
+    const ch2 = new Chapter02(stage, cctv, rec, () => void quitToTitle(ch2));
+    await ch2.start();
+    await sleep(START_HOLD_MS);
+    ch2.begin();
+    await fade(fadeEl, 0, START_FADE_MS);
+    return;
+  }
+  // CHAPTER 01's longer version (config.ts): a game that has not reached the third floor starts with the walk in
+  // (street, lobby, stairs); its third-floor door hands over to the corridor below, where the arrival radio plays
+  if (CH01_EXT && rec.state.chapter === 'ch01' && !rec.state.flags?.arrived && !rec.state.flags?.approached) {
+    const { Approach } = await import('./chapters/ch01/approach');
+    const walk: InstanceType<typeof Approach> = new Approach(
+      stage,
+      cctv,
+      rec,
+      () => void quitToTitle(walk),
+      (state, playTimeSec) => {
+        void (async () => {
+          await fade(fadeEl, 1, 900);
+          walk.dispose();
+          await sleep(300);
+          await runChapter({ ...rec, updatedAt: Date.now(), playTimeSec, state });
+        })();
+      },
+    );
+    await walk.start();
+    await sleep(START_HOLD_MS);
+    walk.begin();
+    await fade(fadeEl, 0, START_FADE_MS);
+    return;
+  }
   // CHAPTER 01 is the playable game; the text prologue was folded into it
-  const chapter = new Chapter01(stage, cctv, rec, () => {
-    void (async () => {
-      await fade(fadeEl, 1, 900);
-      chapter.dispose();
-      await sleep(200);
-      await showTitle();
-    })();
-  });
+  const onNext = CH02_ENABLED
+    ? (state: GameState, playTimeSec: number) => {
+        void (async () => {
+          await fade(fadeEl, 1, 900);
+          chapter.dispose();
+          await sleep(300);
+          // the slot is not written here: the player saves CHAPTER 02 when they choose to
+          const next: SaveRecord = {
+            ...rec,
+            updatedAt: Date.now(),
+            playTimeSec,
+            state: { ...state, chapter: 'ch02', scene: 'a01.stairs', player: null, ch02: newCh02State() },
+          };
+          await runChapter(next);
+        })();
+      }
+    : undefined;
+  const chapter: Chapter01 = new Chapter01(stage, cctv, rec, () => void quitToTitle(chapter), onNext);
   await chapter.start();
   // hold the black a moment after loading, then fade in slowly
   await sleep(START_HOLD_MS);

@@ -17,7 +17,9 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
       'Noto Serif KR — Google, Adobe, SIL OFL 1.1',
       'IBM Plex Mono — IBM, SIL OFL 1.1',
       'Special Elite — Astigmatic, Apache License 2.0',
-      'Nanum Gothic Coding · Nanum Pen Script — NAVER, SIL OFL 1.1',
+      'Nanum Gothic Coding · Nanum Pen Script · Nanum Brush Script — NAVER, SIL OFL 1.1',
+      'Gaegu — JIKJI SOFT, SIL OFL 1.1',
+      'Gamja Flower — YoonDesign, SIL OFL 1.1',
     ],
   },
   {

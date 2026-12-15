@@ -289,7 +289,7 @@ export const VICTIM_PHONE: PhoneData = {
       ),
       ev: 'ph_photo',
     },
-    { id: 'v-tenement', src: picTenement, album: T('스캔', 'Scans'), day: '2026-01-30', time: '02:41', caption: T('2021 겨울 · 마당', 'Winter 2021 · courtyard'), detail: T('같은 날 같은 마당. 사람은 없다.', 'The same courtyard, the same day. Nobody in it.') },
+    { id: 'v-tenement', src: picTenement, album: T('스캔', 'Scans'), day: '2026-01-30', time: '02:41', caption: T('2021 겨울 · 마당', 'Winter 2021 · courtyard'), detail: T('같은 날 같은 마당. 눈이 수북하다.', 'The same courtyard, the same day. Snow piled deep.') },
     {
       id: 'v-chain',
       src: picChain,

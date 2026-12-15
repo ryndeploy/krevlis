@@ -1,0 +1,67 @@
+import type { Line } from '../../game/dialogue';
+import type { Tx } from '../../game/text';
+import type { LogRow } from '../../game/signLog';
+
+/**
+ * CHAPTER 01's longer version (config.ts CH01_EXT, 2026-12-16, user request): the walk in before the third-floor
+ * corridor (the report to Ellis before leaving is a radio call: data.ts RADIO.report). Korean and English.
+ *
+ * Kept to the same rules as the rest of the game:
+ * - No new silent thoughts ('self' lines): what Aaron sees is a short note on the thing's state.
+ * - Everyone speaks English; new lines have no recordings yet and show as subtitles only.
+ * - Ellis's arrival radio stays where it was: it plays as the corridor fades in (chapter01.ts begin()).
+ * - The scene log matches CHAPTER 02's (E-16): 04:29 patrol 12, 04:33-04:36 Ellis, 04:38 Miller in.
+ * - Nothing here settles an undecided point.
+ */
+
+const N = {
+  says: { ko: '에런', en: 'Aaron' },
+  guard: { ko: '경비', en: 'Guard' },
+} satisfies Record<string, Tx>;
+
+/** The clock at each beat of the walk in (fixed, like CHAPTER 02's). */
+export const APPROACH_CLOCK = { street: '04:35', lobby: '04:36', signed: '04:37' };
+
+export const APPROACH_NOTES: Record<string, { name: Tx; body: Tx }> = {
+  patrol: { name: { ko: '순찰차', en: 'Patrol car' }, body: { ko: '12호차. 경광등만 켜 두고 비어 있다.', en: 'Unit 12. Lights on, nobody in it.' } },
+  ellisCar: { name: { ko: '엘리스의 차', en: "Ellis's car" }, body: { ko: '잠겨 있다. 앞유리에 눈이 얇게 앉았다.', en: 'Locked. A thin layer of snow on the windshield.' } },
+  door2f: { name: { ko: '2층 복도 문', en: '2nd floor door' }, body: { ko: '잠기지 않았다. 유리창 너머로 불 켜진 복도가 보인다.', en: 'Not locked. A lit hallway beyond the wire glass.' } },
+  basement: { name: { ko: '지하실 문', en: 'Basement door' }, body: { ko: '잠겨 있다. 문틀에 낡은 스티커: "CAM 03".', en: 'Locked. An old sticker on the frame: "CAM 03".' } },
+  sceneLog: {
+    name: { ko: '현장 출입 기록부', en: 'Scene log' },
+    body: {
+      ko: '04:29 순찰 12호차 2명 도착, 체인 절단\n04:33 엘리스 형사 진입 — 04:36 퇴장\n04:38 A. 밀러 형사 진입 (본인 서명)',
+      en: '04:29 Patrol unit 12, two officers, chain cut\n04:33 Det. Ellis in — 04:36 out\n04:38 Det. A. Miller in (signed)',
+    },
+  },
+};
+
+/**
+ * The scene log at the guard booth (game/signLog.ts): the entries before him, and his own row, written in as the
+ * page comes up; he draws the signature. CHAPTER 02 (E-16) shows the same rows with his way out added.
+ */
+export const LOG_ROWS: LogRow[] = [
+  { time: '04:29', name: { ko: '순찰 12호차 2명', en: 'Patrol unit 12 (2)' }, unit: { ko: '순찰대', en: 'Patrol' }, purpose: { ko: '도착, 현관 체인 절단', en: 'Arrived, chain cut' }, sign: { hand: 'Unit 12' }, pen: 'gaegu' },
+  { time: '04:33', name: { ko: '엘리스', en: 'Ellis' }, unit: { ko: '강력계', en: 'Homicide' }, purpose: { ko: '진입 — 04:36 퇴장', en: 'In — out 04:36' }, sign: { hand: 'Ellis' }, pen: 'brush' },
+];
+
+export const APPROACH_LOG: { rows: LogRow[]; mine: LogRow } = {
+  rows: LOG_ROWS,
+  mine: { time: '04:38', name: { ko: 'A. 밀러', en: 'A. Miller' }, unit: { ko: '강력계', en: 'Homicide' }, purpose: { ko: '현장 조사(307호)', en: 'Scene, apt. 307' } },
+};
+
+export const APPROACH_LINES = {
+  officerIn: [
+    { who: 'npc', name: N.guard, text: { ko: '형사님. 시각이랑 용건 적으시고 서명 부탁드립니다.', en: 'Detective. Time, purpose, and your signature, please.' } },
+  ] satisfies Line[],
+  // after the signature (the booth's guard, behind the glass; 2026-12-16: Aaron no longer reads the time out)
+  guardAfter: [
+    { who: 'npc', name: N.guard, text: { ko: '307호는 3층입니다. 12호차 두 명이랑 엘리스 형사님만 올라갔다 내려왔습니다.', en: "307's on three. Only unit twelve and Detective Ellis have been up, and they came back down." } },
+    { who: 'aaron', name: N.says, text: { ko: '엘리스는?', en: "Where's Ellis?" } },
+    { who: 'npc', name: N.guard, text: { ko: '목격자 만나고 계십니다. 올라가시면 무전 주실 겁니다.', en: "With a witness. She'll radio you when you're up." } },
+    { who: 'aaron', name: N.says, text: { ko: '고마워요.', en: 'Thanks.' } },
+  ] satisfies Line[],
+  officerStop: [{ who: 'npc', name: N.guard, text: { ko: '형사님, 출입 기록부 먼저요.', en: 'Detective — the log first.' } }] satisfies Line[],
+};
+
+
