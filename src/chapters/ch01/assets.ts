@@ -15,11 +15,14 @@ export const CH01_ASSETS: AssetDef[] = [
   { id: 'furn-bath', file: 'furniture_bath.glb', placeholder: false, replaces: 'bath' },
   // two-door fridge: doors are DOOR_* nodes with the origin on the hinge, food is ITEM_* (props.ts bindModel)
   { id: 'fridge', file: 'fridge_ch01.glb', placeholder: false, replaces: 'fridge' },
-  // bedroom door (open into the bedroom), bathroom door (open into the living room), casings, shoe cabinet, shoes
+  // bedroom door (open into the bedroom), bathroom door (open into the living room), casings, shoe cabinet
   { id: 'furn-doors', file: 'furniture_doors.glb', placeholder: false },
   // small props built at their origin as PROP_<id> (recorder, cups, phone, ID card, photo, lamp, newspapers);
   // the game clones each into the code prop's place and paints its SKIN_* planes (props.ts swapInProps)
   { id: 'props', file: 'props_ch01.glb', placeholder: false },
+  // Nathan's work boots by the front door and the sneakers he toed off by the sofa (tools/blender/shoes_ch01.py):
+  // a pair each, left and right, standing on the floor / the rug. Shoes stay on in this home: no slippers.
+  { id: 'shoes', file: 'shoes_ch01.glb', placeholder: false },
   // loose pieces that fill the empty corners; they replace nothing
   { id: 'furn-extra', file: 'furniture_extra.glb', placeholder: false },
 ];

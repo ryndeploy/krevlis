@@ -622,9 +622,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
     placeBlood(L, { kind: 'contact', surface: 'fabric', w: 0.14, h: 0.1, seed: 9, dir: -Math.PI / 2, age: 0.7, amount: 0.6 }, 'up', [-3.78, 0.6, 4.99]);
     placeBlood(L, { kind: 'spatter', surface: 'paint', w: 0.6, h: 0.4, seed: 10, dir: -0.2, age: 0.6, amount: 0.5 }, '+z', [-1.95, 0.42, 1.07]);
   }
-  // shoes and a coat hook by the door
-  L.box([-1.55, 0, 1.25], [-1.3, 0.1, 1.38], black);
-  L.box([-1.6, 0, 1.42], [-1.35, 0.1, 1.55], black);
+  // a coat hook by the door. No slippers and no row of shoes: Nathan's is an American home where shoes stay
+  // on indoors (2026-12-16). His work boots by the door and the sneakers by the sofa are models
+  // (tools/blender/shoes_ch01.py -> shoes_ch01.glb).
   // coat hook rail on the wall; the coat on its hanger comes from the Blender doors set (furniture_doors.glb,
   // coat_* in tools/blender/furniture_ch01.py, 2026-12-14: it was a flat code silhouette here)
   L.box([-1.2, 1.7, 4.02], [-1.16, 1.72, 4.38], metal, { shadow: false });

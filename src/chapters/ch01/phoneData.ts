@@ -307,7 +307,7 @@ export const VICTIM_PHONE: PhoneData = {
       day: YDAY,
       time: '23:50',
       length: 40,
-      transcript: T('…그 사람이 웃으면서 들어왔어. 신발도 안 벗고. 문은 내가 잠갔다. 내가 잠갔어.', "…He came in smiling. Didn't even take his shoes off. I locked the door. I locked it."),
+      transcript: T('…그 사람이 웃으면서 들어왔어. 발도 안 닦고. 문은 내가 잠갔다. 내가 잠갔어.', "…He came in smiling. Didn't even wipe his feet. I locked the door. I locked it."),
       ev: 'ph_voice',
     },
   ],

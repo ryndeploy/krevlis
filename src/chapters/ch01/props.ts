@@ -251,6 +251,20 @@ export interface ScrawlFlow {
    */
   seen: { value: number };
 }
+
+/** Is there letter ink (alpha > 60) within `rad` px of (x, y)? Samples a coarse grid. */
+function nearInk(alpha: Uint8ClampedArray, w: number, h: number, x: number, y: number, rad: number): boolean {
+  for (let dy = -rad; dy <= rad; dy += 4)
+    for (let dx = -rad; dx <= rad; dx += 4) {
+      if (dx * dx + dy * dy > rad * rad) continue;
+      const sx = Math.round(x + dx);
+      const sy = Math.round(y + dy);
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+      if (alpha[(sy * w + sx) * 4 + 3] > 60) return true;
+    }
+  return false;
+}
+
 export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardMaterial; flow: ScrawlFlow } {
   const W = SCRAWL_W;
   const H = SCRAWL_H;
@@ -290,21 +304,29 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
   };
   m.fillStyle = '#fff';
   for (const gl of glyphs) {
-    const n = Math.floor((1 - gl.t) * 3.4 + r() * 2.2);
+    // at most 2 runs a letter, near its two ends and thinner than the strokes: a run
+    // under the middle of a stroke, or two side by side, read as a vowel's legs
+    // (그 -> 구, 은 -> 유)
+    const n = Math.min(2, Math.floor((1 - gl.t) * 3.4 + r() * 2.2));
     const yMin = Math.round(gl.by - size * 0.8);
     const yMax = Math.min(H - 1, Math.round(gl.by + size * 0.3));
+    const taken: number[] = [];
+    const gap = (gl.x1 - gl.x0) * 0.5;
     for (let k = 0; k < n; k++) {
-      // a column of this glyph that has a stroke in it
+      // a column of this glyph that has a stroke in it, away from this letter's other runs
       let dx = 0;
       let foot = -1;
       for (let tries = 0; tries < 10 && foot < 0; tries++) {
-        dx = gl.x0 + (gl.x1 - gl.x0) * (0.15 + r() * 0.7);
+        const u = r();
+        dx = gl.x0 + (gl.x1 - gl.x0) * (u < 0.5 ? 0.12 + u * 0.44 : 0.66 + (u - 0.5) * 0.44); // never the middle
+        if (taken.some((tx) => Math.abs(tx - dx) < gap)) continue;
         foot = strokeFoot(letters, W, dx, yMin, yMax);
       }
       if (foot < 0) continue;
+      taken.push(dx);
       const dy = foot - 3;
       const delay = Math.min(1, gl.t * 0.55 + r() * 0.45);
-      const w0 = (7 + r() * 8) * (1 - 0.4 * gl.t) * (k === 0 ? 1.25 : 1);
+      const w0 = (4.5 + r() * 4.5) * (1 - 0.4 * gl.t) * (k === 0 ? 1.2 : 1);
       const len = Math.min(H - dy - 30, (90 + r() * 560) * (1 - gl.t * 0.5), RUN_MAX - 24);
       const pause = r() * len;
       const ph = r() * 6;
@@ -335,8 +357,12 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
     const rad = r() < 0.85 ? 1 + r() * 3.5 : 6 + r() * 10;
     m.globalAlpha = rad > 5 ? 0.25 + r() * 0.3 : 0.6 + r() * 0.4;
     const ang = r() * Math.PI;
+    const stretch = 1 + r() * 1.5;
+    // none touching or hanging over a letter: a drop just above ㄴ closed it into ㄷ
+    // (날 -> 달). The r() calls stay the same so the rest of the wall keeps its look.
+    if (nearInk(letters, W, H, px, py, rad * stretch + 40)) continue;
     m.beginPath();
-    m.ellipse(px, py, rad * (1 + r() * 1.5), rad, ang, 0, Math.PI * 2);
+    m.ellipse(px, py, rad * stretch, rad, ang, 0, Math.PI * 2);
     m.fill();
   }
   m.globalAlpha = 1;
@@ -396,7 +422,8 @@ export function scrawlMaterial(L: LevelBuilder): { material: THREE.MeshStandardM
       const xt = (i % W) / W; // blood runs out toward the end of the line
       // runs below the words are thick, wet-laid blood: they don't break up as much
       const below = Math.min(1, Math.max(0, ((i / W) - TH * 0.6) / 60));
-      const thin = (0.15 + 0.35 * xt + 0.18 * big[i]) * (1 - 0.7 * below);
+      // (the last letters stay readable: 둬 broke apart at 0.35)
+      const thin = (0.15 + 0.25 * xt + 0.18 * big[i]) * (1 - 0.7 * below);
       // the wall's grain takes the blood unevenly: gaps where it's thin
       cov = Math.min(1, Math.max(0, (a - thin * (0.6 - wall)) / 0.35));
       cov *= 0.75 + 0.25 * Math.max(0, 1 - Math.abs(wall) * 1.4);

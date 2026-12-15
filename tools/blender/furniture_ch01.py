@@ -681,9 +681,6 @@ def fridge():
 # walnut tones that sit with the bed, desk and nightstand (WOOD_M / WOOD_D)
 DOOR_LEAF = mat("door_leaf", (0.13, 0.09, 0.065), 0.5)
 CASING = mat("door_casing", (0.09, 0.065, 0.048), 0.55)
-SHOE_BLACK = mat("shoe_leather", (0.03, 0.025, 0.02), 0.45)
-SHOE_GREY = mat("sneaker_grey", (0.18, 0.18, 0.17), 0.85)
-SOLE = mat("rubber_sole", (0.25, 0.24, 0.22), 0.9)
 
 
 def casing_x(name, x, z0, z1, h):
@@ -716,19 +713,6 @@ def lever(name, x, y, z, along_x):
             part(f"{name}_bar_{k}", (x + bar - 0.008, y - 0.008, z), (x + bar + 0.008, y + 0.008, z + 0.11), METAL, bevel=0.004)
 
 
-def shoe(name, x, z, ang, m, length=0.28):
-    """One shoe: sole, upper and a lower toe, turned about game Y by ang."""
-    root = empty(name, (x, 0.0, z))
-    bpy.context.view_layer.update()
-    hl = length / 2
-    hang(part(name + "_sole", (x - 0.05, 0.0, z - hl), (x + 0.05, 0.025, z + hl), SOLE, bevel=0.01), root)
-    hang(part(name + "_upper", (x - 0.045, 0.025, z - hl + 0.02), (x + 0.045, 0.1, z + 0.02), m, bevel=0.03), root)
-    hang(part(name + "_toe", (x - 0.043, 0.025, z + 0.02), (x + 0.043, 0.065, z + hl - 0.005), m, bevel=0.025), root)
-    # parts were hung while the empty was unturned; turning it now turns the whole shoe about its centre
-    root.rotation_euler = (0, 0, ang)
-    return root
-
-
 def doors():
     # bedroom door: opening x -3.4 .. -2.5 in the wall z 1.0; hinged on the west jamb, opened 90 degrees
     # into the bedroom so the leaf stands along x = -3.4 (z 1.0 -> 0.12), clear of the walkway
@@ -759,7 +743,7 @@ def doors():
         part(f"bath_door_hinge_{k}", (-6.0, y, 2.50), (-5.975, y + 0.09, 2.55), METAL, bevel=0.002)
     collider("bath_door", (-6.0, 0.0, 2.50), (-5.22, 2.03, 2.55))
 
-    # entryway: shoe cabinet against the east wall, south of the open front door, and shoes by the door
+    # entryway: shoe cabinet against the east wall, south of the open front door
     part("shoe_cabinet", (-1.55, 0.06, 3.65), (-1.20, 1.0, 4.6), WOOD_M, bevel=0.008)
     part("shoe_cabinet_plinth", (-1.52, 0.0, 3.68), (-1.22, 0.06, 4.57), BLACK, bevel=0.0)
     part("shoe_cabinet_top", (-1.57, 1.0, 3.63), (-1.19, 1.03, 4.62), WOOD_D, bevel=0.004)
@@ -772,10 +756,7 @@ def doors():
         for j in range(4):
             part(f"shoe_cabinet_vent_{k}_{j}", (-1.562, 0.8 + j * 0.03, z0), (-1.558, 0.81 + j * 0.03, z0 + 0.29), BLACK, bevel=0.0)
     collider("shoe_cabinet", (-1.57, 0.0, 3.63), (-1.19, 1.03, 4.62))
-    # the victim's shoes on the floor just north of the doorway, toes to the wall, clear of the blood trail
-    for k, (x, z, a, m) in enumerate(((-1.42, 2.22, 0.05, SHOE_BLACK), (-1.42, 2.36, -0.04, SHOE_BLACK),
-                                      (-1.75, 2.10, 0.5, SHOE_GREY), (-1.80, 2.24, 0.42, SHOE_GREY))):
-        shoe(f"shoe_{k}", x, z, a + math.pi / 2, m)
+    # the shoes are modelled on their own now (tools/blender/shoes_ch01.py -> shoes_ch01.glb, 2026-12-16)
     coat()
     return "furniture_doors.glb"
 
@@ -1190,8 +1171,12 @@ def props():
 
 
 SETS = [bedroom, living, kitchen, bath, extras, fridge, doors, props]
+# --only doors,props: rebuild just those sets (the others stay as they are on disk)
+ONLY = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
 
 for build in SETS:
+    if ONLY and build.__name__ not in ONLY:
+        continue
     clean()
     fname = build()
     export(OUTDIR.rstrip("/\\") + "/" + fname)

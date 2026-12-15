@@ -188,8 +188,8 @@ EVIDENCE.push(
     name: { ko: '음성 메모 3 (0:40)', en: 'Voice memo 3 (0:40)' },
     summary: { ko: '"문은 내가 잠갔다. 내가 잠갔어."', en: '"I locked the door. I locked it."' },
     detail: {
-      ko: '피해자가 남긴 음성 메모. 어젯밤 23:50경.\n"…그 사람이 웃으면서 들어왔어. 신발도 안 벗고. 문은 내가 잠갔다. 내가 잠갔어."\n목소리는 떨리지만 또렷하다. 마지막 몇 초는 잡음에 묻혀 있다.',
-      en: 'A voice memo he left, around 23:50 last night.\n"…He came in smiling. Didn\'t even take his shoes off. I locked the door. I locked it."\nThe voice shakes but is clear. The last few seconds are lost in noise.',
+      ko: '피해자가 남긴 음성 메모. 어젯밤 23:50경.\n"…그 사람이 웃으면서 들어왔어. 발도 안 닦고. 문은 내가 잠갔다. 내가 잠갔어."\n목소리는 떨리지만 또렷하다. 마지막 몇 초는 잡음에 묻혀 있다.',
+      en: 'A voice memo he left, around 23:50 last night.\n"…He came in smiling. Didn\'t even wipe his feet. I locked the door. I locked it."\nThe voice shakes but is clear. The last few seconds are lost in noise.',
     },
   },
   {
