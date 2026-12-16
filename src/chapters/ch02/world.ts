@@ -4,6 +4,7 @@ import type { Quality } from '../../systems/settings';
 import { concreteTexture, floorTexture, tileTexture } from '../../render/textures';
 import { makeTape, plainPaint, tapeTex } from '../ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
+import { lobbyBoard } from './lobbyBoard';
 import { buildTenement, groundMats } from './tenement';
 
 /**
@@ -207,11 +208,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const LH = 3.2;
   // shaft walls (x 0..4.4, z 0..6), one tall slab each, the lobby opening cut at the bottom of the west wall
   L.wall(4.4, 0, 4.4, 6, TOP, wallMat);
-  // the back wall has a gap at x 0.2..1.0 for the basement corridor. Colliders have no height, so the gap piece is a
-  // plain box (no collider): the corridor runs under it (its foot is at y 0, the corridor is at y -3) (2026-12-16)
-  L.wall(0, 6, 0.2, 6, TOP, wallMat);
-  L.wall(1.0, 6, 4.4, 6, TOP, wallMat);
-  L.box([0.2, 0, 5.93], [1.0, TOP, 6.07], wallMat, { shadow: false });
+  L.wall(0, 6, 4.4, 6, TOP, wallMat);
   // the shaft's west wall between the lobby's wall (z 1.6..5, up to the lobby ceiling LH) is split at LH: two solid
   // faces in the same plane flicker (z-fight), so the shaft starts above the lobby's ceiling there (2026-12-16, user report)
   L.wall(0, 5, 0, 6, TOP, wallMat);
@@ -431,9 +428,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.plane(0, 4.4, 4.4, 6, B1, concreteDark);
   L.wall(0, 4.4, 0, 6, -B1, wallMat, 0.14, B1);
   L.wall(4.4, 4.4, 4.4, 6, -B1, wallMat, 0.14, B1);
-  // the back wall is open at x 0.2..1.0: the corridor from the lobby's BASEMENT door comes in there
-  L.wall(0, 6, 0.2, 6, -B1, wallMat, 0.14, B1);
-  L.wall(1.0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
+  L.wall(0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
   patches.push({ minX: 0, maxX: 4.4, minZ: 4.4, maxZ: 6, y: () => B1 });
   // elevator bank on the back wall (z 5.93 is the hall face): frame, doors, call button, floor indicator
   const elevIron = L.mat({ color: 0x5c5f5e, roughness: 0.4, metalness: 0.7 });
@@ -448,39 +443,6 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([1.6, -0.55, 5.9], [2.1, -0.45, 5.93], indicator, { shadow: false });
   lamp(3.6, -2.5, 2.8, true);
 
-  // ---- the basement corridor (2026-12-16, user request): the lobby's BASEMENT door (x -2.6..-1.7, in the lobby's south
-  // wall z 5) opens onto a landing, a 10-step stair down to B1 (y -3), then a ~6 m corridor (z 8..9.6) that turns north
-  // (x 0.2..1.0) into the B1 hall's back wall. The existing stair to B1 from the 1F landing is untouched.
-  const CB = 8.0; // corridor's north line (the stair foot and the turn)
-  const CE = 9.6; // corridor's south wall
-  const stairTop = 5.6; // the landing's far edge: the stair starts here, at y 0
-  const cRUN = (CB - stairTop) / 10;
-  for (let i = 0; i < 10; i++) {
-    const z0 = stairTop + i * cRUN;
-    const top = -(i + 1) * B1_RISE;
-    L.box([-2.6, top - 0.3, z0], [-1.7, top, z0 + cRUN], stepMat);
-    L.box([-2.6, top - 0.01, z0], [-1.7, top + 0.005, z0 + 0.035], edge, { shadow: false });
-  }
-  // landing outside the door, level with the lobby floor
-  L.box([-2.6, -0.22, 5.0], [-1.7, 0, stairTop], stepMat);
-  patches.push({ minX: -2.6, maxX: -1.7, minZ: 5.0, maxZ: stairTop, y: () => 0 });
-  patches.push({ minX: -2.6, maxX: -1.7, minZ: stairTop, maxZ: CB, y: (_x, z) => (B1 * (z - stairTop)) / (CB - stairTop) });
-  // corridor floor (main leg x -2.6..1.0, z CB..CE; turn leg x 0.2..1.0, z 6..CB) at B1
-  patches.push({ minX: -2.6, maxX: 1.0, minZ: CB, maxZ: CE, y: () => B1 });
-  patches.push({ minX: 0.2, maxX: 1.0, minZ: 6, maxZ: CB, y: () => B1 });
-  L.plane(-2.6, CB, 1.0, CE, B1, concreteDark);
-  L.plane(0.2, 6, 1.0, CB, B1, concreteDark);
-  L.box([-2.6, -0.22, CB], [1.0, 0, CE], ceilMat, { shadow: false });
-  L.box([0.2, -0.22, 6], [1.0, 0, CB], ceilMat, { shadow: false });
-  // corridor walls, collide on the floor's height: south wall, west end (beside the stair), north wall between stair
-  // and turn, the turn's east wall and west wall
-  L.wall(-2.6, CE, 1.0, CE, -B1, wallMat, 0.14, B1);
-  L.wall(-2.6, CB, -2.6, CE, -B1, wallMat, 0.14, B1);
-  L.wall(-1.7, CB, 0.2, CB, -B1, wallMat, 0.14, B1);
-  L.wall(1.0, 6, 1.0, CB, -B1, wallMat, 0.14, B1);
-  L.wall(0.2, 6, 0.2, CB, -B1, wallMat, 0.14, B1);
-  lamp(-1.8, -0.45, CE - 0.6, true);
-  lamp(0.6, -0.45, 7.0, true);
   lamp(2.2, 4.5 + 2.2, 5.88, true, true);
   lamp(2.6, 3 + 2.4, 0.08, true);
   lamp(2.2, 1.5 + 2.2, 5.88, true);
@@ -492,10 +454,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.surface(-8, 0, -2, 5, 'tile');
   L.surface(0, 4.4, 0, 6, 'concrete');
   L.wall(-8, -2, 0, -2, LH, lobbyWall);
-  // the lobby's south wall has the BASEMENT doorway at x -2.6..-1.7 (open: no wall, no collider), with a lintel above
-  L.wall(-8, 5, -2.6, 5, LH, lobbyWall);
-  L.wall(-1.7, 5, 0, 5, LH, lobbyWall);
-  L.wall(-2.6, 5, -1.7, 5, LH - 2.05, lobbyWall, 0.14, 2.05);
+  // the lobby's south wall is whole: the basement is not reached from the apartment lobby (2026-12-16, user request)
+  L.wall(-8, 5, 0, 5, LH, lobbyWall);
   L.wall(0, -2, 0, 0, LH, lobbyWall);
   L.wall(0, 1.6, 0, 5, LH, lobbyWall);
   L.wall(-8, -2, -8, 5, LH, lobbyWall);
@@ -503,7 +463,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
     [-2, 5],
   ]) {
     L.box([-7.96, 0, a], [-7.92, 1.0, b], lowerWall, { shadow: false });
-    L.box([-8, 0, 4.92], [0, 1.0, 4.96], lowerWall, { shadow: false });
+    // the south wall's lower band is gone: the notice board takes that wall (2026-12-16, user request)
   }
   patches.push({ minX: -8, maxX: 0.0001, minZ: -2, maxZ: 5, y: () => 0 });
 
@@ -554,19 +514,9 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   });
   notice.position.set(-6.0, 1.55, -1.92);
   L.root.add(notice);
+  // the residents' notice board on the south wall, where the basement door was (2026-12-16)
+  lobbyBoard(L);
 
-  // basement door, south wall, with the CAM 03 sticker
-  // the door stands open, its leaf swung in along the lobby side of the doorway (hinge at x -1.7)
-  L.box([-1.74, 0, 4.2], [-1.7, 2.05, 4.95], L.mat({ color: 0x2d2f2c, roughness: 0.6, metalness: 0.5 }));
-  const cam = sign(L, 'CAM 03', 0.14, 0.06, { bg: '#c9bf9a', fg: '#1c1c1c' });
-  cam.rotation.y = Math.PI;
-  cam.position.set(-1.62, 1.75, 4.88);
-  L.root.add(cam);
-  const bsign = sign(L, 'BASEMENT', 0.5, 0.12, { bg: '#3a3a36', fg: '#c8c4b0' });
-  bsign.rotation.y = Math.PI;
-  bsign.position.set(-2.15, 2.2, 4.88);
-  L.root.add(bsign);
-  anchors.basement = L.proxy([-2.15, 1.05, 4.85], [1.0, 2.1, 0.14]);
 
   // the guard booth by the front door (2026-12-16, user request: no officer standing in the lobby). A small dark
   // room in the south-west corner, glass on the lobby side; the guard is only a shape behind the glass, lit from
@@ -795,8 +745,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   anchors.guardHead = new THREE.Object3D();
   anchors.guardHead.position.set(-7.05, 1.38, BZ0 + 0.95);
   L.root.add(anchors.guardHead);
-  // radiator and a bench
-  L.box([-4.2, 0.1, 4.75], [-3.0, 0.75, 4.9], iron, { collide: true });
+  // a bench
   // a lobby bench against the west wall (2026-12-16, user request: it read as a plain box): slatted seat, two end
   // frames, a back rail on the wall side. One collider for the footprint; the slats and frame are only looks.
   {
