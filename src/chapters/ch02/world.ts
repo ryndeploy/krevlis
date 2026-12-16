@@ -393,6 +393,50 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   lamp(2.6, 9 + 2.4, 0.08, true);
   lamp(2.2, 7.5 + 2.2, 5.88, true);
   lamp(2.6, 6 + 2.4, 0.08, false);
+
+  // ---- basement B1 (2026-12-16, user request): under the stair void, reached by a down-stair from the 1F landing.
+  // Hall x 0..4.4, z 4.4..6 at y -3 (under the mid landing), a 10-step stair in the east void (x 2.3..4.4, z 1.6..4.4),
+  // and an elevator bank in the hall's back wall. The elevator is a waiting area + doors only; it does not run yet.
+  const B1 = -3;
+  const B1_RISE = -B1 / 10; // 0.3 m per step
+  const B1_RUN = 2.8 / 10;
+  const concreteDark = L.mat({ color: 0x3a3d3b, roughness: 0.95 });
+  const basementStair = (): void => {
+    for (let i = 0; i < 10; i++) {
+      const z0 = 1.6 + i * B1_RUN;
+      const top = -(i + 1) * B1_RISE;
+      L.box([2.3, top - 0.3, z0], [4.4, top, z0 + B1_RUN], stepMat);
+      L.box([2.3, top - 0.01, z0], [4.4, top + 0.005, z0 + 0.035], edge, { shadow: false });
+    }
+    patches.push({ minX: 2.3, maxX: 4.4, minZ: 1.6, maxZ: 4.4, y: (_x, z) => (B1 * (z - 1.6)) / 2.8 });
+  };
+  basementStair();
+  // the stair's west side (the divider down to the basement floor) and its east wall
+  L.box([2.1, B1, 1.6], [2.3, -0.2, 4.4], wallMat, { collide: true });
+  L.wall(4.4, 1.6, 4.4, 4.4, -B1, wallMat, 0.14, B1);
+  // solid footing under the flight B side (no void beside the basement stair)
+  L.box([0, B1, 1.6], [2.1, -0.3, 4.4], wallMat, { collide: true });
+  // hall: floor, ceiling (the underside of the mid landing's void), walls
+  L.plane(0, 4.4, 4.4, 6, B1, concreteDark);
+  L.box([0, -0.22, 4.4], [4.4, 0, 6], ceilMat, { shadow: false });
+  L.wall(0, 4.4, 0, 6, -B1, wallMat, 0.14, B1);
+  L.wall(4.4, 4.4, 4.4, 6, -B1, wallMat, 0.14, B1);
+  L.wall(0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
+  patches.push({ minX: 0, maxX: 4.4, minZ: 4.4, maxZ: 6, y: () => B1 });
+  // elevator bank on the back wall (z 5.93 is the hall face): frame, doors, call button, floor indicator
+  const elevIron = L.mat({ color: 0x5c5f5e, roughness: 0.4, metalness: 0.7 });
+  const elevDoor = L.mat({ color: 0x8a8d8b, roughness: 0.35, metalness: 0.8 });
+  L.box([1.1, B1, 5.86], [1.2, -0.8, 5.93], elevIron, { shadow: false });
+  L.box([2.5, B1, 5.86], [2.6, -0.8, 5.93], elevIron, { shadow: false });
+  L.box([1.1, -0.8, 5.86], [2.6, -0.7, 5.93], elevIron, { shadow: false });
+  L.box([1.2, B1, 5.9], [2.5, -0.8, 5.92], elevDoor, { shadow: false });
+  const callBtn = L.mat({ color: 0xc9a050, emissive: 0x3a2a08, roughness: 0.5 });
+  L.box([2.8, -1.6, 5.9], [2.86, -1.5, 5.93], callBtn, { shadow: false });
+  const indicator = L.mat({ color: 0x0a0a0a, emissive: 0xffa040, emissiveIntensity: 0.6, roughness: 0.6 });
+  L.box([1.6, -0.55, 5.9], [2.1, -0.45, 5.93], indicator, { shadow: false });
+  lamp(2.2, -0.4, 4.9, true);
+  lamp(0.8, -0.4, 4.9, false);
+  lamp(3.6, -2.5, 2.8, true);
   lamp(2.2, 4.5 + 2.2, 5.88, true, true);
   lamp(2.6, 3 + 2.4, 0.08, true);
   lamp(2.2, 1.5 + 2.2, 5.88, true);
