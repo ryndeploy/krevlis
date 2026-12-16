@@ -31,7 +31,8 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     # CH.01 longer version and CH.02 (2026-12-16). Picked by the median pitch of each voice's library preview, so no
     # new voice sits on an old one: Aaron ~67-89 Hz, David ~82-95, Noah ~103-116, Nathan ~141, Ellis ~193-225.
     # the guard: warm with a rasp. His preview read ~129 Hz but the real takes came out 97-123 Hz, on top of Noah, so
-    # ROOM_FX lifts him +3.4 semitones (formants kept): 117-158 Hz, ~130 Hz, between Noah and Nathan
+    # a +3.4 semitone lift made him sound jittery (user, 2026-12-16), so he keeps his own ~97-123 Hz, slowed 7% and
+    # behind the glass; he never shares a scene with Noah
     'guard': ('IDnQ7bZayM4vuzVVjGRe', 'Christian - Calm Conversational Agent'),
     'sergeant': ('cymHWdiF8WjUCg6vvFxx', 'Vane - Rugged and gravelly'),  # ~99 Hz but gravel, never Noah's smooth flat
     'helena': ('xlicDQTKpL4FQEp0IehJ', 'Autumn - Velvet Authority'),  # alto ~139 Hz, far under Ellis
@@ -42,7 +43,7 @@ LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan':
         'guard': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7}
 # Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
 # boxy middle and a very short slap off the glass.
-ROOM_FX = {'guard': 'rubberband=pitch=1.22:formant=preserved,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22'}
+ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22'}
 
 LINES = {
     'david_01': "[calm] Aaron, it's me. Got your photos.",
