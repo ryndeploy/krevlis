@@ -263,15 +263,16 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   flightB(6);
   flightB(3);
   // the divider between the flights, and its rail
-  L.box([2.1, -0.2, 1.6], [2.3, 10.1, 4.4], wallMat, { collide: true });
+  // its top is level with the 4F landing rail's top (9.98), so the two meet at one height (2026-12-16, user photo)
+  L.box([2.1, -0.2, 1.6], [2.3, 9.98, 4.4], wallMat, { collide: true });
   for (const F of [9, 6, 3]) {
     const r = L.box([2.12, F + 0.62, 1.6], [2.28, F + 0.7, 4.4], rail, { shadow: false });
     r.rotation.x = Math.atan2(1.5, 2.8);
     r.position.y = F - 0.75 + 0.95;
   }
   // the top landing (4F) edge over the flight below: a rail. 3F has none now: its flight goes on up
-  L.box([0.33, 9.0, 1.58], [2.1, 9.95, 1.62], iron, { shadow: false });
-  L.box([0.33, 9.9, 1.55], [2.1, 9.98, 1.65], rail, { shadow: false });
+  // a low wall of the divider's own concrete and thickness (0.2 m), not iron and wood (2026-12-16, user request)
+  L.box([0.33, 9.0, 1.5], [2.1, 9.98, 1.7], wallMat);
 
   // floor doors: 3F is the scene's corridor (closed behind him), 2F a wired-glass door with a lit hallway beyond
   const door = (F: number, glass: boolean, id: string) => {
