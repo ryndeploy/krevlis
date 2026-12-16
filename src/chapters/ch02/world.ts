@@ -407,7 +407,9 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // behind by a monitor. A slot under the glass passes papers; the scene log sticks half out of it. The booth is
   // closed: one collider, no way in.
   const wood = L.mat({ color: 0x3a2f24, roughness: 0.7 });
-  const BX0 = -7.95;
+  // the booth's west edge stands just off the lobby's west wall face (x -7.92); at -7.95 its corner sat inside the wall
+  // (2026-12-16, user photo: the top left corner clipped the wall)
+  const BX0 = -7.9;
   const BX1 = -6.2;
   const BZ0 = 3.0;
   const BZ1 = 4.92;
@@ -503,7 +505,37 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.root.add(anchors.guardHead);
   // radiator and a bench
   L.box([-4.2, 0.1, 4.75], [-3.0, 0.75, 4.9], iron, { collide: true });
-  L.box([-7.8, 0, -1.6], [-7.3, 0.45, 0.2], wood, { collide: true });
+  // a lobby bench against the west wall (2026-12-16, user request: it read as a plain box): slatted seat, two end
+  // frames, a back rail on the wall side. One collider for the footprint; the slats and frame are only looks.
+  {
+    const bx0 = -7.8;
+    const bx1 = -7.3;
+    const bz0 = -1.6;
+    const bz1 = 0.2;
+    const bench = new THREE.Group();
+    L.root.add(bench);
+    const slat = 0.3;
+    const gap = 0.0375;
+    for (let i = 0; i < 5; i++) {
+      const z = bz0 + 0.075 + i * (slat + gap);
+      L.box([bx0 + 0.02, 0.42, z], [bx1 - 0.02, 0.45, z + slat], wood, { parent: bench, shadow: false });
+    }
+    // end frames: a leg at each corner, a stretcher under the seat
+    for (const z of [bz0 + 0.04, bz1 - 0.09]) {
+      for (const x of [bx0 + 0.03, bx1 - 0.08]) {
+        L.box([x, 0, z], [x + 0.05, 0.42, z + 0.05], wood, { parent: bench, shadow: false });
+      }
+      L.box([bx0 + 0.03, 0.3, z + 0.01], [bx1 - 0.03, 0.34, z + 0.04], wood, { parent: bench, shadow: false });
+    }
+    // back: two posts on the wall side and two rails between them
+    for (const z of [bz0 + 0.04, bz1 - 0.09]) {
+      L.box([bx0 + 0.01, 0.45, z], [bx0 + 0.06, 0.92, z + 0.05], wood, { parent: bench, shadow: false });
+    }
+    for (const y of [0.62, 0.84]) {
+      L.box([bx0 + 0.01, y, bz0 + 0.04], [bx0 + 0.04, y + 0.05, bz1 - 0.04], wood, { parent: bench, shadow: false });
+    }
+    L.colliders.push({ minX: bx0, maxX: bx1, minZ: bz0, maxZ: bz1 });
+  }
 
   // lobby lights: two ceiling panels
   for (const x of [-5.6, -2.4]) {
