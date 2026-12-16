@@ -31,8 +31,6 @@ function glbToJson(outDir: string): Plugin {
 }
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
-const now = new Date();
-const buildId = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
 
 export default defineConfig(({ mode }) => ({
   base: './',
@@ -40,7 +38,6 @@ export default defineConfig(({ mode }) => ({
   server: { host: true },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __BUILD_ID__: JSON.stringify(buildId),
   },
   resolve: {
     // the claude.ai artifact sandbox only loads fonts from Google Fonts

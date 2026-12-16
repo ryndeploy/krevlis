@@ -73,7 +73,7 @@ export class TitleScene {
       h('footer', { class: 'hud hud--bottom' }, [
         h('div', { class: 'hints' }, [h('span', { i18n: 'hint.nav' }), h('span', { i18n: 'hint.select' })]),
         h('div', { class: 'copy', text: '© 2026 은룡' }),
-        h('div', { class: 'version', text: `v${__APP_VERSION__} · build ${__BUILD_ID__}` }),
+        h('div', { class: 'version', text: `v${__APP_VERSION__}` }),
       ]),
     ]);
     applyI18n(this.root);
