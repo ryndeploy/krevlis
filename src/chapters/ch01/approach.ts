@@ -87,7 +87,8 @@ export class Approach implements Layer {
   private readonly onLockChange = () => this.lockChanged();
   private readonly onStageDown = (e: MouseEvent) => {
     if ((this.mode === 'play' || this.mode === 'event') && !this.player.locked && !(e.target as HTMLElement).closest('button, .panel, .pause, .c2-note'))
-      void this.player.lock().then((ok) => !ok && !this.disposed && this.hud.setLookHint(false));
+      // a failed lock keeps the hint up: its own text says to drag if the click does not take (2026-12-16, user request)
+      void this.player.lock();
   };
 
   constructor(
