@@ -239,11 +239,19 @@ export class Approach implements Layer {
   private async timeCard(): Promise<void> {
     const el = h('div', { class: 'c2-title' }, [h('div', { class: 'c2-title-time', text: `${APPROACH_CLOCK.street} · WEST TENEMENTS` })]);
     this.stage.append(el);
+    // no walking and no turning until the card has faded out (2026-12-16, user request)
+    this.player.canMove = false;
+    this.player.canLook = false;
+    this.player.releaseKeys();
     requestAnimationFrame(() => el.classList.add('is-on'));
     await this.wait(3200);
     el.classList.remove('is-on');
     await this.wait(1200);
     el.remove();
+    if (!this.disposed) {
+      this.player.canMove = true;
+      this.player.canLook = true;
+    }
   }
 
   // ================================================================ frame
