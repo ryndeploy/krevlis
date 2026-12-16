@@ -43,7 +43,7 @@ const T = {
     { ko: '용건', en: 'Purpose' },
     { ko: '서명', en: 'Signature' },
   ],
-  here: { ko: '여기에 서명 (누른 채 끌기)', en: 'Sign here (hold and drag)' },
+  here: { ko: '빈칸에 서명 (누른 채 끌기)', en: 'Sign in the blank box (hold and drag)' },
   clear: { ko: '지우기', en: 'Clear' },
   done: { ko: '서명 완료', en: 'Signed' },
   close: { ko: '닫기', en: 'Close' },
@@ -101,6 +101,8 @@ export class SignLog implements Layer {
         (this.table = h('div', { class: 'sgn-table' }, [head, ...rows, mine])),
         this.note,
       ]),
+      // how to sign, under the sheet in clear type (in the cell it was too faint to read; 2026-12-16, user request)
+      ...(o.readOnly ? [] : [h('div', { class: 'sgn-here', text: tr(T.here) })]),
       h('div', { class: 'sgn-foot' }, [h('span', { class: 'sgn-hint', text: tr(o.readOnly ? T.hintView : T.hintSign) }), h('div', { class: 'sgn-btns' }, btns)]),
     ]);
     // presses here are writing, not a look-around drag or a click that takes the mouse back into the game
@@ -113,7 +115,7 @@ export class SignLog implements Layer {
     let signCell: HTMLElement;
     if (mine && !this.o.readOnly) {
       this.canvas = h('canvas', { class: 'sgn-pad' }) as HTMLCanvasElement;
-      signCell = h('span', { class: 'sgn-sign sgn-sign--pad' }, [this.canvas, h('span', { class: 'sgn-here', text: tr(T.here) })]);
+      signCell = h('span', { class: 'sgn-sign sgn-sign--pad' }, [this.canvas]);
     } else if (r.sign && 'img' in r.sign) {
       signCell = h('span', { class: 'sgn-sign' }, [h('img', { src: r.sign.img, alt: '' })]);
     } else signCell = h('span', { class: 'sgn-sign sgn-hand sgn-hand--sig', text: r.sign && 'hand' in r.sign ? r.sign.hand : '' });

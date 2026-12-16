@@ -419,8 +419,8 @@ export class Approach implements Layer {
       return;
     }
     const Z = this.world.zones.building;
+    // the camera stays where it was when E was pressed: no turn up toward the guard (2026-12-16, user request)
     await this.run(async () => {
-      this.turnToward(Z.anchors.guardHead.position);
       if (!this.guardAsked) await this.say(APPROACH_LINES.officerIn);
     });
     if (this.disposed) return;
@@ -507,28 +507,6 @@ export class Approach implements Layer {
 
   private say(lines: Line[]): Promise<boolean> {
     return this.dialogue.play(lines);
-  }
-
-  private turnToward(p: THREE.Vector3): void {
-    const P = this.player;
-    const eye = P.camera.position;
-    const yaw1 = Math.atan2(-(p.x - eye.x), -(p.z - eye.z));
-    const pitch1 = Math.atan2(p.y - eye.y, Math.hypot(p.x - eye.x, p.z - eye.z));
-    const yaw0 = P.yaw;
-    const pitch0 = P.pitch;
-    let dy = (yaw1 - yaw0) % (Math.PI * 2);
-    if (dy > Math.PI) dy -= Math.PI * 2;
-    if (dy < -Math.PI) dy += Math.PI * 2;
-    void (async () => {
-      const steps = 40;
-      for (let i = 1; i <= steps && !this.disposed; i++) {
-        const k = i / steps;
-        const e = k * k * (3 - 2 * k);
-        P.yaw = yaw0 + dy * e;
-        P.pitch = pitch0 + (pitch1 - pitch0) * e;
-        await this.wait(16);
-      }
-    })();
   }
 
   private wait(ms: number): Promise<void> {

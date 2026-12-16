@@ -484,7 +484,7 @@ export class Chapter02 implements Layer {
     }
     const Z = this.world.zones.building;
     await this.run(async () => {
-      this.turnToward(Z.anchors.guardHead.position);
+      // the camera stays where it was when E was pressed (2026-12-16, user request)
       if (!this.guardAsked) await this.say(LINES2.officer.slice(0, 2));
     });
     if (this.disposed) return;

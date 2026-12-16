@@ -4274,9 +4274,9 @@ html:lang(ko) .rec-rv-btn {
 .sgn {
   position: absolute;
   left: 50%;
-  top: 50%;
-  /* an A4 sheet, upright, as tall as the screen allows */
-  height: 94%;
+  top: 47%;
+  /* an A4 sheet, upright, as tall as the screen allows, leaving a line under it for how to sign */
+  height: 88%;
   aspect-ratio: 210 / 297;
   transform: translate(-50%, calc(-50% + 14px));
   opacity: 0;
@@ -4383,17 +4383,19 @@ html:lang(ko) .rec-rv-btn {
   outline: 1px dashed rgba(28, 39, 71, 0.45);
   outline-offset: -4px;
 }
+/* how to sign: under the sheet, light on the dark screen, large enough to read (2026-12-16, user request) */
 .sgn-here {
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  left: 0;
+  right: 0;
+  top: calc(100% + 12px);
+  text-align: center;
   pointer-events: none;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 15px;
   letter-spacing: 0.08em;
-  color: rgba(28, 39, 71, 0.55);
+  color: #e8e4d8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 .sgn.is-inked .sgn-here {
   display: none;
