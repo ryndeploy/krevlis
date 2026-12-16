@@ -430,7 +430,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([BX0, 2.15, BZ0], [BX1, BH, BZ0 + 0.1], boothWall);
   // the booth's roof runs back to the west wall and up to the lobby ceiling, so no notch is left above it, and the
   // dark trim strip that used to frame its top edge is gone (2026-12-16, user request: the border line)
-  L.box([-7.99, BH, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
+  // the roof's west end lines up with the wrap's outer face (BX0 - 0.08), so no cap sticks out on the left (2026-12-16)
+  L.box([BX0 - 0.08, BH, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
   // the east wall runs up to the lobby ceiling too, joining the roof box with no notch (2026-12-16, user photo)
   L.box([BX1, 0, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
   // the counter's east end meets the wall in front too: fill the strip from the floor up (2026-12-16, user photo)
