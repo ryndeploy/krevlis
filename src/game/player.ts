@@ -85,6 +85,10 @@ export class Player {
     this.held.clear();
     this.dragging = false;
   };
+  /** A screenshot tool or another tab can hide the page without a blur reaching it: the keys held then are let go. */
+  private readonly onVisibility = () => {
+    if (document.hidden) this.onBlur();
+  };
   private readonly onMouse = (e: MouseEvent) => this.look(e);
   /**
    * Drag-to-look: where the browser refuses pointer lock (a sandboxed iframe, an
@@ -103,6 +107,25 @@ export class Player {
   /** Ends a drag-look in progress; the next press on the game starts one again. */
   stopDrag(): void {
     this.dragging = false;
+  }
+
+  /**
+   * The one place input state is put down (2026-12-16, user report: after a pause, a screenshot or a drag the
+   * player could not move or look). Every way out of play (the pause menu, a panel, the window losing focus, the tab
+   * going hidden) and every way back in goes through here: no key is left held, no drag left half done.
+   */
+  suspend(): void {
+    this.enabled = false;
+    this.held.clear();
+    this.dragging = false;
+  }
+
+  /** Back to play: a clean slate, and the game's own window takes the keys again (inside an embed the page around
+   *  it can be left holding focus after a screenshot tool or a click outside). */
+  regain(): void {
+    this.held.clear();
+    this.dragging = false;
+    if (!document.hasFocus()) window.focus();
   }
   private readonly onUp = (e: MouseEvent) => {
     if (e.button === 0) this.dragging = false;
@@ -140,6 +163,7 @@ export class Player {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('beforeunload', this.onBeforeUnload);
     document.addEventListener('mousemove', this.onMouse);
     document.addEventListener('mousedown', this.onDown);
@@ -320,6 +344,7 @@ export class Player {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('mousemove', this.onMouse);
     document.removeEventListener('mousedown', this.onDown);

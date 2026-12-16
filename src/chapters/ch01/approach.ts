@@ -259,6 +259,8 @@ export class Approach implements Layer {
 
   private frame(dt: number): void {
     if (this.mode === 'pause') {
+      // paused, the player takes no input at all: no look turning the still picture, no key left held
+      this.player.suspend();
       this.cctv.renderStill(this.world.scene, this.player.camera, this.gameTime);
       return;
     }
@@ -492,12 +494,16 @@ export class Approach implements Layer {
 
   private async run(fn: () => Promise<void>): Promise<void> {
     const prev = this.mode;
+    // the view is held too while someone speaks, not only the feet (2026-12-16, user request)
+    const prevLook = this.player.canLook;
     this.mode = 'event';
     this.player.canMove = false;
+    this.player.canLook = false;
     this.player.releaseKeys();
     try {
       await fn();
     } finally {
+      if (!this.disposed) this.player.canLook = prevLook;
       if (!this.disposed && this.mode === 'event') {
         this.mode = prev === 'event' ? 'play' : prev;
         this.player.canMove = true;
@@ -622,8 +628,7 @@ export class Approach implements Layer {
   }
 
   private async relock(): Promise<void> {
-    this.player.releaseKeys();
-    this.player.stopDrag();
+    this.player.regain();
     if (!this.disposed) this.hud.setLookHint(true, true);
   }
 

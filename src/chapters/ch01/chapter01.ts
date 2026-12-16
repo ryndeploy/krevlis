@@ -360,6 +360,8 @@ export class Chapter01 implements Layer {
   private frame(dt: number, _t: number): void {
     // paused, the whole game stands still: no time, no events, no lights or animation; the last picture stays
     if (this.mode === 'pause') {
+      // paused, the player takes no input at all: no look turning the still picture, no key left held
+      this.player.suspend();
       this.cctv.renderStill(this.world.scene, this.player.camera, this.gameTime);
       return;
     }
@@ -616,8 +618,7 @@ export class Chapter01 implements Layer {
    * next click on the game takes the mouse again (onStageDown), the hint says so.
    */
   private async relock(): Promise<void> {
-    this.player.releaseKeys();
-    this.player.stopDrag();
+    this.player.regain();
     if (!this.disposed) this.hud.setLookHint(true, true);
   }
 

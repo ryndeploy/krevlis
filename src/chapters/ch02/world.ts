@@ -10,7 +10,7 @@ import { buildTenement, groundMats } from './tenement';
  * CHAPTER 02, ACT 01: the spaces Aaron walks through after the scene. One scene, four zones; only the zone in use is
  * shown (the others are hidden, which also turns their lights off), and each zone has its own floor plan.
  *
- *   building  West Tenements stairwell (3F -> 1F) and the ground-floor lobby. Floors at y 0 / 3 / 6.
+ *   building  West Tenements stairwell (4F -> 1F) and the ground-floor lobby. Floors at y 0 / 3 / 6 / 9.
  *   street    In front of the tenement at 05:10: snow, the patrol car, Ellis and her car.
  *   car       Inside Ellis's car on the way to the station; the street outside slides past.
  *   station   Gravehill PD: the car park, the front desk, Homicide, the briefing room.
@@ -68,7 +68,7 @@ const RISE = 1.5 / 9;
 const RUN = 2.8 / 9;
 
 /** The building's floor heights. */
-export const FLOOR_Y = { f1: 0, f2: 3, f3: 6 };
+export const FLOOR_Y = { f1: 0, f2: 3, f3: 6, f4: 9 };
 /** Where each zone starts (x, z, yaw, floor height). */
 /** How far 307's block stands back from the pavement, across its snowy yard (2026-12-16, user request). */
 const YARD = 8;
@@ -200,24 +200,25 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const lobbyWall = L.mat({ map: plainPaint(L, '#7a7d6f', 8, 3, 1), roughness: 0.92 });
   const ceilMat = L.mat({ map: plainPaint(L, '#55574f', 12, 3, 3), roughness: 1 });
 
-  const TOP = 9;
+  // four storeys, every one 3 m with the same flights (2026-12-16, user request: the building has a 4th floor)
+  const TOP = 12;
   // shaft walls (x 0..4.4, z 0..6), one tall slab each, the lobby opening cut at the bottom of the west wall
   L.wall(4.4, 0, 4.4, 6, TOP, wallMat);
   L.wall(0, 6, 4.4, 6, TOP, wallMat);
   L.wall(0, 1.6, 0, 6, TOP, wallMat);
   L.wall(0, 0, 0, 1.6, TOP - 2.3, wallMat, 0.14, 2.3);
   // north wall with a door on each floor (x 0.7 .. 1.7)
-  for (const F of [0, 3, 6]) {
+  for (const F of [0, 3, 6, 9]) {
     L.wall(0, 0, 0.7, 0, 3, wallMat, 0.14, F);
     L.wall(1.7, 0, 4.4, 0, 3, wallMat, 0.14, F);
     L.wall(0.7, 0, 1.7, 0, 0.9, wallMat, 0.14, F + 2.1);
   }
   L.plane(0, 0, 4.4, 6, TOP, ceilMat, true);
   // painted lower band on the shaft walls, per floor
-  for (const F of [0, 3, 6]) {
-    L.box([4.32, F, 0], [4.36, F + 1.1, 6], lowerWall, { shadow: false });
-    L.box([0, F, 5.92], [4.4, F + 1.1, 5.96], lowerWall, { shadow: false });
-  }
+  for (const F of [0, 3, 6, 9]) L.box([4.32, F, 0], [4.36, F + 1.1, 6], lowerWall, { shadow: false });
+  // the back wall (z 6) is met by the mid landings, not the floors: its band runs at their height, so it no longer
+  // cuts across the landing windows (2026-12-16, user photo)
+  for (const y of [0, 1.5, 4.5, 7.5]) L.box([0, y, 5.89], [4.4, y + 1.1, 5.93], lowerWall, { shadow: false });
 
   const patches: FloorPatch[] = [];
   const landing = (F: number, minX: number) => {
@@ -248,25 +249,29 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
     }
     patches.push({ minX: 0.3, maxX: 2.1, minZ: 1.6, maxZ: 4.4, y: (_x, z) => F - 3 + (1.5 * (z - 1.6)) / 2.8 });
   };
+  landing(9, 0.33);
   landing(6, 0.33);
   landing(3, 0.33);
   landing(0, 0);
+  mid(7.5);
   mid(4.5);
   mid(1.5);
+  flightA(9);
   flightA(6);
   flightA(3);
+  flightB(9);
   flightB(6);
   flightB(3);
   // the divider between the flights, and its rail
-  L.box([2.1, -0.2, 1.6], [2.3, 7.1, 4.4], wallMat, { collide: true });
-  for (const F of [6, 3]) {
+  L.box([2.1, -0.2, 1.6], [2.3, 10.1, 4.4], wallMat, { collide: true });
+  for (const F of [9, 6, 3]) {
     const r = L.box([2.12, F + 0.62, 1.6], [2.28, F + 0.7, 4.4], rail, { shadow: false });
     r.rotation.x = Math.atan2(1.5, 2.8);
     r.position.y = F - 0.75 + 0.95;
   }
-  // 3F landing edge over the flight below: a rail
-  L.box([0.33, 6.0, 1.58], [2.1, 6.95, 1.62], iron, { shadow: false });
-  L.box([0.33, 6.9, 1.55], [2.1, 6.98, 1.65], rail, { shadow: false });
+  // the top landing (4F) edge over the flight below: a rail. 3F has none now: its flight goes on up
+  L.box([0.33, 9.0, 1.58], [2.1, 9.95, 1.62], iron, { shadow: false });
+  L.box([0.33, 9.9, 1.55], [2.1, 9.98, 1.65], rail, { shadow: false });
 
   // floor doors: 3F is the scene's corridor (closed behind him), 2F a wired-glass door with a lit hallway beyond
   const door = (F: number, glass: boolean, id: string) => {
@@ -285,8 +290,12 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
     anchors[id] = L.proxy([1.2, F + 1.05, 0.05], [1.0, 2.1, 0.12]);
     return leaf;
   };
+  door(9, false, 'door4f');
   door(6, false, 'door3f');
   door(3, true, 'door2f');
+  const n4 = sign(L, '4', 0.32, 0.32, { bg: '#24302a', fg: '#c9cdb8' });
+  n4.position.set(2.2, 11.1, 0.08);
+  L.root.add(n4);
   const n3 = sign(L, '3', 0.32, 0.32, { bg: '#24302a', fg: '#c9cdb8' });
   n3.position.set(2.2, 8.1, 0.08);
   L.root.add(n3);
@@ -298,11 +307,16 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.root.add(n1);
 
   // small windows on the mid landings: night and snow
-  for (const y of [4.5, 1.5]) {
+  // the pane stands 5 cm proud of the wall face (z 5.93), not 1 cm, so the two no longer flicker through each other
+  // in stripes from a distance; a frame on all four sides and a sill under it (2026-12-16, user photo)
+  for (const y of [7.5, 4.5, 1.5]) {
     const night = L.track(new THREE.MeshBasicMaterial({ color: 0x0e1622 }));
-    const w = L.box([1.4, y + 1.0, 5.92], [3.0, y + 1.9, 5.94], night, { shadow: false });
+    const w = L.box([1.4, y + 1.2, 5.88], [3.0, y + 2.0, 5.9], night, { shadow: false });
     w.userData.noRay = true;
-    L.box([1.38, y + 0.98, 5.9], [3.02, y + 1.02, 5.95], edge, { shadow: false });
+    L.box([1.34, y + 1.14, 5.86], [3.06, y + 1.2, 5.93], edge, { shadow: false });
+    L.box([1.34, y + 2.0, 5.87], [3.06, y + 2.05, 5.93], edge, { shadow: false });
+    L.box([1.34, y + 1.2, 5.87], [1.4, y + 2.0, 5.93], edge, { shadow: false });
+    L.box([3.0, y + 1.2, 5.87], [3.06, y + 2.0, 5.93], edge, { shadow: false });
   }
 
   // wall lamps: 3F's is dead, the 3F-2F mid landing flickers, the rest work
@@ -317,6 +331,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
     L.root.add(light);
     lamps.push({ light, base: 4.2, flicker, mat });
   };
+  lamp(2.6, 9 + 2.4, 0.08, true);
+  lamp(2.2, 7.5 + 2.2, 5.88, true);
   lamp(2.6, 6 + 2.4, 0.08, false);
   lamp(2.2, 4.5 + 2.2, 5.88, true, true);
   lamp(2.6, 3 + 2.4, 0.08, true);
