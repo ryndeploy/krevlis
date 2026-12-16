@@ -28,8 +28,21 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     # the victim, Nathan Cole: an American man in his early 40s, everyday tone. A tenor (~140 Hz) so he is never
     # mistaken for Noah (~103 Hz), David (~95 Hz) or Aaron (~67 Hz); picked over Chris (~101 Hz) on 2026-12-16
     'nathan': ('cjVigY5qzO86Huf0OWal', 'Eric - Smooth, Trustworthy'),
+    # CH.01 longer version and CH.02 (2026-12-16). Picked by the median pitch of each voice's library preview, so no
+    # new voice sits on an old one: Aaron ~67-89 Hz, David ~82-95, Noah ~103-116, Nathan ~141, Ellis ~193-225.
+    # the guard: warm with a rasp. His preview read ~129 Hz but the real takes came out 97-123 Hz, on top of Noah, so
+    # ROOM_FX lifts him +3.4 semitones (formants kept): 117-158 Hz, ~130 Hz, between Noah and Nathan
+    'guard': ('IDnQ7bZayM4vuzVVjGRe', 'Christian - Calm Conversational Agent'),
+    'sergeant': ('cymHWdiF8WjUCg6vvFxx', 'Vane - Rugged and gravelly'),  # ~99 Hz but gravel, never Noah's smooth flat
+    'helena': ('xlicDQTKpL4FQEp0IehJ', 'Autumn - Velvet Authority'),  # alto ~139 Hz, far under Ellis
+    'maya': ('J0KADMibqki6Kui5EyUc', 'Elaris - bright, high, clear'),  # ~254 Hz, over Ellis
+    'dispatch': ('nT0iFgnNRhAZul92NzCs', 'Ben - Calm, Professional'),  # ~144 Hz, only ever on the radio
 }
-LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0}
+LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
+        'guard': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7}
+# Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
+# boxy middle and a very short slap off the glass.
+ROOM_FX = {'guard': 'rubberband=pitch=1.22:formant=preserved,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22'}
 
 LINES = {
     'david_01': "[calm] Aaron, it's me. Got your photos.",
@@ -62,6 +75,57 @@ LINES = {
     'aaron_13': "[tired] Yeah. I'm done up here.",
     'aaron_14': "[tired] I'll put it together and send you the rest of the records.",
     'ellis_07': "[matter of fact] I'm talking with David right now. Send it over, I'll pass it on.",
+    # CH.01 longer version, the lobby (src/chapters/ch01/approachData.ts APPROACH_LINES)
+    'guard_01': '[polite] [tired] Detective. Time, purpose, and your signature, please.',
+    'guard_02': "[matter of fact] 307's on three. Only unit twelve and Detective Ellis have been up, and they came back down.",
+    'aaron_15': "[tired] Where's Ellis?",
+    'guard_03': "[polite] With a witness. She'll radio you when you're up.",
+    'aaron_16': '[tired] Thanks.',  # also the station desk (LINES2.sergeant)
+    'guard_04': '[firmly] [polite] Detective — the log first.',
+    # CH.02 ACT 01 (src/chapters/ch02/data.ts LINES2); the silent '……' lines stay unvoiced
+    'guard_05': '[polite] Detective. Need your out-time on the log.',
+    'aaron_17': '[tired] Five-oh-six.',
+    'guard_06': '[matter of fact] Thank you. Nobody goes up until CSU.',
+    'ellis_08': '[casually] Miller. You were up there a while.',
+    'aaron_18': "[tired] His place is dark. Main breaker's down.",
+    'ellis_09': "[matter of fact] Super's on his way. Patrol holds the door till CSU gets here.",
+    'ellis_10': '[concerned] You okay? You look like you saw something.',
+    'aaron_19': "[tired] [flatly] Long night. That's all.",
+    'ellis_11': "[casually] Yeah. Get in, I'll drive.",
+    'aaron_20': '[quietly] The victim has a scar. Left eyebrow. Same as mine.',
+    'ellis_12': '[hesitant] …Same side?',
+    'aaron_21': '[quietly] Same side.',
+    'ellis_13': '[serious] Then we let David tell us what it means. Get in.',
+    'ellis_14': "[softly] …Okay. Car's open.",
+    'dispatch_01': '[matter of fact] …Unit twelve, hold at West Tenements. CSU ETA oh-six-hundred.',
+    'dispatch_02': '[flatly] …Copy. Twelve holding.',
+    'ellis_15': '[curious] Dispatch says you sent a tape to the lab.',
+    'aaron_22': "[tired] A voice. Could be anyone's.",
+    'ellis_16': '[matter of fact] Maya will tell us whose.',
+    'aaron_23': '[quietly] [hesitant] It sounds like me.',
+    'ellis_17': '[serious] Then we get it checked first. By the book.',
+    'aaron_24': "[tired] Haven't really listened to it.",
+    'ellis_18': '[softly] Okay.',
+    'aaron_25': '[tired] He called our desk at four-ten. Zero seconds.',
+    'ellis_19': "[matter of fact] I'll pull the desk log.",
+    'ellis_20': '[matter of fact] Ward wants a write-up before the briefing.',
+    'aaron_26': "[tired] She'll have it.",
+    'ellis_21': "[casually] Go on in. I'll grab coffee.",
+    'sergeant_01': "[gruff] Miller. Ward's already in.",
+    'helena_01': '[firmly] Nathan Cole, forty-one. Locked from inside, chain on. Talk to me.',
+    'aaron_27': '[tired] [matter of fact] Blunt force, back of the head. A sentence on the wall. A tape.',
+    'helena_02': '[matter of fact] Filed as a homicide. Good.',
+    'helena_03': '[measured] Filed as an unattended death. We leave it there for now.',
+    'helena_04': "[measured] Undetermined. For now, that's honest.",
+    'helena_05': '[firmly] What we know, and what we only think we know. Separately.',
+    'maya_01': '[confident] Tape and phone are mine. Give me the day.',
+    'maya_02': "[matter of fact] Tape's mine. CSU brings me the rest.",
+    'helena_06': '[firmly] Maya, the tape goes first.',
+    'ellis_22': '[quietly] David should look at the scar again.',
+    'helena_07': "[dryly] Your chain's filed under personal effects. We'll sort it at review.",
+    'helena_08': "[dryly] A few things are in the wrong boxes. We'll sort it at review.",
+    'helena_09': '[firmly] Ellis, the building and the super. Miller, his job, his life. Not a word to the press.',
+    'aaron_28': '[tired] Got it.',
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at
@@ -103,12 +167,19 @@ def loudness(path: Path) -> tuple[float, float]:
 def process(raw: Path) -> None:
     for name in LINES:
         src = raw / f'{name}.mp3'
+        who = name.split('_')[0]
+        if who in ROOM_FX:  # the room first, then level what is actually heard
+            fxsrc = raw / f'{name}.room.wav'
+            subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(src), '-af', ROOM_FX[who], str(fxsrc)], check=True)
+            src = fxsrc
         lufs, _ = loudness(src)
-        gain = LUFS[name.split('_')[0]] - lufs
+        gain = LUFS[who] - lufs
         dst = OUT / f'{name}.mp3'
         # ElevenLabs takes often stop right on the last word: 10-15 ms fades so the cut never clicks, then 0.3 s of
         # silence so the game's voiceSpan (systems/audio.ts) finds where the voice really ends.
         fx = f'volume={gain:.2f}dB,afade=t=in:d=0.01,areverse,afade=t=in:d=0.015,areverse,apad=pad_dur=0.3'
+        if who in ROOM_FX:  # the room's midrange lift makes plosives jump: hold them at -6 dBFS like the rest
+            fx = fx.replace(',afade', ',alimiter=limit=0.5:level=false:attack=1:release=50,afade', 1)
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(src), '-af', fx,
                         '-ac', '1', '-ar', '44100', '-b:a', '96k', str(dst)], check=True)
         print(name, '%.1f LUFS -> %.1f LUFS, peak %.1f dBFS' % (lufs, *loudness(dst)))

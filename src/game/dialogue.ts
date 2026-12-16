@@ -71,8 +71,9 @@ export class Dialogue {
       const text = tr(line.text);
       const kind = VOICE[line.who];
       // Aaron is voiced only when he speaks out loud ('aaron', his own recordings, no murmur); his thoughts ('self')
-      // stay silent text
-      const clipKind: VoiceKind | undefined = kind ?? (line.who === 'aaron' ? 'self' : undefined);
+      // stay silent text. Someone in the same room ('npc', 2026-12-16) plays a recording through the room voice
+      // ('near': dry and close with a breath of reverb) and, without one, stays silent text too.
+      const clipKind: VoiceKind | undefined = kind ?? (line.who === 'aaron' ? 'self' : line.who === 'npc' ? 'near' : undefined);
       const buf = line.voice && clipKind ? await audio.loadClip(line.voice) : null;
       // a beat when the other side starts talking, so a conversation goes back and forth instead of running on
       if (prevWho && prevWho !== line.who && prevWho !== 'self' && (buf || kind)) {

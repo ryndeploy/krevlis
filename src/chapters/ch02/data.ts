@@ -1,6 +1,51 @@
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { EvidenceDef, LogDef } from '../../game/types';
+// voiced 2026-12-16 (tools/voice_elevenlabs.py): the silent '……' lines stay unvoiced
+import GUARD_05 from '../../assets/voice/guard_05.mp3';
+import AARON_17 from '../../assets/voice/aaron_17.mp3';
+import GUARD_06 from '../../assets/voice/guard_06.mp3';
+import ELLIS_08 from '../../assets/voice/ellis_08.mp3';
+import AARON_18 from '../../assets/voice/aaron_18.mp3';
+import ELLIS_09 from '../../assets/voice/ellis_09.mp3';
+import ELLIS_10 from '../../assets/voice/ellis_10.mp3';
+import AARON_19 from '../../assets/voice/aaron_19.mp3';
+import ELLIS_11 from '../../assets/voice/ellis_11.mp3';
+import AARON_20 from '../../assets/voice/aaron_20.mp3';
+import ELLIS_12 from '../../assets/voice/ellis_12.mp3';
+import AARON_21 from '../../assets/voice/aaron_21.mp3';
+import ELLIS_13 from '../../assets/voice/ellis_13.mp3';
+import ELLIS_14 from '../../assets/voice/ellis_14.mp3';
+import DISPATCH_01 from '../../assets/voice/dispatch_01.mp3';
+import DISPATCH_02 from '../../assets/voice/dispatch_02.mp3';
+import ELLIS_15 from '../../assets/voice/ellis_15.mp3';
+import AARON_22 from '../../assets/voice/aaron_22.mp3';
+import ELLIS_16 from '../../assets/voice/ellis_16.mp3';
+import AARON_23 from '../../assets/voice/aaron_23.mp3';
+import ELLIS_17 from '../../assets/voice/ellis_17.mp3';
+import AARON_24 from '../../assets/voice/aaron_24.mp3';
+import ELLIS_18 from '../../assets/voice/ellis_18.mp3';
+import AARON_25 from '../../assets/voice/aaron_25.mp3';
+import ELLIS_19 from '../../assets/voice/ellis_19.mp3';
+import ELLIS_20 from '../../assets/voice/ellis_20.mp3';
+import AARON_26 from '../../assets/voice/aaron_26.mp3';
+import ELLIS_21 from '../../assets/voice/ellis_21.mp3';
+import SERGEANT_01 from '../../assets/voice/sergeant_01.mp3';
+import AARON_16 from '../../assets/voice/aaron_16.mp3';
+import HELENA_01 from '../../assets/voice/helena_01.mp3';
+import AARON_27 from '../../assets/voice/aaron_27.mp3';
+import HELENA_02 from '../../assets/voice/helena_02.mp3';
+import HELENA_03 from '../../assets/voice/helena_03.mp3';
+import HELENA_04 from '../../assets/voice/helena_04.mp3';
+import HELENA_05 from '../../assets/voice/helena_05.mp3';
+import MAYA_01 from '../../assets/voice/maya_01.mp3';
+import MAYA_02 from '../../assets/voice/maya_02.mp3';
+import HELENA_06 from '../../assets/voice/helena_06.mp3';
+import ELLIS_22 from '../../assets/voice/ellis_22.mp3';
+import HELENA_07 from '../../assets/voice/helena_07.mp3';
+import HELENA_08 from '../../assets/voice/helena_08.mp3';
+import HELENA_09 from '../../assets/voice/helena_09.mp3';
+import AARON_28 from '../../assets/voice/aaron_28.mp3';
 
 /**
  * CHAPTER 02 — THE MONSTER, ACT 01 "AFTER THE SCENE". All player-facing text for the act, Korean and English.
@@ -11,7 +56,7 @@ import type { EvidenceDef, LogDef } from '../../game/types';
  * - Every character speaks English; the language setting changes only subtitles and UI.
  * - Noah is not seen by anyone else and does not appear in this act.
  * - Nothing here settles an undecided point (who did it, Sarah, Aaron's link to the case, the ending).
- * New lines have no recordings yet: they show as subtitles only until the voices are chosen and made.
+ * Every spoken line is voiced (2026-12-16, tools/voice_elevenlabs.py); the silent '……' lines stay subtitles only.
  */
 
 export const N = {
@@ -182,86 +227,86 @@ export const CH02_LOG = {
 
 export const LINES2 = {
   officer: [
-    { who: 'npc', name: N.guard, text: { ko: '형사님. 나가시는 시각 적어 주십시오.', en: 'Detective. Need your out-time on the log.' } },
-    { who: 'aaron', name: N.says, text: { ko: '다섯 시 육 분.', en: 'Five-oh-six.' } },
-    { who: 'npc', name: N.guard, text: { ko: '감사합니다. 감식반 오기 전까지 아무도 못 올라갑니다.', en: 'Thank you. Nobody goes up until CSU.' } },
+    { who: 'npc', name: N.guard, text: { ko: '형사님. 나가시는 시각 적어 주십시오.', en: 'Detective. Need your out-time on the log.' }, voice: GUARD_05 },
+    { who: 'aaron', name: N.says, text: { ko: '다섯 시 육 분.', en: 'Five-oh-six.' }, voice: AARON_17 },
+    { who: 'npc', name: N.guard, text: { ko: '감사합니다. 감식반 오기 전까지 아무도 못 올라갑니다.', en: 'Thank you. Nobody goes up until CSU.' }, voice: GUARD_06 },
   ] satisfies Line[],
   ellisA: [
-    { who: 'npc', name: N.ellis, text: { ko: '밀러. 위에 꽤 오래 있었네.', en: 'Miller. You were up there a while.' } },
-    { who: 'aaron', name: N.says, text: { ko: '그 집은 깜깜해. 메인 차단기가 내려가 있어.', en: "His place is dark. Main breaker's down." } },
-    { who: 'npc', name: N.ellis, text: { ko: '관리인 오는 중이야. 감식반 올 때까지 순찰이 문 지킬 거고.', en: "Super's on his way. Patrol holds the door till CSU gets here." } },
-    { who: 'npc', name: N.ellis, text: { ko: '괜찮아? 뭐 본 사람 얼굴이야.', en: 'You okay? You look like you saw something.' } },
+    { who: 'npc', name: N.ellis, text: { ko: '밀러. 위에 꽤 오래 있었네.', en: 'Miller. You were up there a while.' }, voice: ELLIS_08 },
+    { who: 'aaron', name: N.says, text: { ko: '그 집은 깜깜해. 메인 차단기가 내려가 있어.', en: "His place is dark. Main breaker's down." }, voice: AARON_18 },
+    { who: 'npc', name: N.ellis, text: { ko: '관리인 오는 중이야. 감식반 올 때까지 순찰이 문 지킬 거고.', en: "Super's on his way. Patrol holds the door till CSU gets here." }, voice: ELLIS_09 },
+    { who: 'npc', name: N.ellis, text: { ko: '괜찮아? 뭐 본 사람 얼굴이야.', en: 'You okay? You look like you saw something.' }, voice: ELLIS_10 },
   ] satisfies Line[],
   street: {
     fine: [
-      { who: 'aaron', name: N.says, text: { ko: '긴 밤이었어. 그뿐이야.', en: "Long night. That's all." } },
-      { who: 'npc', name: N.ellis, text: { ko: '그래. 타, 내가 운전할게.', en: "Yeah. Get in, I'll drive." } },
+      { who: 'aaron', name: N.says, text: { ko: '긴 밤이었어. 그뿐이야.', en: "Long night. That's all." }, voice: AARON_19 },
+      { who: 'npc', name: N.ellis, text: { ko: '그래. 타, 내가 운전할게.', en: "Yeah. Get in, I'll drive." }, voice: ELLIS_11 },
     ],
     scar: [
-      { who: 'aaron', name: N.says, text: { ko: '피해자한테 흉터가 있어. 왼쪽 눈썹. 나랑 같아.', en: 'The victim has a scar. Left eyebrow. Same as mine.' } },
-      { who: 'npc', name: N.ellis, text: { ko: '…같은 쪽?', en: '...Same side?' } },
-      { who: 'aaron', name: N.says, text: { ko: '같은 쪽.', en: 'Same side.' } },
-      { who: 'npc', name: N.ellis, text: { ko: '그럼 무슨 뜻인지는 데이비드한테 듣자. 타.', en: 'Then we let David tell us what it means. Get in.' } },
+      { who: 'aaron', name: N.says, text: { ko: '피해자한테 흉터가 있어. 왼쪽 눈썹. 나랑 같아.', en: 'The victim has a scar. Left eyebrow. Same as mine.' }, voice: AARON_20 },
+      { who: 'npc', name: N.ellis, text: { ko: '…같은 쪽?', en: '...Same side?' }, voice: ELLIS_12 },
+      { who: 'aaron', name: N.says, text: { ko: '같은 쪽.', en: 'Same side.' }, voice: AARON_21 },
+      { who: 'npc', name: N.ellis, text: { ko: '그럼 무슨 뜻인지는 데이비드한테 듣자. 타.', en: 'Then we let David tell us what it means. Get in.' }, voice: ELLIS_13 },
     ],
     silent: [
       { who: 'aaron', name: N.says, text: { ko: '……', en: '……' }, dur: 2.2 },
-      { who: 'npc', name: N.ellis, text: { ko: '…알았어. 차 열려 있어.', en: "...Okay. Car's open." } },
+      { who: 'npc', name: N.ellis, text: { ko: '…알았어. 차 열려 있어.', en: "...Okay. Car's open." }, voice: ELLIS_14 },
     ],
   } satisfies Record<string, Line[]>,
   carRadio: [
-    { who: 'radio', name: N.dispatch, text: { ko: '…12호차, 웨스트 공동주택에서 대기. 감식반 도착 예정 육 시.', en: '...Unit twelve, hold at West Tenements. CSU ETA oh-six-hundred.' } },
-    { who: 'radio', name: N.dispatch, text: { ko: '…확인. 12호차 대기.', en: '...Copy. Twelve holding.' } },
+    { who: 'radio', name: N.dispatch, text: { ko: '…12호차, 웨스트 공동주택에서 대기. 감식반 도착 예정 육 시.', en: '...Unit twelve, hold at West Tenements. CSU ETA oh-six-hundred.' }, voice: DISPATCH_01 },
+    { who: 'radio', name: N.dispatch, text: { ko: '…확인. 12호차 대기.', en: '...Copy. Twelve holding.' }, voice: DISPATCH_02 },
   ] satisfies Line[],
-  carA: [{ who: 'npc', name: N.ellis, text: { ko: '상황실 말로는 테이프를 감식에 보냈다며.', en: 'Dispatch says you sent a tape to the lab.' } }] satisfies Line[],
+  carA: [{ who: 'npc', name: N.ellis, text: { ko: '상황실 말로는 테이프를 감식에 보냈다며.', en: 'Dispatch says you sent a tape to the lab.' }, voice: ELLIS_15 }] satisfies Line[],
   car: {
     anyone: [
-      { who: 'aaron', name: N.says, text: { ko: '목소리야. 누구 것이든 될 수 있어.', en: "A voice. Could be anyone's." } },
-      { who: 'npc', name: N.ellis, text: { ko: '누구 건지는 마야가 알려 주겠지.', en: 'Maya will tell us whose.' } },
+      { who: 'aaron', name: N.says, text: { ko: '목소리야. 누구 것이든 될 수 있어.', en: "A voice. Could be anyone's." }, voice: AARON_22 },
+      { who: 'npc', name: N.ellis, text: { ko: '누구 건지는 마야가 알려 주겠지.', en: 'Maya will tell us whose.' }, voice: ELLIS_16 },
     ],
     me: [
-      { who: 'aaron', name: N.says, text: { ko: '내 목소리 같아.', en: 'It sounds like me.' } },
+      { who: 'aaron', name: N.says, text: { ko: '내 목소리 같아.', en: 'It sounds like me.' }, voice: AARON_23 },
       { who: 'npc', name: N.ellis, text: { ko: '……', en: '……' }, dur: 1.5 },
-      { who: 'npc', name: N.ellis, text: { ko: '그럼 그것부터 확인받자. 절차대로.', en: 'Then we get it checked first. By the book.' } },
+      { who: 'npc', name: N.ellis, text: { ko: '그럼 그것부터 확인받자. 절차대로.', en: 'Then we get it checked first. By the book.' }, voice: ELLIS_17 },
     ],
     notheard: [
-      { who: 'aaron', name: N.says, text: { ko: '제대로 안 들어 봤어.', en: "Haven't really listened to it." } },
-      { who: 'npc', name: N.ellis, text: { ko: '그래.', en: 'Okay.' } },
+      { who: 'aaron', name: N.says, text: { ko: '제대로 안 들어 봤어.', en: "Haven't really listened to it." }, voice: AARON_24 },
+      { who: 'npc', name: N.ellis, text: { ko: '그래.', en: 'Okay.' }, voice: ELLIS_18 },
     ],
   } satisfies Record<string, Line[]>,
   carCall: [
-    { who: 'aaron', name: N.says, text: { ko: '4시 10분에 우리 데스크로 전화했어. 0초.', en: 'He called our desk at four-ten. Zero seconds.' } },
-    { who: 'npc', name: N.ellis, text: { ko: '데스크 기록 뽑아 볼게.', en: "I'll pull the desk log." } },
+    { who: 'aaron', name: N.says, text: { ko: '4시 10분에 우리 데스크로 전화했어. 0초.', en: 'He called our desk at four-ten. Zero seconds.' }, voice: AARON_25 },
+    { who: 'npc', name: N.ellis, text: { ko: '데스크 기록 뽑아 볼게.', en: "I'll pull the desk log." }, voice: ELLIS_19 },
   ] satisfies Line[],
   carB: [
-    { who: 'npc', name: N.ellis, text: { ko: '워드 팀장이 브리핑 전에 정리된 기록 원해.', en: 'Ward wants a write-up before the briefing.' } },
-    { who: 'aaron', name: N.says, text: { ko: '드릴 거야.', en: "She'll have it." } },
+    { who: 'npc', name: N.ellis, text: { ko: '워드 팀장이 브리핑 전에 정리된 기록 원해.', en: 'Ward wants a write-up before the briefing.' }, voice: ELLIS_20 },
+    { who: 'aaron', name: N.says, text: { ko: '드릴 거야.', en: "She'll have it." }, voice: AARON_26 },
   ] satisfies Line[],
-  arrive: [{ who: 'npc', name: N.ellis, text: { ko: '먼저 들어가. 커피 사 갈게.', en: "Go on in. I'll grab coffee." } }] satisfies Line[],
+  arrive: [{ who: 'npc', name: N.ellis, text: { ko: '먼저 들어가. 커피 사 갈게.', en: "Go on in. I'll grab coffee." }, voice: ELLIS_21 }] satisfies Line[],
   sergeant: [
-    { who: 'npc', name: N.sergeant, text: { ko: '밀러. 워드 팀장 벌써 와 있어.', en: "Miller. Ward's already in." } },
-    { who: 'aaron', name: N.says, text: { ko: '고마워요.', en: 'Thanks.' } },
+    { who: 'npc', name: N.sergeant, text: { ko: '밀러. 워드 팀장 벌써 와 있어.', en: "Miller. Ward's already in." }, voice: SERGEANT_01 },
+    { who: 'aaron', name: N.says, text: { ko: '고마워요.', en: 'Thanks.' }, voice: AARON_16 },
   ] satisfies Line[],
   briefOpen: [
-    { who: 'npc', name: N.helena, text: { ko: '네이선 콜, 41세. 안에서 잠기고 체인까지 걸려 있었다. 말해 봐.', en: 'Nathan Cole, forty-one. Locked from inside, chain on. Talk to me.' } },
-    { who: 'aaron', name: N.says, text: { ko: '후두부 둔기 손상. 벽에 문장. 테이프 하나.', en: 'Blunt force, back of the head. A sentence on the wall. A tape.' } },
+    { who: 'npc', name: N.helena, text: { ko: '네이선 콜, 41세. 안에서 잠기고 체인까지 걸려 있었다. 말해 봐.', en: 'Nathan Cole, forty-one. Locked from inside, chain on. Talk to me.' }, voice: HELENA_01 },
+    { who: 'aaron', name: N.says, text: { ko: '후두부 둔기 손상. 벽에 문장. 테이프 하나.', en: 'Blunt force, back of the head. A sentence on the wall. A tape.' }, voice: AARON_27 },
   ] satisfies Line[],
   briefKind: {
-    homicide: [{ who: 'npc', name: N.helena, text: { ko: '살인으로 올렸군. 좋아.', en: 'Filed as a homicide. Good.' } }],
-    unattended: [{ who: 'npc', name: N.helena, text: { ko: '변사로 올렸다. 일단 그렇게 둔다.', en: 'Filed as an unattended death. We leave it there for now.' } }],
-    unknown: [{ who: 'npc', name: N.helena, text: { ko: '미상. 지금은 그게 정직하지.', en: "Undetermined. For now, that's honest." } }],
+    homicide: [{ who: 'npc', name: N.helena, text: { ko: '살인으로 올렸군. 좋아.', en: 'Filed as a homicide. Good.' }, voice: HELENA_02 }],
+    unattended: [{ who: 'npc', name: N.helena, text: { ko: '변사로 올렸다. 일단 그렇게 둔다.', en: 'Filed as an unattended death. We leave it there for now.' }, voice: HELENA_03 }],
+    unknown: [{ who: 'npc', name: N.helena, text: { ko: '미상. 지금은 그게 정직하지.', en: "Undetermined. For now, that's honest." }, voice: HELENA_04 }],
   } satisfies Record<string, Line[]>,
   briefSplit: [
-    { who: 'npc', name: N.helena, text: { ko: '아는 것과 안다고 생각하는 것. 따로.', en: 'What we know, and what we only think we know. Separately.' } },
+    { who: 'npc', name: N.helena, text: { ko: '아는 것과 안다고 생각하는 것. 따로.', en: 'What we know, and what we only think we know. Separately.' }, voice: HELENA_05 },
   ] satisfies Line[],
-  mayaPhone: [{ who: 'npc', name: N.maya, text: { ko: '테이프랑 휴대폰은 내가 맡을게. 하루만 줘.', en: 'Tape and phone are mine. Give me the day.' } }] satisfies Line[],
-  mayaNoPhone: [{ who: 'npc', name: N.maya, text: { ko: '테이프는 내가. 나머지는 감식반이 가져오는 대로.', en: "Tape's mine. CSU brings me the rest." } }] satisfies Line[],
-  tapeFirst: [{ who: 'npc', name: N.helena, text: { ko: '마야, 테이프부터.', en: 'Maya, the tape goes first.' } }] satisfies Line[],
-  scarAgain: [{ who: 'npc', name: N.ellis, text: { ko: '흉터는 데이비드가 한 번 더 봐야 해.', en: 'David should look at the scar again.' } }] satisfies Line[],
-  misfiledChain: [{ who: 'npc', name: N.helena, text: { ko: '체인이 소지품 칸에 들어가 있네. 다음 검토 때 정리하지.', en: "Your chain's filed under personal effects. We'll sort it at review." } }] satisfies Line[],
-  misfiled: [{ who: 'npc', name: N.helena, text: { ko: '몇 개는 칸이 어긋나 있어. 다음 검토 때 정리하지.', en: "A few things are in the wrong boxes. We'll sort it at review." } }] satisfies Line[],
+  mayaPhone: [{ who: 'npc', name: N.maya, text: { ko: '테이프랑 휴대폰은 내가 맡을게. 하루만 줘.', en: 'Tape and phone are mine. Give me the day.' }, voice: MAYA_01 }] satisfies Line[],
+  mayaNoPhone: [{ who: 'npc', name: N.maya, text: { ko: '테이프는 내가. 나머지는 감식반이 가져오는 대로.', en: "Tape's mine. CSU brings me the rest." }, voice: MAYA_02 }] satisfies Line[],
+  tapeFirst: [{ who: 'npc', name: N.helena, text: { ko: '마야, 테이프부터.', en: 'Maya, the tape goes first.' }, voice: HELENA_06 }] satisfies Line[],
+  scarAgain: [{ who: 'npc', name: N.ellis, text: { ko: '흉터는 데이비드가 한 번 더 봐야 해.', en: 'David should look at the scar again.' }, voice: ELLIS_22 }] satisfies Line[],
+  misfiledChain: [{ who: 'npc', name: N.helena, text: { ko: '체인이 소지품 칸에 들어가 있네. 다음 검토 때 정리하지.', en: "Your chain's filed under personal effects. We'll sort it at review." }, voice: HELENA_07 }] satisfies Line[],
+  misfiled: [{ who: 'npc', name: N.helena, text: { ko: '몇 개는 칸이 어긋나 있어. 다음 검토 때 정리하지.', en: "A few things are in the wrong boxes. We'll sort it at review." }, voice: HELENA_08 }] satisfies Line[],
   briefClose: [
-    { who: 'npc', name: N.helena, text: { ko: '엘리스는 건물과 관리인. 밀러는 피해자 직장과 생활. 언론엔 한 마디도 안 돼.', en: 'Ellis, the building and the super. Miller, his job, his life. Not a word to the press.' } },
-    { who: 'aaron', name: N.says, text: { ko: '알겠습니다.', en: 'Got it.' } },
+    { who: 'npc', name: N.helena, text: { ko: '엘리스는 건물과 관리인. 밀러는 피해자 직장과 생활. 언론엔 한 마디도 안 돼.', en: 'Ellis, the building and the super. Miller, his job, his life. Not a word to the press.' }, voice: HELENA_09 },
+    { who: 'aaron', name: N.says, text: { ko: '알겠습니다.', en: 'Got it.' }, voice: AARON_28 },
   ] satisfies Line[],
 };
 

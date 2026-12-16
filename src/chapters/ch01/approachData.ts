@@ -1,6 +1,13 @@
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { LogRow } from '../../game/signLog';
+// voiced 2026-12-16 (tools/voice_elevenlabs.py guard_01..04, aaron_15..16)
+import GUARD_01 from '../../assets/voice/guard_01.mp3';
+import GUARD_02 from '../../assets/voice/guard_02.mp3';
+import AARON_15 from '../../assets/voice/aaron_15.mp3';
+import GUARD_03 from '../../assets/voice/guard_03.mp3';
+import AARON_16 from '../../assets/voice/aaron_16.mp3';
+import GUARD_04 from '../../assets/voice/guard_04.mp3';
 
 /**
  * CHAPTER 01 main version (2026-12-16, user request): the walk in before the third-floor
@@ -8,7 +15,7 @@ import type { LogRow } from '../../game/signLog';
  *
  * Kept to the same rules as the rest of the game:
  * - No new silent thoughts ('self' lines): what Aaron sees is a short note on the thing's state.
- * - Everyone speaks English; new lines have no recordings yet and show as subtitles only.
+ * - Everyone speaks English; every line here is voiced (2026-12-16: the guard behind the booth's glass, Aaron).
  * - Ellis's arrival radio stays where it was: it plays as the corridor fades in (chapter01.ts begin()).
  * - The scene log matches CHAPTER 02's (E-16): 04:29 patrol 12, 04:33-04:36 Ellis, 04:38 Miller in.
  * - Nothing here settles an undecided point.
@@ -52,16 +59,16 @@ export const APPROACH_LOG: { rows: LogRow[]; mine: LogRow } = {
 
 export const APPROACH_LINES = {
   officerIn: [
-    { who: 'npc', name: N.guard, text: { ko: '형사님. 시각이랑 용건 적으시고 서명 부탁드립니다.', en: 'Detective. Time, purpose, and your signature, please.' } },
+    { who: 'npc', name: N.guard, text: { ko: '형사님. 시각이랑 용건 적으시고 서명 부탁드립니다.', en: 'Detective. Time, purpose, and your signature, please.' }, voice: GUARD_01 },
   ] satisfies Line[],
   // after the signature (the booth's guard, behind the glass; 2026-12-16: Aaron no longer reads the time out)
   guardAfter: [
-    { who: 'npc', name: N.guard, text: { ko: '307호는 3층입니다. 12호차 두 명이랑 엘리스 형사님만 올라갔다 내려왔습니다.', en: "307's on three. Only unit twelve and Detective Ellis have been up, and they came back down." } },
-    { who: 'aaron', name: N.says, text: { ko: '엘리스는?', en: "Where's Ellis?" } },
-    { who: 'npc', name: N.guard, text: { ko: '목격자 만나고 계십니다. 올라가시면 무전 주실 겁니다.', en: "With a witness. She'll radio you when you're up." } },
-    { who: 'aaron', name: N.says, text: { ko: '고마워요.', en: 'Thanks.' } },
+    { who: 'npc', name: N.guard, text: { ko: '307호는 3층입니다. 12호차 두 명이랑 엘리스 형사님만 올라갔다 내려왔습니다.', en: "307's on three. Only unit twelve and Detective Ellis have been up, and they came back down." }, voice: GUARD_02 },
+    { who: 'aaron', name: N.says, text: { ko: '엘리스는?', en: "Where's Ellis?" }, voice: AARON_15 },
+    { who: 'npc', name: N.guard, text: { ko: '목격자 만나고 계십니다. 올라가시면 무전 주실 겁니다.', en: "With a witness. She'll radio you when you're up." }, voice: GUARD_03 },
+    { who: 'aaron', name: N.says, text: { ko: '고마워요.', en: 'Thanks.' }, voice: AARON_16 },
   ] satisfies Line[],
-  officerStop: [{ who: 'npc', name: N.guard, text: { ko: '형사님, 출입 기록부 먼저요.', en: 'Detective — the log first.' } }] satisfies Line[],
+  officerStop: [{ who: 'npc', name: N.guard, text: { ko: '형사님, 출입 기록부 먼저요.', en: 'Detective — the log first.' }, voice: GUARD_04 }] satisfies Line[],
 };
 
 

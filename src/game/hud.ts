@@ -6,7 +6,7 @@ import type { InteractKind } from './types';
 
 /** 'self': Aaron's thoughts and what he notices (text only, never voiced); 'aaron': what he says out loud (voiced). */
 export type Speaker = 'self' | 'aaron' | 'radio' | 'phone' | 'tape' | 'noah' | 'npc';
-// 'npc': someone in the same room (CHAPTER 02: Ellis in person, the station). Not voiced until recorded.
+// 'npc': someone in the same room (CHAPTER 02: Ellis in person, the station). Voiced through the room when the line has a recording.
 export type ProgressTone = 'info' | 'block' | 'done';
 
 const ICON_BAG =
