@@ -403,6 +403,7 @@ export class Chapter02 implements Layer {
     noteOf('building', 'door3f', 'door3f');
     noteOf('building', 'door2f', 'door2f');
     noteOf('building', 'basement', 'basement');
+    noteOf('building', 'boothDoor', 'boothDoor');
     add('building', 'scene_log', CH02_EVIDENCE[0].name, 'examine', () => void this.signOut());
     add('building', 'mailbox', CH02_EVIDENCE[1].name, 'investigate', () => void this.mailbox());
     add('building', 'front', { ko: '현관문', en: 'Front door' }, 'check', () => void this.frontDoor());

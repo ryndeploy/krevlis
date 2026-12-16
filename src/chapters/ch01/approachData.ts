@@ -34,6 +34,7 @@ export const APPROACH_NOTES: Record<string, { name: Tx; body: Tx }> = {
   patrol: { name: { ko: '순찰차', en: 'Patrol car' }, body: { ko: '12호차. 경광등만 켜 두고 비어 있다.', en: 'Unit 12. Lights on, nobody in it.' } },
   ellisCar: { name: { ko: '엘리스의 차', en: "Ellis's car" }, body: { ko: '잠겨 있다. 앞유리에 눈이 얇게 앉았다.', en: 'Locked. A thin layer of snow on the windshield.' } },
   door2f: { name: { ko: '2층 복도 문', en: '2nd floor door' }, body: { ko: '잠기지 않았다. 유리창 너머로 불 켜진 복도가 보인다.', en: 'Not locked. A lit hallway beyond the wire glass.' } },
+  boothDoor: { name: { ko: '경비실 문', en: 'Guard booth door' }, body: { ko: '잠겨 있다. 경비원만 드나드는 문이다.', en: 'Locked. Only the guard uses this door.' } },
   basement: { name: { ko: '지하실 문', en: 'Basement door' }, body: { ko: '잠겨 있다. 문틀에 낡은 스티커: "CAM 03".', en: 'Locked. An old sticker on the frame: "CAM 03".' } },
   sceneLog: {
     name: { ko: '현장 출입 기록부', en: 'Scene log' },

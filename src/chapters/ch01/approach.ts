@@ -352,6 +352,7 @@ export class Approach implements Layer {
     // the lobby and the stairwell
     add('building', 'scene_log', APPROACH_NOTES.sceneLog.name, 'examine', () => void this.signIn());
     noteOf('building', 'basement', 'basement');
+    noteOf('building', 'boothDoor', 'boothDoor');
     noteOf('building', 'door2f', 'door2f');
     add('building', 'door3f', { ko: '3층 복도 문', en: '3rd floor door' }, 'use', () => void this.finish());
 

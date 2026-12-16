@@ -184,6 +184,7 @@ function windowsTex(L: LevelBuilder, cols: number, rows: number, seed: number, l
 
 function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const L = new LevelBuilder();
+  let doorTick: (dt: number, eye: THREE.Vector3) => void = () => {};
   L.castShadows = quality !== 'low';
   scene.add(L.root);
   const anchors: Record<string, THREE.Object3D> = {};
@@ -202,10 +203,19 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
 
   // four storeys, every one 3 m with the same flights (2026-12-16, user request: the building has a 4th floor)
   const TOP = 12;
+  // the lobby's ceiling height (moved up here from the lobby section so the shaft walls can split at it)
+  const LH = 3.2;
   // shaft walls (x 0..4.4, z 0..6), one tall slab each, the lobby opening cut at the bottom of the west wall
   L.wall(4.4, 0, 4.4, 6, TOP, wallMat);
-  L.wall(0, 6, 4.4, 6, TOP, wallMat);
-  L.wall(0, 1.6, 0, 6, TOP, wallMat);
+  // the back wall has a gap at x 0.2..1.0 for the basement corridor. Colliders have no height, so the gap piece is a
+  // plain box (no collider): the corridor runs under it (its foot is at y 0, the corridor is at y -3) (2026-12-16)
+  L.wall(0, 6, 0.2, 6, TOP, wallMat);
+  L.wall(1.0, 6, 4.4, 6, TOP, wallMat);
+  L.box([0.2, 0, 5.93], [1.0, TOP, 6.07], wallMat, { shadow: false });
+  // the shaft's west wall between the lobby's wall (z 1.6..5, up to the lobby ceiling LH) is split at LH: two solid
+  // faces in the same plane flicker (z-fight), so the shaft starts above the lobby's ceiling there (2026-12-16, user report)
+  L.wall(0, 5, 0, 6, TOP, wallMat);
+  L.wall(0, 1.6, 0, 5, TOP - LH, wallMat, 0.14, LH);
   L.wall(0, 0, 0, 1.6, TOP - 2.3, wallMat, 0.14, 2.3);
   // north wall with a door on each floor (x 0.7 .. 1.7)
   for (const F of [0, 3, 6, 9]) {
@@ -415,13 +425,15 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([2.1, B1, 1.6], [2.3, -0.2, 4.4], wallMat, { collide: true });
   L.wall(4.4, 1.6, 4.4, 4.4, -B1, wallMat, 0.14, B1);
   // solid footing under the flight B side (no void beside the basement stair)
-  L.box([0, B1, 1.6], [2.1, -0.3, 4.4], wallMat, { collide: true });
+  // no collider: colliders have no height, so a collide box here would stop the player at the foot of flight B
+  L.box([0, B1, 1.6], [2.1, -0.3, 4.4], wallMat, { shadow: false });
   // hall: floor, ceiling (the underside of the mid landing's void), walls
   L.plane(0, 4.4, 4.4, 6, B1, concreteDark);
-  L.box([0, -0.22, 4.4], [4.4, 0, 6], ceilMat, { shadow: false });
   L.wall(0, 4.4, 0, 6, -B1, wallMat, 0.14, B1);
   L.wall(4.4, 4.4, 4.4, 6, -B1, wallMat, 0.14, B1);
-  L.wall(0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
+  // the back wall is open at x 0.2..1.0: the corridor from the lobby's BASEMENT door comes in there
+  L.wall(0, 6, 0.2, 6, -B1, wallMat, 0.14, B1);
+  L.wall(1.0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
   patches.push({ minX: 0, maxX: 4.4, minZ: 4.4, maxZ: 6, y: () => B1 });
   // elevator bank on the back wall (z 5.93 is the hall face): frame, doors, call button, floor indicator
   const elevIron = L.mat({ color: 0x5c5f5e, roughness: 0.4, metalness: 0.7 });
@@ -434,22 +446,56 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([2.8, -1.6, 5.9], [2.86, -1.5, 5.93], callBtn, { shadow: false });
   const indicator = L.mat({ color: 0x0a0a0a, emissive: 0xffa040, emissiveIntensity: 0.6, roughness: 0.6 });
   L.box([1.6, -0.55, 5.9], [2.1, -0.45, 5.93], indicator, { shadow: false });
-  lamp(2.2, -0.4, 4.9, true);
-  lamp(0.8, -0.4, 4.9, false);
   lamp(3.6, -2.5, 2.8, true);
+
+  // ---- the basement corridor (2026-12-16, user request): the lobby's BASEMENT door (x -2.6..-1.7, in the lobby's south
+  // wall z 5) opens onto a landing, a 10-step stair down to B1 (y -3), then a ~6 m corridor (z 8..9.6) that turns north
+  // (x 0.2..1.0) into the B1 hall's back wall. The existing stair to B1 from the 1F landing is untouched.
+  const CB = 8.0; // corridor's north line (the stair foot and the turn)
+  const CE = 9.6; // corridor's south wall
+  const stairTop = 5.6; // the landing's far edge: the stair starts here, at y 0
+  const cRUN = (CB - stairTop) / 10;
+  for (let i = 0; i < 10; i++) {
+    const z0 = stairTop + i * cRUN;
+    const top = -(i + 1) * B1_RISE;
+    L.box([-2.6, top - 0.3, z0], [-1.7, top, z0 + cRUN], stepMat);
+    L.box([-2.6, top - 0.01, z0], [-1.7, top + 0.005, z0 + 0.035], edge, { shadow: false });
+  }
+  // landing outside the door, level with the lobby floor
+  L.box([-2.6, -0.22, 5.0], [-1.7, 0, stairTop], stepMat);
+  patches.push({ minX: -2.6, maxX: -1.7, minZ: 5.0, maxZ: stairTop, y: () => 0 });
+  patches.push({ minX: -2.6, maxX: -1.7, minZ: stairTop, maxZ: CB, y: (_x, z) => (B1 * (z - stairTop)) / (CB - stairTop) });
+  // corridor floor (main leg x -2.6..1.0, z CB..CE; turn leg x 0.2..1.0, z 6..CB) at B1
+  patches.push({ minX: -2.6, maxX: 1.0, minZ: CB, maxZ: CE, y: () => B1 });
+  patches.push({ minX: 0.2, maxX: 1.0, minZ: 6, maxZ: CB, y: () => B1 });
+  L.plane(-2.6, CB, 1.0, CE, B1, concreteDark);
+  L.plane(0.2, 6, 1.0, CB, B1, concreteDark);
+  L.box([-2.6, -0.22, CB], [1.0, 0, CE], ceilMat, { shadow: false });
+  L.box([0.2, -0.22, 6], [1.0, 0, CB], ceilMat, { shadow: false });
+  // corridor walls, collide on the floor's height: south wall, west end (beside the stair), north wall between stair
+  // and turn, the turn's east wall and west wall
+  L.wall(-2.6, CE, 1.0, CE, -B1, wallMat, 0.14, B1);
+  L.wall(-2.6, CB, -2.6, CE, -B1, wallMat, 0.14, B1);
+  L.wall(-1.7, CB, 0.2, CB, -B1, wallMat, 0.14, B1);
+  L.wall(1.0, 6, 1.0, CB, -B1, wallMat, 0.14, B1);
+  L.wall(0.2, 6, 0.2, CB, -B1, wallMat, 0.14, B1);
+  lamp(-1.8, -0.45, CE - 0.6, true);
+  lamp(0.6, -0.45, 7.0, true);
   lamp(2.2, 4.5 + 2.2, 5.88, true, true);
   lamp(2.6, 3 + 2.4, 0.08, true);
   lamp(2.2, 1.5 + 2.2, 5.88, true);
   lamp(2.6, 0 + 2.4, 0.08, true);
 
   // ---------------------------------------------------------------- lobby (x -8..0, z -2..5)
-  const LH = 3.2;
   L.plane(-8, -2, 0, 5, 0, lobbyFloor);
   L.plane(-8, -2, 0, 5, LH, ceilMat, true);
   L.surface(-8, 0, -2, 5, 'tile');
   L.surface(0, 4.4, 0, 6, 'concrete');
   L.wall(-8, -2, 0, -2, LH, lobbyWall);
-  L.wall(-8, 5, 0, 5, LH, lobbyWall);
+  // the lobby's south wall has the BASEMENT doorway at x -2.6..-1.7 (open: no wall, no collider), with a lintel above
+  L.wall(-8, 5, -2.6, 5, LH, lobbyWall);
+  L.wall(-1.7, 5, 0, 5, LH, lobbyWall);
+  L.wall(-2.6, 5, -1.7, 5, LH - 2.05, lobbyWall, 0.14, 2.05);
   L.wall(0, -2, 0, 0, LH, lobbyWall);
   L.wall(0, 1.6, 0, 5, LH, lobbyWall);
   L.wall(-8, -2, -8, 5, LH, lobbyWall);
@@ -510,7 +556,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.root.add(notice);
 
   // basement door, south wall, with the CAM 03 sticker
-  L.box([-2.6, 0, 4.9], [-1.7, 2.05, 4.95], L.mat({ color: 0x2d2f2c, roughness: 0.6, metalness: 0.5 }));
+  // the door stands open, its leaf swung in along the lobby side of the doorway (hinge at x -1.7)
+  L.box([-1.74, 0, 4.2], [-1.7, 2.05, 4.95], L.mat({ color: 0x2d2f2c, roughness: 0.6, metalness: 0.5 }));
   const cam = sign(L, 'CAM 03', 0.14, 0.06, { bg: '#c9bf9a', fg: '#1c1c1c' });
   cam.rotation.y = Math.PI;
   cam.position.set(-1.62, 1.75, 4.88);
@@ -535,8 +582,6 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const BH = 2.45;
   const boothWall = L.mat({ color: 0x4a4d48, roughness: 0.85 });
   const boothTrim = L.mat({ color: 0x2c2e2b, roughness: 0.6, metalness: 0.3 });
-  // the front shelf is the outermost part, so the collider stops the player at its edge
-  L.colliders.push({ minX: BX0 - 0.05, maxX: BX1 + 0.1, minZ: BZ0 - 0.32, maxZ: BZ1 });
   // ---- the booth shell (2026-12-16, user request: rebuild the counter window from scratch, like an apartment
   // guard room). The front is a solid 0.1 m wall with ONE framed opening in its middle; the glass sits only inside
   // that opening. West and back faces close the booth floor to ceiling; the east face and roof join them.
@@ -548,6 +593,19 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // the talk/paper gap: the lower part of the opening has no glass, the transom bar sits on top of it
   const GAP_TOP = 1.21;
   const FZ = BZ0 + 0.1; // inner face of the front wall
+  // the guard's own door, in the east face (toward the lobby), 0.8 m wide, clear of the desk (2026-12-16 brief)
+  const DOOR_Z0 = 3.45;
+  const DOOR_Z1 = 4.25;
+  const DESK_X1 = BX0 + 0.95; // the desk stands against the west wall only, so the east half stays a walkway
+  // colliders have no height, so the booth is walled by pieces and the room between them is walkable: the shelf out
+  // front, the front, west and back walls, the east wall either side of the doorway, and the desk
+  L.colliders.push({ minX: WX0 - 0.12, maxX: WX1 + 0.12, minZ: BZ0 - 0.32, maxZ: BZ0 });
+  L.colliders.push({ minX: BX0 - 0.05, maxX: BX1 + 0.1, minZ: BZ0 - 0.02, maxZ: FZ });
+  L.colliders.push({ minX: -8, maxX: BX0 + 0.04, minZ: BZ0, maxZ: BZ1 + 0.08 });
+  L.colliders.push({ minX: -8, maxX: BX1 + 0.1, minZ: BZ1 - 0.04, maxZ: BZ1 + 0.08 });
+  L.colliders.push({ minX: BX1 - 0.04, maxX: BX1 + 0.1, minZ: BZ0, maxZ: DOOR_Z0 });
+  L.colliders.push({ minX: BX1 - 0.04, maxX: BX1 + 0.1, minZ: DOOR_Z1, maxZ: BZ1 });
+  L.colliders.push({ minX: BX0, maxX: DESK_X1, minZ: BZ1 - 0.62, maxZ: BZ1 - 0.1 });
   // front wall: left and right piers full height, the wall under the sill and over the head of the opening
   L.box([BX0, 0, BZ0], [WX0, BH, FZ], boothWall);
   L.box([WX1, 0, BZ0], [BX1, BH, FZ], boothWall);
@@ -556,7 +614,10 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // roof up to the lobby ceiling, east face, west face (between the booth and the lobby's west wall) and back face,
   // all 0.1 m thick except the back (0.08 m, it meets the lobby's back wall at z 5), all floor to ceiling
   L.box([-8, BH, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
-  L.box([BX1, 0, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
+  // east face, cut by the guard's door (head at 2.05 m)
+  L.box([BX1, 0, BZ0], [BX1 + 0.1, LH - 0.01, DOOR_Z0], boothWall);
+  L.box([BX1, 0, DOOR_Z1], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
+  L.box([BX1, 2.05, DOOR_Z0], [BX1 + 0.1, LH - 0.01, DOOR_Z1], boothWall);
   L.box([-8, 0, BZ0], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
   L.box([-8, 0, BZ1], [BX1 + 0.1, LH - 0.01, BZ1 + 0.08], boothWall);
   // the frame round the opening: a dark casing 5 cm wide on the lobby face, standing 2 cm proud of the wall
@@ -572,6 +633,9 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const SH = WY0 + 0.03; // shelf top
   L.box([WX0 - 0.12, WY0 - 0.02, BZ0 - 0.32], [WX1 + 0.12, SH, FZ], shelfMat);
   for (const x of [WX0 - 0.06, WX1 + 0.03]) L.box([x, WY0 - 0.2, BZ0 - 0.26], [x + 0.03, WY0 - 0.02, BZ0], boothTrim);
+  // and inside: the same shelf carries on through the wall as the guard's receiving counter, 0.36 m deep, same top
+  L.box([WX0 - 0.12, WY0 - 0.02, FZ], [WX1 + 0.12, SH, FZ + 0.36], shelfMat);
+  for (const x of [WX0 - 0.06, WX1 + 0.03]) L.box([x, WY0 - 0.2, FZ], [x + 0.03, WY0 - 0.02, FZ + 0.3], boothTrim);
   // the glass: a reflection, not a window. Unlit pale streaks over a dark tint, so from the lobby it reads as the
   // lobby's own light on the pane and the room behind stays a dark blur (nobody is modelled in there).
   const glare = document.createElement('canvas');
@@ -609,17 +673,115 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // its own inner walls (the lobby's pale plaster would show through the glass), dark, and a low ceiling
   L.box([BX0, 0.01, BZ1 - 0.04], [BX1, BH, BZ1], dark, { shadow: false });
   L.box([BX0, 0.01, BZ0 + 0.1], [BX0 + 0.04, BH, BZ1], dark, { shadow: false });
-  L.box([BX1 - 0.04, 0.01, BZ0 + 0.1], [BX1, BH, BZ1], dark, { shadow: false });
+  L.box([BX1 - 0.04, 0.01, BZ0 + 0.1], [BX1, BH, DOOR_Z0], dark, { shadow: false });
+  L.box([BX1 - 0.04, 0.01, DOOR_Z1], [BX1, BH, BZ1], dark, { shadow: false });
+  L.box([BX1 - 0.04, 2.05, DOOR_Z0], [BX1, BH, DOOR_Z1], dark, { shadow: false });
+  // the door: a casing on the lobby face, and the leaf, hinged at DOOR_Z0 and standing open 90 degrees into the lobby
+  L.box([BX1 + 0.1, 0, DOOR_Z0 - 0.05], [BX1 + 0.12, 2.1, DOOR_Z0], boothTrim, { shadow: false });
+  L.box([BX1 + 0.1, 0, DOOR_Z1], [BX1 + 0.12, 2.1, DOOR_Z1 + 0.05], boothTrim, { shadow: false });
+  L.box([BX1 + 0.1, 2.05, DOOR_Z0 - 0.05], [BX1 + 0.12, 2.1, DOOR_Z1 + 0.05], boothTrim, { shadow: false });
+  // the leaf: a group whose origin is the hinge line (at DOOR_Z0, in the wall's middle), so a Blender GLB of the leaf
+  // can replace the boxes as the group's child with its origin on the hinge. Closed it fills the doorway and has a
+  // collider; open it swings 90 degrees out into the lobby and the collider goes. The booth is the guard's: the
+  // detective finds it locked, so it starts (and for him stays) closed; open()/close() are there for the guard later.
+  {
+    const hinge = new THREE.Group();
+    hinge.name = 'booth_door';
+    hinge.position.set(BX1 + 0.05, 0, DOOR_Z0);
+    L.root.add(hinge);
+    const leafMat = L.mat({ color: 0x3d3f3b, roughness: 0.6, metalness: 0.4 });
+    L.box([-0.02, 0.01, 0.01], [0.02, 2.03, DOOR_Z1 - DOOR_Z0 - 0.01], leafMat, { parent: hinge });
+    L.box([0.02, 0.98, DOOR_Z1 - DOOR_Z0 - 0.14], [0.06, 1.02, DOOR_Z1 - DOOR_Z0 - 0.06], boothTrim, { parent: hinge, shadow: false });
+    // three collider states, none tied to the leaf's mesh (so a GLB leaf changes nothing here): shut, the doorway;
+    // open, the leaf standing out along the lobby wall; swinging, the doorway AND the whole quarter the leaf sweeps,
+    // so nobody walks through it or gets caught mid-swing. The end state only goes in once the swing has finished.
+    const W = DOOR_Z1 - DOOR_Z0;
+    const shut = { minX: BX1 - 0.04, maxX: BX1 + 0.1, minZ: DOOR_Z0, maxZ: DOOR_Z1 };
+    const ajar = { minX: BX1 + 0.05, maxX: BX1 + 0.05 + W, minZ: DOOR_Z0 - 0.03, maxZ: DOOR_Z0 + 0.03 };
+    const sweep = { minX: BX1 + 0.05, maxX: BX1 + 0.05 + W, minZ: DOOR_Z0, maxZ: DOOR_Z1 };
+    const use = (on: { minX: number }[]) => {
+      for (const c of [shut, ajar, sweep]) {
+        const i = L.colliders.indexOf(c);
+        if (i >= 0) L.colliders.splice(i, 1);
+      }
+      for (const c of on) L.colliders.push(c as typeof shut);
+    };
+    let angle = 0; // 0 shut, 1 open (90 degrees)
+    let target = 0;
+    let eyeX = 0;
+    let eyeZ = 0;
+    use([shut]);
+    // a swing starts only if nobody stands where the leaf will pass (player radius 0.3 around the sweep)
+    const go = (to: number): boolean => {
+      if (to === target) return true;
+      if (eyeX > sweep.minX - 0.3 && eyeX < sweep.maxX + 0.3 && eyeZ > sweep.minZ - 0.3 && eyeZ < sweep.maxZ + 0.3) return false;
+      target = to;
+      use([shut, sweep]);
+      return true;
+    };
+    doorTick = (dt, eye) => {
+      eyeX = eye.x;
+      eyeZ = eye.z;
+      if (angle === target) return;
+      angle = target > angle ? Math.min(target, angle + dt / 0.9) : Math.max(target, angle - dt / 0.9);
+      const e = angle * angle * (3 - 2 * angle); // ease in and out
+      hinge.rotation.y = (Math.PI / 2) * e;
+      if (angle === target) use([target === 1 ? ajar : shut]);
+    };
+    anchors.boothDoor = L.proxy([BX1 + 0.1, 1.05, (DOOR_Z0 + DOOR_Z1) / 2], [0.2, 2.1, W]);
+    // the guard's door: the detective only ever gets the 'locked' note; these are for a guard scene later
+    anchors.boothDoor.userData.door = {
+      open: () => go(1),
+      close: () => go(0),
+      isOpen: () => angle === 1,
+      isMoving: () => angle !== target,
+    };
+  }
   L.box([BX0, BH - 0.04, BZ0 + 0.1], [BX1, BH, BZ1], dark, { shadow: false });
-  L.box([BX0, 0, BZ1 - 0.62], [BX1, 0.76, BZ1 - 0.1], wood);
-  const screenMat = L.track(new THREE.MeshBasicMaterial({ color: 0x3f5a6a }));
-  // the monitor faces the window, centred on it, so the guard sits between the two
-  const screen = L.box([-7.32, 0.82, BZ1 - 0.42], [-6.78, 1.18, BZ1 - 0.39], screenMat, { shadow: false });
-  screen.userData.noRay = true;
-  L.box([-7.35, 0.79, BZ1 - 0.38], [-6.75, 1.21, BZ1 - 0.33], dark, { shadow: false });
-  const monitorGlow = new THREE.PointLight(0x7f9fb4, 1.1, 2.6, 2);
-  monitorGlow.position.set(-7.05, 1.1, BZ1 - 0.55);
-  L.root.add(monitorGlow);
+  // the desk against the west wall (the monitor and its housing are gone, 2026-12-16 brief); on it papers, a file
+  // box and a desk phone; a small desk lamp lights the room from inside
+  L.box([BX0, 0, BZ1 - 0.62], [DESK_X1, 0.76, BZ1 - 0.1], wood);
+  {
+    // the desk's things in one group ('desk_props'), so one Blender GLB can stand in for all of them
+    const props = new THREE.Group();
+    props.name = 'desk_props';
+    L.root.add(props);
+    const paper = L.mat({ color: 0xd9d5c6, roughness: 0.9 });
+    const fileBox = L.mat({ color: 0x5a4a34, roughness: 0.8 });
+    const phone = L.mat({ color: 0x1c1d1f, roughness: 0.5 });
+    L.box([-7.6, 0.76, BZ1 - 0.5], [-7.39, 0.79, BZ1 - 0.2], paper, { parent: props, shadow: false });
+    L.box([-7.86, 0.76, BZ1 - 0.5], [-7.66, 1.02, BZ1 - 0.16], fileBox, { parent: props, shadow: false });
+    L.box([-7.3, 0.76, BZ1 - 0.45], [-7.1, 0.82, BZ1 - 0.25], phone, { parent: props, shadow: false });
+    L.box([-7.27, 0.82, BZ1 - 0.44], [-7.13, 0.85, BZ1 - 0.26], phone, { parent: props, shadow: false });
+    const glow = new THREE.PointLight(0xffd9a0, 0.9, 2.8, 2);
+    glow.position.set(-7.2, 1.15, BZ1 - 0.3);
+    L.root.add(glow);
+  }
+  // the guard's chair (2026-12-16, user request): on the window side of the desk, facing the desk (+z), with its
+  // back toward the window. Seat at 0.46 m, 0.5 m back from the desk's front (z 4.30), so it does not touch the desk.
+  {
+    const chairMat = L.mat({ color: 0x33363b, roughness: 0.7 });
+    const cx = -7.42;
+    const cz = 3.95; // seat centre
+    // one group ('guard_chair'), origin on the floor under the seat centre, facing +z: a Blender GLB with the same
+    // origin and facing drops in as its child. Its collider is the footprint.
+    const chair = new THREE.Group();
+    chair.name = 'guard_chair';
+    chair.position.set(cx, 0, cz);
+    L.root.add(chair);
+    L.colliders.push({ minX: cx - 0.22, maxX: cx + 0.22, minZ: cz - 0.23, maxZ: cz + 0.21 });
+    L.box([-0.22, 0.44, -0.21], [0.22, 0.5, 0.21], chairMat, { parent: chair, shadow: false }); // seat
+    L.box([-0.22, 0.5, -0.23], [0.22, 0.95, -0.19], chairMat, { parent: chair, shadow: false }); // back rest
+    L.box([-0.03, 0.12, -0.03], [0.03, 0.44, 0.03], chairMat, { parent: chair, shadow: false }); // column
+    L.box([-0.2, 0.02, -0.2], [0.2, 0.05, 0.2], chairMat, { parent: chair, shadow: false }); // foot ring
+    L.box([-0.03, 0.05, -0.03], [0.03, 0.12, 0.03], chairMat, { parent: chair, shadow: false }); // hub
+    // for sitting later: where the hips go, facing the desk (+z); kept clear: the desk 0.14 m ahead of the seat's
+    // front edge, the window counter 0.26 m behind the back rest, the aisle to the door on the east side
+    anchors.guardSeat = new THREE.Object3D();
+    anchors.guardSeat.position.set(cx, 0.5, cz);
+    anchors.guardSeat.rotation.y = Math.PI;
+    L.root.add(anchors.guardSeat);
+  }
   // the guard: no model for now (2026-12-16, user request); he is a voice from behind the glass. guardHead is
   // where he would sit, for the turn toward him when he speaks.
   // the scene log, an A4 sheet (0.21 x 0.297 m), on the shelf and pushed half in under the transom bar; signed, it
@@ -692,7 +854,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
     bg: 0x030404,
     fog: 0x050606,
     fogDensity: 0.06,
-    update(_dt, t) {
+    update(dt, t, eye) {
+      doorTick(dt, eye);
       for (const l of lamps) {
         if (!l.flicker) continue;
         const k = Math.sin(t * 37) > 0.93 || Math.sin(t * 2.3 + Math.sin(t * 11)) > 0.97 ? 0.15 : 1;
