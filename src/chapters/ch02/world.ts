@@ -215,7 +215,47 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   }
   L.plane(0, 0, 4.4, 6, TOP, ceilMat, true);
   // painted lower band on the shaft walls, per floor
-  for (const F of [0, 3, 6, 9]) L.box([4.32, F, 0], [4.36, F + 1.1, 6], lowerWall, { shadow: false });
+  // the east wall's band follows the floor it stands on, one unbroken strip (2026-12-16, user photo: it was flat per
+  // floor and broke off where the flight goes down): flat along each floor landing (z 0..1.6), sloping down with the
+  // flight (z 1.6..4.4, 1.5 m drop), flat again along the mid landing (z 4.4..6)
+  const BAND = 1.1;
+  /** A slab along a flight (z 1.6..4.4), h tall: at z 1.6 its foot is at y16, at z 4.4 at y44 (1.5 m apart). */
+  const sloped = (x0: number, x1: number, y16: number, y44: number, h: number, mat: THREE.Material, shadow = false) => {
+    const lo = Math.min(y16, y44);
+    const s = L.box([x0, lo, 1.6], [x1, lo + 1.5 + h, 4.4], mat, { shadow });
+    const pos = (s.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      // the end whose foot is the higher one: lift its foot; the other end: drop its top
+      const high = (pos.getZ(i) < 0) === (y16 > y44);
+      if (high && pos.getY(i) < 0) pos.setY(i, pos.getY(i) + 1.5);
+      if (!high && pos.getY(i) > 0) pos.setY(i, pos.getY(i) - 1.5);
+    }
+    pos.needsUpdate = true;
+    s.geometry.computeVertexNormals();
+    return s;
+  };
+  const slopeBand = (x0: number, x1: number, y16: number, y44: number) => sloped(x0, x1, y16, y44, BAND, lowerWall);
+  // and on the north wall (inner face z 0.07), either side of each floor's door (x 0.7..1.7): the band now goes
+  // all the way round the shaft (2026-12-16, user request)
+  for (const F of [0, 3, 6, 9]) {
+    L.box([0.07, F, 0.07], [0.7, F + BAND, 0.11], lowerWall, { shadow: false });
+    L.box([1.7, F, 0.07], [4.33, F + BAND, 0.11], lowerWall, { shadow: false });
+  }
+  for (const F of [0, 3, 6, 9]) {
+    L.box([4.32, F, 0], [4.36, F + BAND, 1.6], lowerWall, { shadow: false });
+    if (F === 0) continue;
+    slopeBand(4.32, 4.36, F, F - 1.5);
+    L.box([4.32, F - 1.5, 4.4], [4.36, F - 1.5 + BAND, 6], lowerWall, { shadow: false });
+  }
+  // the west wall (inner face x 0.07) the same way, along the flights that climb from each floor to the mid landing
+  // above it (2026-12-16, user photo: this wall had no band at all). The ground floor's landing there is the lobby
+  // opening, so the flat landing pieces run from 2F up.
+  for (const F of [0, 3, 6, 9]) {
+    if (F > 0) L.box([0.07, F, 0], [0.11, F + BAND, 1.6], lowerWall, { shadow: false });
+    if (F === 9) continue;
+    slopeBand(0.07, 0.11, F, F + 1.5);
+    L.box([0.07, F + 1.5, 4.4], [0.11, F + 1.5 + BAND, 5.89], lowerWall, { shadow: false });
+  }
   // the back wall (z 6) is met by the mid landings, not the floors: its band runs at their height, so it no longer
   // cuts across the landing windows (2026-12-16, user photo)
   for (const y of [0, 1.5, 4.5, 7.5]) L.box([0, y, 5.89], [4.4, y + 1.1, 5.93], lowerWall, { shadow: false });
@@ -237,6 +277,9 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
       L.box([2.3, top - 0.32, z0], [4.4, top, z0 + RUN], stepMat);
       L.box([2.3, top - 0.01, z0], [4.4, top + 0.005, z0 + 0.035], edge, { shadow: false });
     }
+    // a smooth sloped slab under the steps, so from below the flight reads as one soffit, not a staircase of box
+    // bottoms (2026-12-16, user request). Its foot runs 0.42 m under the nosing line, below every step's bottom.
+    sloped(2.3, 4.4, F - RISE - 0.42, F - RISE - 1.92, 0.22, stepMat, true);
     patches.push({ minX: 2.3, maxX: 4.4, minZ: 1.6, maxZ: 4.4, y: (_x, z) => F - (1.5 * (z - 1.6)) / 2.8 });
   };
   // flight B: from the mid landing down (-z) to the next floor, west half
@@ -247,6 +290,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
       L.box([0, top - 0.32, z1 - RUN], [2.1, top, z1], stepMat);
       L.box([0, top - 0.01, z1 - 0.035], [2.1, top + 0.005, z1], edge, { shadow: false });
     }
+    sloped(0, 2.1, F - 3 - RISE - 0.42, F - 1.5 - RISE - 0.42, 0.22, stepMat, true);
     patches.push({ minX: 0.3, maxX: 2.1, minZ: 1.6, maxZ: 4.4, y: (_x, z) => F - 3 + (1.5 * (z - 1.6)) / 2.8 });
   };
   landing(9, 0.33);
@@ -263,16 +307,30 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   flightB(6);
   flightB(3);
   // the divider between the flights, and its rail
-  // its top is level with the 4F landing rail's top (9.98), so the two meet at one height (2026-12-16, user photo)
-  L.box([2.1, -0.2, 1.6], [2.3, 9.98, 4.4], wallMat, { collide: true });
-  for (const F of [9, 6, 3]) {
+  // at the 4F landing its top is level with the landing rail's top (9.98), so the two meet at one height
+  // full height up to the 3F landing; above it, between the flights to 4F, its top runs down the slope of the upper
+  // flight (9.98 at the 4F landing, 1.5 m lower at the mid landing), so no flat edge hangs over the stairs (2026-12-16,
+  // user photo)
+  L.box([2.1, -0.2, 1.6], [2.3, 6, 4.4], wallMat, { collide: true });
+  {
+    const top = L.box([2.1, 6, 1.6], [2.3, 9.98, 4.4], wallMat);
+    const pos = (top.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0 && pos.getZ(i) > 0) pos.setY(i, pos.getY(i) - 1.5);
+    pos.needsUpdate = true;
+    top.geometry.computeVertexNormals();
+  }
+  // the handrails on the divider's faces; the top pair has none, the sloped top is its rail
+  for (const F of [6, 3]) {
     const r = L.box([2.12, F + 0.62, 1.6], [2.28, F + 0.7, 4.4], rail, { shadow: false });
     r.rotation.x = Math.atan2(1.5, 2.8);
     r.position.y = F - 0.75 + 0.95;
   }
   // the top landing (4F) edge over the flight below: a rail. 3F has none now: its flight goes on up
   // a low wall of the divider's own concrete and thickness (0.2 m), not iron and wood (2026-12-16, user request)
-  L.box([0.33, 9.0, 1.5], [2.1, 9.98, 1.7], wallMat);
+  // from the west wall's face (x 0.07) across the divider's end (to x 2.3), standing on the landing slab's edge
+  // (z 1.4..1.6, flush with the divider's start) and running down over the slab's own edge, so no gap shows at either
+  // end or under it and the two walls meet in one corner (2026-12-16, user photo)
+  L.box([0.07, 9 - 0.22, 1.4], [2.3, 9.98, 1.6], wallMat);
 
   // floor doors: 3F is the scene's corridor (closed behind him), 2F a wired-glass door with a lit hallway beyond
   const door = (F: number, glass: boolean, id: string) => {
