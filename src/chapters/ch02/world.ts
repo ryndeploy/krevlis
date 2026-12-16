@@ -430,7 +430,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // the booth's roof runs back to the west wall and up to the lobby ceiling, so no notch is left above it, and the
   // dark trim strip that used to frame its top edge is gone (2026-12-16, user request: the border line)
   L.box([-7.99, BH, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
-  L.box([BX1, 0, BZ0], [BX1 + 0.08, BH, BZ1], boothWall);
+  // the east wall runs up to the lobby ceiling too, joining the roof box with no notch (2026-12-16, user photo)
+  L.box([BX1, 0, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
   // the sill outside, either side of the hole; between them the tray, dipping through under the glass
   L.box([BX0, 0.95, BZ0 - 0.16], [SX0, 0.99, BZ0 + 0.12], boothTrim);
   L.box([SX1, 0.95, BZ0 - 0.16], [BX1, 0.99, BZ0 + 0.12], boothTrim);
