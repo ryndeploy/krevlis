@@ -7,6 +7,7 @@ import GUARD_02 from '../../assets/voice/guard_02.mp3';
 import AARON_15 from '../../assets/voice/aaron_15.mp3';
 import GUARD_03 from '../../assets/voice/guard_03.mp3';
 import AARON_16 from '../../assets/voice/aaron_16.mp3';
+import AARON_29 from '../../assets/voice/aaron_29.mp3';
 import GUARD_04 from '../../assets/voice/guard_04.mp3';
 
 /**
@@ -60,6 +61,7 @@ export const APPROACH_LOG: { rows: LogRow[]; mine: LogRow } = {
 export const APPROACH_LINES = {
   officerIn: [
     { who: 'npc', name: N.guard, text: { ko: '형사님. 시각이랑 용건 적으시고 서명 부탁드립니다.', en: 'Detective. Time, purpose, and your signature, please.' }, voice: GUARD_01 },
+    { who: 'aaron', name: N.says, text: { ko: '네.', en: 'Sure.' }, voice: AARON_29 },
   ] satisfies Line[],
   // after the signature (the booth's guard, behind the glass; 2026-12-16: Aaron no longer reads the time out)
   guardAfter: [

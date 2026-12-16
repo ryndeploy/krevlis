@@ -126,6 +126,7 @@ LINES = {
     'helena_08': "[dryly] A few things are in the wrong boxes. We'll sort it at review.",
     'helena_09': '[firmly] Ellis, the building and the super. Miller, his job, his life. Not a word to the press.',
     'aaron_28': '[tired] Got it.',
+    'aaron_29': '[tired] Sure.',  # CH.01 lobby: answering the guard before he signs
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at
