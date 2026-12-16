@@ -431,16 +431,16 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // the booth's roof runs back to the west wall and up to the lobby ceiling, so no notch is left above it, and the
   // dark trim strip that used to frame its top edge is gone (2026-12-16, user request: the border line)
   // the roof's west end lines up with the wrap's outer face (BX0 - 0.08), so no cap sticks out on the left (2026-12-16)
-  L.box([BX0 - 0.08, BH, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
+  L.box([-8, BH, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
   // the east wall runs up to the lobby ceiling too, joining the roof box with no notch (2026-12-16, user photo)
-  L.box([BX1, 0, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
+  L.box([BX1, 0, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
   // the counter's east end meets the wall in front too: fill the strip from the floor up (2026-12-16, user photo)
-  L.box([BX1, 0, BZ0 - 0.16], [BX1 + 0.08, LH - 0.01, BZ0], boothWall);
+  L.box([BX1, 0, BZ0 - 0.16], [BX1 + 0.1, LH - 0.01, BZ0], boothWall);
   // the wrap (2026-12-16, user request: rebuild the walls round the booth): the west face between the booth and the
   // lobby's west wall, and the back face, both floor to ceiling, so the booth is closed on every side but the window
-  // 0.08 m thick, the same as the east and back faces
-  L.box([BX0 - 0.08, 0, BZ0 - 0.16], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
-  L.box([-7.99, 0, BZ1], [BX1 + 0.08, LH - 0.01, BZ1 + 0.08], boothWall);
+  // 0.10 m thick, the same as the east face; its outer side sits on the lobby's west wall (x -8)
+  L.box([-8, 0, BZ0 - 0.16], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
+  L.box([-8, 0, BZ1], [BX1 + 0.1, LH - 0.01, BZ1 + 0.08], boothWall);
   // the sill outside, either side of the hole; between them the tray, dipping through under the glass
   L.box([BX0, 0.95, BZ0 - 0.16], [SX0, 0.99, BZ0 + 0.12], boothTrim);
   L.box([SX1, 0.95, BZ0 - 0.16], [BX1, 0.99, BZ0 + 0.12], boothTrim);
