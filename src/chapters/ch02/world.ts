@@ -416,44 +416,43 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const BH = 2.45;
   const boothWall = L.mat({ color: 0x4a4d48, roughness: 0.85 });
   const boothTrim = L.mat({ color: 0x2c2e2b, roughness: 0.6, metalness: 0.3 });
-  L.colliders.push({ minX: BX0 - 0.05, maxX: BX1 + 0.08, minZ: BZ0 - 0.16, maxZ: BZ1 });
-  // the paper hole: an opening at the foot of the glass, over a tray sunk into the sill (2026-12-16, user request)
-  // the paper hole sits centred on the booth's front (booth centre x -7.05), not toward the west end (2026-12-16, user photo)
-  const SX0 = -7.22;
-  const SX1 = -6.88;
-  const HOLE_TOP = 1.17;
-  const TRAY = 0.94;
-  // the counter wall up to the sill (lower under the hole, for the tray), the header and roof, the east wall
-  L.box([BX0, 0, BZ0], [SX0, 0.95, BZ0 + 0.1], boothWall);
-  L.box([SX1, 0, BZ0], [BX1 + 0.1, 0.95, BZ0 + 0.1], boothWall);
-  L.box([SX0, 0, BZ0], [SX1, TRAY - 0.012, BZ0 + 0.1], boothWall);
-  // header and counter run out to the east wall's outer face (BX1 + 0.1) so their ends are not set in (2026-12-16)
-  L.box([BX0, 2.15, BZ0], [BX1 + 0.1, BH, BZ0 + 0.1], boothWall);
-  // the booth's roof runs back to the west wall and up to the lobby ceiling, so no notch is left above it, and the
-  // dark trim strip that used to frame its top edge is gone (2026-12-16, user request: the border line)
-  // the roof's west end lines up with the wrap's outer face (BX0 - 0.08), so no cap sticks out on the left (2026-12-16)
+  // the front shelf is the outermost part, so the collider stops the player at its edge
+  L.colliders.push({ minX: BX0 - 0.05, maxX: BX1 + 0.1, minZ: BZ0 - 0.32, maxZ: BZ1 });
+  // ---- the booth shell (2026-12-16, user request: rebuild the counter window from scratch, like an apartment
+  // guard room). The front is a solid 0.1 m wall with ONE framed opening in its middle; the glass sits only inside
+  // that opening. West and back faces close the booth floor to ceiling; the east face and roof join them.
+  // the window opening: 0.8 m wide, centred on the front (booth centre x -7.05), sill at 1.0 m, head at 1.95 m
+  const WX0 = -7.45;
+  const WX1 = -6.65;
+  const WY0 = 1.0;
+  const WY1 = 1.95;
+  // the talk/paper gap: the lower part of the opening has no glass, the transom bar sits on top of it
+  const GAP_TOP = 1.21;
+  const FZ = BZ0 + 0.1; // inner face of the front wall
+  // front wall: left and right piers full height, the wall under the sill and over the head of the opening
+  L.box([BX0, 0, BZ0], [WX0, BH, FZ], boothWall);
+  L.box([WX1, 0, BZ0], [BX1, BH, FZ], boothWall);
+  L.box([WX0, 0, BZ0], [WX1, WY0, FZ], boothWall);
+  L.box([WX0, WY1, BZ0], [WX1, BH, FZ], boothWall);
+  // roof up to the lobby ceiling, east face, west face (between the booth and the lobby's west wall) and back face,
+  // all 0.1 m thick except the back (0.08 m, it meets the lobby's back wall at z 5), all floor to ceiling
   L.box([-8, BH, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
-  // the east wall runs up to the lobby ceiling too, joining the roof box with no notch (2026-12-16, user photo)
   L.box([BX1, 0, BZ0], [BX1 + 0.1, LH - 0.01, BZ1], boothWall);
-  // the counter's east end meets the wall in front too: fill the strip from the floor up (2026-12-16, user photo)
-  L.box([BX1, 0, BZ0 - 0.16], [BX1 + 0.1, LH - 0.01, BZ0], boothWall);
-  // the wrap (2026-12-16, user request: rebuild the walls round the booth): the west face between the booth and the
-  // lobby's west wall, and the back face, both floor to ceiling, so the booth is closed on every side but the window
-  // 0.10 m thick, the same as the east face; its outer side sits on the lobby's west wall (x -8)
-  L.box([-8, 0, BZ0 - 0.16], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
+  L.box([-8, 0, BZ0], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
   L.box([-8, 0, BZ1], [BX1 + 0.1, LH - 0.01, BZ1 + 0.08], boothWall);
-  // the sill outside, either side of the hole; between them the tray, dipping through under the glass
-  L.box([BX0, 0.95, BZ0 - 0.16], [SX0, 0.99, BZ0 + 0.12], boothTrim);
-  L.box([SX1, 0.95, BZ0 - 0.16], [BX1, 0.99, BZ0 + 0.12], boothTrim);
-  const trayMat = L.mat({ color: 0x1d1f21, roughness: 0.5, metalness: 0.5 });
-  L.box([SX0, TRAY - 0.012, BZ0 - 0.16], [SX1, TRAY, BZ0 + 0.34], trayMat);
-  // glass frame: two end posts, a rail along the foot, and a frame round the hole
-  for (const x of [BX0 + 0.03, BX1 - 0.03]) L.box([x - 0.025, 0.99, BZ0 + 0.02], [x + 0.025, 2.15, BZ0 + 0.08], boothTrim);
-  L.box([BX0, 0.99, BZ0 + 0.02], [SX0 - 0.02, 1.02, BZ0 + 0.08], boothTrim);
-  L.box([SX1 + 0.02, 0.99, BZ0 + 0.02], [BX1, 1.02, BZ0 + 0.08], boothTrim);
-  L.box([SX0 - 0.02, TRAY, BZ0 + 0.02], [SX0, HOLE_TOP, BZ0 + 0.08], boothTrim);
-  L.box([SX1, TRAY, BZ0 + 0.02], [SX1 + 0.02, HOLE_TOP, BZ0 + 0.08], boothTrim);
-  L.box([SX0 - 0.02, HOLE_TOP, BZ0 + 0.02], [SX1 + 0.02, HOLE_TOP + 0.025, BZ0 + 0.08], boothTrim);
+  // the frame round the opening: a dark casing 5 cm wide on the lobby face, standing 2 cm proud of the wall
+  const CW = 0.05;
+  L.box([WX0 - CW, WY0, BZ0 - 0.02], [WX0, WY1 + CW, BZ0], boothTrim);
+  L.box([WX1, WY0, BZ0 - 0.02], [WX1 + CW, WY1 + CW, BZ0], boothTrim);
+  L.box([WX0, WY1, BZ0 - 0.02], [WX1, WY1 + CW, BZ0], boothTrim);
+  // the sash inside the opening: a transom bar over the talk gap, mid-depth in the wall, tight to both jambs
+  L.box([WX0, GAP_TOP, BZ0 + 0.03], [WX1, GAP_TOP + 0.04, BZ0 + 0.07], boothTrim);
+  // the counter shelf under the opening: 1.04 m wide, 0.42 m deep (0.32 m out into the lobby, the rest is the
+  // sill through the wall), on two brackets
+  const shelfMat = L.mat({ color: 0x8b8a84, roughness: 0.55 });
+  const SH = WY0 + 0.03; // shelf top
+  L.box([WX0 - 0.12, WY0 - 0.02, BZ0 - 0.32], [WX1 + 0.12, SH, FZ], shelfMat);
+  for (const x of [WX0 - 0.06, WX1 + 0.03]) L.box([x, WY0 - 0.2, BZ0 - 0.26], [x + 0.03, WY0 - 0.02, BZ0], boothTrim);
   // the glass: a reflection, not a window. Unlit pale streaks over a dark tint, so from the lobby it reads as the
   // lobby's own light on the pane and the room behind stays a dark blur (nobody is modelled in there).
   const glare = document.createElement('canvas');
@@ -479,18 +478,15 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const glareTex = L.track(new THREE.CanvasTexture(glare));
   glareTex.colorSpace = THREE.SRGBColorSpace;
   const glassMat = L.track(new THREE.MeshBasicMaterial({ map: glareTex, transparent: true, opacity: 0.86, depthWrite: false }));
-  for (const [x0, y0, x1] of [
-    [BX0 + 0.02, 1.02, SX0 - 0.02],
-    [SX1 + 0.02, 1.02, BX1 - 0.02],
-    [SX0 - 0.02, HOLE_TOP + 0.025, SX1 + 0.02],
-  ]) {
-    const pane = L.box([x0, y0, BZ0 + 0.045], [x1, 2.13, BZ0 + 0.055], glassMat, { shadow: false });
+  // one pane, inside the opening only: jamb to jamb, from the transom bar up to the head, no gap at any edge
+  {
+    const pane = L.box([WX0, GAP_TOP + 0.04, BZ0 + 0.045], [WX1, WY1, BZ0 + 0.055], glassMat, { shadow: false });
     pane.userData.noRay = true;
     pane.renderOrder = 2;
   }
   // inside: dark floor and back wall, a desk, the monitor that lights the guard from behind
   const dark = L.mat({ color: 0x15161a, roughness: 0.95 });
-  L.box([BX0, 0, BZ0 + 0.1], [BX1, 0.01, BZ1], dark, { shadow: false });
+  L.box([BX0, 0, FZ], [BX1, 0.01, BZ1], dark, { shadow: false });
   // its own inner walls (the lobby's pale plaster would show through the glass), dark, and a low ceiling
   L.box([BX0, 0.01, BZ1 - 0.04], [BX1, BH, BZ1], dark, { shadow: false });
   L.box([BX0, 0.01, BZ0 + 0.1], [BX0 + 0.04, BH, BZ1], dark, { shadow: false });
@@ -498,23 +494,25 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([BX0, BH - 0.04, BZ0 + 0.1], [BX1, BH, BZ1], dark, { shadow: false });
   L.box([BX0, 0, BZ1 - 0.62], [BX1, 0.76, BZ1 - 0.1], wood);
   const screenMat = L.track(new THREE.MeshBasicMaterial({ color: 0x3f5a6a }));
-  const screen = L.box([-7.5, 0.82, BZ1 - 0.42], [-6.95, 1.18, BZ1 - 0.39], screenMat, { shadow: false });
+  // the monitor faces the window, centred on it, so the guard sits between the two
+  const screen = L.box([-7.32, 0.82, BZ1 - 0.42], [-6.78, 1.18, BZ1 - 0.39], screenMat, { shadow: false });
   screen.userData.noRay = true;
-  L.box([-7.53, 0.79, BZ1 - 0.38], [-6.92, 1.21, BZ1 - 0.33], dark, { shadow: false });
+  L.box([-7.35, 0.79, BZ1 - 0.38], [-6.75, 1.21, BZ1 - 0.33], dark, { shadow: false });
   const monitorGlow = new THREE.PointLight(0x7f9fb4, 1.1, 2.6, 2);
-  monitorGlow.position.set(-7.22, 1.1, BZ1 - 0.55);
+  monitorGlow.position.set(-7.05, 1.1, BZ1 - 0.55);
   L.root.add(monitorGlow);
   // the guard: no model for now (2026-12-16, user request); he is a voice from behind the glass. guardHead is
   // where he would sit, for the turn toward him when he speaks.
-  // the scene log, an A4 sheet (0.21 x 0.297 m), half out through the hole on the tray
+  // the scene log, an A4 sheet (0.21 x 0.297 m), on the shelf and pushed half in under the transom bar; signed, it
+  // slides on in through the talk gap
   const page = L.mat({ color: 0xd9d5c6, roughness: 0.9 });
-  const logPaper = L.box([-7.155, TRAY, BZ0 - 0.15], [-6.945, TRAY + 0.003, BZ0 + 0.147], page, { shadow: false });
+  const logPaper = L.box([-7.155, SH, BZ0 - 0.2], [-6.945, SH + 0.003, BZ0 + 0.097], page, { shadow: false });
   logPaper.rotation.y = 0.05;
   logPaper.userData.noRay = true;
   anchors.logPaper = logPaper;
-  anchors.scene_log = L.proxy([-7.05, 1.02, BZ0 - 0.06], [0.5, 0.22, 0.4]);
+  anchors.scene_log = L.proxy([-7.05, SH + 0.05, BZ0 - 0.12], [0.5, 0.2, 0.4]);
   anchors.guardHead = new THREE.Object3D();
-  anchors.guardHead.position.set(-7.22, 1.38, BZ0 + 0.95);
+  anchors.guardHead.position.set(-7.05, 1.38, BZ0 + 0.95);
   L.root.add(anchors.guardHead);
   // radiator and a bench
   L.box([-4.2, 0.1, 4.75], [-3.0, 0.75, 4.9], iron, { collide: true });
