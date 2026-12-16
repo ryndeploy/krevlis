@@ -437,7 +437,8 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([BX1, 0, BZ0 - 0.16], [BX1 + 0.08, LH - 0.01, BZ0], boothWall);
   // the wrap (2026-12-16, user request: rebuild the walls round the booth): the west face between the booth and the
   // lobby's west wall, and the back face, both floor to ceiling, so the booth is closed on every side but the window
-  L.box([-7.99, 0, BZ0 - 0.16], [BX0 + 0.01, LH - 0.01, BZ1 + 0.08], boothWall);
+  // 0.08 m thick, the same as the east and back faces
+  L.box([BX0 - 0.08, 0, BZ0 - 0.16], [BX0, LH - 0.01, BZ1 + 0.08], boothWall);
   L.box([-7.99, 0, BZ1], [BX1 + 0.08, LH - 0.01, BZ1 + 0.08], boothWall);
   // the sill outside, either side of the hole; between them the tray, dipping through under the glass
   L.box([BX0, 0.95, BZ0 - 0.16], [SX0, 0.99, BZ0 + 0.12], boothTrim);
