@@ -628,7 +628,9 @@ export class Approach implements Layer {
       this.hud.setLookHint(this.mode === 'play');
       return;
     }
-    this.hud.setLookHint(!locked && this.mode === 'play');
+    // the hint stays up while walking to the door, locked or not (2026-12-16, user request: it vanished once the
+    // mouse was locked); it is retired at the door (goIn) and never shows in the lobby
+    this.hud.setLookHint(this.mode === 'play', true);
     if (!locked && !this.expectUnlock && (this.mode === 'play' || this.mode === 'event')) this.openPause();
     this.expectUnlock = false;
   }
