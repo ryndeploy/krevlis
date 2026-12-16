@@ -418,8 +418,9 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const boothTrim = L.mat({ color: 0x2c2e2b, roughness: 0.6, metalness: 0.3 });
   L.colliders.push({ minX: BX0 - 0.05, maxX: BX1 + 0.08, minZ: BZ0 - 0.16, maxZ: BZ1 });
   // the paper hole: an opening at the foot of the glass, over a tray sunk into the sill (2026-12-16, user request)
-  const SX0 = -7.32;
-  const SX1 = -6.98;
+  // the paper hole sits centred on the booth's front (booth centre x -7.05), not toward the west end (2026-12-16, user photo)
+  const SX0 = -7.22;
+  const SX1 = -6.88;
   const HOLE_TOP = 1.17;
   const TRAY = 0.94;
   // the counter wall up to the sill (lower under the hole, for the tray), the header and roof, the east wall
@@ -432,6 +433,12 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.box([-7.99, BH, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
   // the east wall runs up to the lobby ceiling too, joining the roof box with no notch (2026-12-16, user photo)
   L.box([BX1, 0, BZ0], [BX1 + 0.08, LH - 0.01, BZ1], boothWall);
+  // the counter's east end meets the wall in front too: fill the strip from the floor up (2026-12-16, user photo)
+  L.box([BX1, 0, BZ0 - 0.16], [BX1 + 0.08, LH - 0.01, BZ0], boothWall);
+  // the wrap (2026-12-16, user request: rebuild the walls round the booth): the west face between the booth and the
+  // lobby's west wall, and the back face, both floor to ceiling, so the booth is closed on every side but the window
+  L.box([-7.99, 0, BZ0 - 0.16], [BX0 + 0.01, LH - 0.01, BZ1 + 0.08], boothWall);
+  L.box([-7.99, 0, BZ1], [BX1 + 0.08, LH - 0.01, BZ1 + 0.08], boothWall);
   // the sill outside, either side of the hole; between them the tray, dipping through under the glass
   L.box([BX0, 0.95, BZ0 - 0.16], [SX0, 0.99, BZ0 + 0.12], boothTrim);
   L.box([SX1, 0.95, BZ0 - 0.16], [BX1, 0.99, BZ0 + 0.12], boothTrim);
@@ -498,11 +505,11 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   // where he would sit, for the turn toward him when he speaks.
   // the scene log, an A4 sheet (0.21 x 0.297 m), half out through the hole on the tray
   const page = L.mat({ color: 0xd9d5c6, roughness: 0.9 });
-  const logPaper = L.box([-7.255, TRAY, BZ0 - 0.15], [-7.045, TRAY + 0.003, BZ0 + 0.147], page, { shadow: false });
+  const logPaper = L.box([-7.155, TRAY, BZ0 - 0.15], [-6.945, TRAY + 0.003, BZ0 + 0.147], page, { shadow: false });
   logPaper.rotation.y = 0.05;
   logPaper.userData.noRay = true;
   anchors.logPaper = logPaper;
-  anchors.scene_log = L.proxy([-7.15, 1.02, BZ0 - 0.06], [0.5, 0.22, 0.4]);
+  anchors.scene_log = L.proxy([-7.05, 1.02, BZ0 - 0.06], [0.5, 0.22, 0.4]);
   anchors.guardHead = new THREE.Object3D();
   anchors.guardHead.position.set(-7.22, 1.38, BZ0 + 0.95);
   L.root.add(anchors.guardHead);
