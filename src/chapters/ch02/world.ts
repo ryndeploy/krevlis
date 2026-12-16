@@ -425,9 +425,10 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   const TRAY = 0.94;
   // the counter wall up to the sill (lower under the hole, for the tray), the header and roof, the east wall
   L.box([BX0, 0, BZ0], [SX0, 0.95, BZ0 + 0.1], boothWall);
-  L.box([SX1, 0, BZ0], [BX1, 0.95, BZ0 + 0.1], boothWall);
+  L.box([SX1, 0, BZ0], [BX1 + 0.1, 0.95, BZ0 + 0.1], boothWall);
   L.box([SX0, 0, BZ0], [SX1, TRAY - 0.012, BZ0 + 0.1], boothWall);
-  L.box([BX0, 2.15, BZ0], [BX1, BH, BZ0 + 0.1], boothWall);
+  // header and counter run out to the east wall's outer face (BX1 + 0.1) so their ends are not set in (2026-12-16)
+  L.box([BX0, 2.15, BZ0], [BX1 + 0.1, BH, BZ0 + 0.1], boothWall);
   // the booth's roof runs back to the west wall and up to the lobby ceiling, so no notch is left above it, and the
   // dark trim strip that used to frame its top edge is gone (2026-12-16, user request: the border line)
   // the roof's west end lines up with the wrap's outer face (BX0 - 0.08), so no cap sticks out on the left (2026-12-16)
