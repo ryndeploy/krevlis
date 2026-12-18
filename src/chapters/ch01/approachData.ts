@@ -1,6 +1,7 @@
 import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { LogRow } from '../../game/signLog';
+import type { TenementContents } from '../../world/tenement/contents';
 // voiced 2026-12-16 (tools/voice_elevenlabs.py guard_01..04, aaron_15..16)
 import GUARD_01 from '../../assets/voice/guard_01.mp3';
 import GUARD_02 from '../../assets/voice/guard_02.mp3';
@@ -58,6 +59,39 @@ export const APPROACH_LOG: { rows: LogRow[]; mine: LogRow } = {
   rows: LOG_ROWS,
   mine: { time: '04:38', name: { ko: 'A. 밀러', en: 'A. Miller' }, unit: { ko: '강력계', en: 'Homicide' }, purpose: { ko: '현장 조사(307호)', en: 'Scene, apt. 307' } },
 };
+
+/**
+ * What CHAPTER 01 finds on and in the building's shared things (world/tenement/contents.ts, design v2.6 4 and 7).
+ * The ledger's lines: the draft 룡 approved (2026-12-19). No names (the recipient is written as the resident), nothing
+ * about the case, nothing for 305–308; the last three are still in the lobby's pile, so no one has signed for them.
+ * 307's mailbox: a sealed envelope with no sender, seen through the door; not evidence.
+ */
+export const APPROACH_BUILDING: TenementContents = {
+  liftsOut: true,
+  ledger: [
+    { date: '02/09', unit: '118', to: { ko: '입주자', en: 'Resident' }, item: { ko: '소형 상자', en: 'Small box' }, signed: true, pen: 'gamja' },
+    { date: '02/10', unit: '212', to: { ko: '입주자', en: 'Resident' }, item: { ko: '서류 봉투', en: 'Document envelope' }, signed: true, pen: 'pen' },
+    { date: '02/11', unit: '409', to: { ko: '입주자', en: 'Resident' }, item: { ko: '대형 상자', en: 'Large box' }, signed: true, pen: 'gaegu' },
+    { date: '02/12', unit: '223', to: { ko: '입주자', en: 'Resident' }, item: { ko: '비닐 포장', en: 'Plastic-wrapped parcel' }, signed: false, pen: 'gamja' },
+    { date: '02/13', unit: '126', to: { ko: '입주자', en: 'Resident' }, item: { ko: '상자 2개', en: '2 boxes' }, signed: false, pen: 'pen' },
+    { date: '02/13', unit: '414', to: { ko: '입주자', en: 'Resident' }, item: { ko: '소형 상자', en: 'Small box' }, signed: false, pen: 'gaegu' },
+  ],
+  // 룡's choice (2026-12-19): an envelope with no sender, addressed by hand. Looked at only, through the box's door:
+  // not opened, not evidence (design v2.6 3)
+  mail307: { address: ['Nathan Cole', 'West Tenements, Apt. 307'], postmark: '12 FEB 2026', noSender: true },
+};
+
+/** The ledger on screen (game/paperView.ts): its heading and columns. */
+export const LEDGER_PAGE = {
+  title: { ko: '택배 수령 대장', en: 'Parcel ledger' },
+  cols: [
+    { ko: '날짜', en: 'Date' },
+    { ko: '호수', en: 'Unit' },
+    { ko: '받는 사람', en: 'For' },
+    { ko: '물건', en: 'Item' },
+    { ko: '가져간 사람 서명', en: 'Taken by (sign)' },
+  ],
+} satisfies { title: Tx; cols: Tx[] };
 
 export const APPROACH_LINES = {
   officerIn: [

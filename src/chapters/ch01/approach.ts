@@ -19,7 +19,8 @@ import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBJECTIVES, START_ITEMS } from './data';
-import { APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES } from './approachData';
+import { APPROACH_BUILDING, APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES, LEDGER_PAGE } from './approachData';
+import type { PaperSpec } from '../../game/paperView';
 import { buildWorld, shownChain, type World, type Zone } from '../../world/world';
 import { buildTenementZone } from '../../world/tenement/zone';
 import { MAIN_X } from '../../world/tenement/plan';
@@ -126,7 +127,7 @@ export class Approach implements Layer {
     const quality = this.cctv.getQuality();
     // the shared world, with the WEST TENEMENTS building as its 'building' zone (B1, 1F and the stairwell; the 1F stair
     // door wedged open, the way up)
-    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'] }).zone);
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'], liftsOut: APPROACH_BUILDING.liftsOut }).zone);
     const Z = this.world.zones;
     // 04:35, before CHAPTER 02's 05:10: Ellis is upstairs with a witness, so she is not on the street
     Z.street.people.ellis.visible = false;
@@ -368,6 +369,25 @@ export class Approach implements Layer {
     noteOf('building', 'boothDoor', 'boothDoor');
     noteOf('building', 'door2f', 'door2f');
     add('building', 'door3f', { ko: '3층 복도 문', en: '3rd floor door' }, 'use', () => void this.finish());
+    // the building's shared things (design v2.6 7): the lifts out of order, the parcel ledger
+    for (const id of Object.keys(Z.building.anchors)) {
+      if (id.startsWith('liftNote:')) add('building', id, { ko: '고장 안내문', en: 'Out of order notice' }, 'examine', () => void this.openPaper({ kind: 'note', text: 'OUT OF\nORDER' }));
+      else if (id.startsWith('liftCall:')) add('building', id, { ko: '엘리베이터 호출 버튼', en: 'Elevator call button' }, 'use', () => audio.switchFlip('dead'));
+    }
+    const mail = APPROACH_BUILDING.mail307;
+    if (mail) add('building', 'mailbox', { ko: '307호 우편함', en: 'Mailbox 307' }, 'examine', () => void this.openPaper({ kind: 'envelope', ...mail }));
+    add('building', 'parcelLedger', LEDGER_PAGE.title, 'examine', () =>
+      void this.openPaper({
+        kind: 'table',
+        title: LEDGER_PAGE.title,
+        cols: LEDGER_PAGE.cols,
+        rows: APPROACH_BUILDING.ledger.map((r) => ({
+          cells: [r.date, r.unit, tr(r.to), tr(r.item), ...(r.signed ? [] : [''])],
+          pen: r.pen,
+          scribble: r.signed ? Number(r.unit) * 31 + Number(r.date.replace('/', '')) : undefined,
+        })),
+      }),
+    );
 
     for (const where of ['street', 'building'] as Where[]) {
       Z[where].L.root.traverse((o) => {
@@ -474,6 +494,23 @@ export class Approach implements Layer {
     this.hud.setCrosshair(true);
     void this.relock();
     return sig;
+  }
+
+  /** A paper of the building's, up on screen to read (the lifts' notices, the parcel ledger). */
+  private async openPaper(spec: PaperSpec): Promise<void> {
+    if (this.mode !== 'play' || this.dialogue.busy) return;
+    this.mode = 'panel';
+    this.hud.setCrosshair(false);
+    this.hud.setPrompt(null);
+    this.player.releaseKeys();
+    this.release();
+    audio.inspectOpen();
+    const { PaperView } = await import('../../game/paperView');
+    await new PaperView(this.stage, spec).run();
+    if (this.disposed) return;
+    this.mode = 'play';
+    this.hud.setCrosshair(true);
+    void this.relock();
   }
 
   /** The log paper going back in through the slot (along -x: the booth is east of its window), over a moment. */

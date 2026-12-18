@@ -33,7 +33,9 @@ import {
  *
  * Built so far: the corridors and the 1F lobby are walked; units, rooms and service rooms are closed doors with
  * nothing behind them. The stairwell (STEP 6, `stair: true`) is walked from B1 to the roof landing; on a storey that
- * is not built yet only its stair door stands, shut. The lifts (STEP 7) show their doors only, shut. The yard and
+ * is not built yet only its stair door stands, shut. STEP 7 (design v2.6): both lifts are out of order (`liftsOut`,
+ * a chapter's choice): doors shut, a notice taped on each, indicators dark, the call button dead; no car is built.
+ * The parcel ledger and 307's mailbox carry anchors; what is written in them is a chapter's (contents.ts). The yard and
  * street (STEP 9) are not built: the main door and the back door stay shut for now.
  */
 
@@ -317,7 +319,14 @@ function edgeDepth(e: Edge, rooms: PlanRoom[]): number {
 
 // ------------------------------------------------------------------ the build
 
-export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stair?: boolean }): TenementBuild {
+export function buildTenement(opts: {
+  floors: FloorId[];
+  shadows?: boolean;
+  stair?: boolean;
+  /** Both lifts out of order (design v2.6 7; a chapter's data decides: contents.ts). Default true: out in every chapter so far. */
+  liftsOut?: boolean;
+}): TenementBuild {
+  const liftsOut = opts.liftsOut ?? true;
   const L = new LevelBuilder();
   L.castShadows = opts.shadows ?? true;
   const floors: Partial<Record<FloorId, THREE.Group>> = {};
@@ -375,6 +384,47 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
     }
     return m;
   };
+  /** The lifts' out-of-order notice: a sheet of copier paper, "OUT OF ORDER" in black marker, two strips of tape. */
+  const liftNoteMat = L.mat({
+    roughness: 0.9,
+    map: canvasTex(L, 256, 362, (c) => {
+      const r = rng(31);
+      c.fillStyle = '#e4dfd0';
+      c.fillRect(0, 0, 256, 362);
+      for (let i = 0; i < 500; i++) {
+        c.fillStyle = `rgba(60,50,30,${r() * 0.05})`;
+        c.fillRect(r() * 256, r() * 362, 2, 2);
+      }
+      c.save();
+      c.translate(128, 170);
+      c.rotate(-0.06);
+      c.fillStyle = '#111';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      // as large as fits the sheet's width (the marker font may not be loaded yet: then the fallback, also fitted)
+      let size = 80;
+      c.font = `700 ${size}px "Nanum Brush Script", "Arial Black", sans-serif`;
+      while (Math.max(c.measureText('OUT OF').width, c.measureText('ORDER').width) > 210 && size > 30) {
+        size -= 2;
+        c.font = `700 ${size}px "Nanum Brush Script", "Arial Black", sans-serif`;
+      }
+      c.fillText('OUT OF', 0, -42);
+      c.fillText('ORDER', 4, 40);
+      c.restore();
+      // tape across the top corners, a little yellowed
+      c.fillStyle = 'rgba(214,204,160,0.75)';
+      for (const [x, ang] of [
+        [26, -0.5],
+        [230, 0.5],
+      ] as const) {
+        c.save();
+        c.translate(x, 18);
+        c.rotate(ang);
+        c.fillRect(-34, -10, 68, 20);
+        c.restore();
+      }
+    }),
+  });
 
   // ---- small builders
   const band = (f: FloorId, minX: number, maxX: number, minZ: number, maxZ: number): Collider => {
@@ -745,11 +795,21 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
         c.fillText(label, 64, 34);
       });
     const here = f === 'B1' ? 'B1' : f[0];
-    const indMat = L.track(new THREE.MeshBasicMaterial({ map: indTex(here) }));
+    // out of order: the indicators are dark glass with nothing lit behind them
+    const indMat = liftsOut ? L.mat({ color: 0x0a0b0b, roughness: 0.25, metalness: 0.1 }) : L.track(new THREE.MeshBasicMaterial({ map: indTex(here) }));
     for (const lift of LIFTS) {
       const cx = (lift.doorX0 + lift.doorX1) / 2;
       box(f, [cx - 0.2, y + 2.24, 21.17], [cx + 0.2, y + 2.4, 21.2], M.darkSteel);
       picture(floors[f]!, 0.17, 0.085, indMat, [cx, y + 2.32, 21.168], 'z-');
+      if (liftsOut) {
+        // the notice: an A4 sheet in marker, taped across the left leaf at eye height (the leaf's face is z 21.255)
+        const px = Math.max(lift.doorX0, lift.doorX1) - 0.24;
+        const note = picture(floors[f]!, 0.21, 0.297, liftNoteMat, [px, y + 1.5, 21.249], 'z-');
+        note.rotation.z = lift.id === 'EV' ? 0.05 : -0.035;
+        const a = L.proxy([px, y + 1.5, 21.245], [0.24, 0.33, 0.02]);
+        floors[f]!.add(a);
+        anchors[`liftNote:${f}:${lift.id}`] = a;
+      }
     }
     {
       // the call button plate, between the two lift doors
@@ -758,6 +818,9 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
       const btn = L.track(new THREE.MeshBasicMaterial({ color: 0x6b6a62 }));
       if (f !== '4F') box(f, [bx - 0.022, y + 1.13, 21.17], [bx + 0.022, y + 1.174, 21.18], btn);
       if (f !== 'B1') box(f, [bx - 0.022, y + 1.046, 21.17], [bx + 0.022, y + 1.09, 21.18], btn);
+      const a = L.proxy([bx, y + 1.11, 21.165], [0.14, 0.3, 0.04]);
+      floors[f]!.add(a);
+      anchors[`liftCall:${f}`] = a;
     }
     // the floor's number, big, on the wall between the stair door and the first lift
     picture(floors[f]!, 0.5, 0.36, plateMat(here, '#1d2422', '#d9dccf'), [-11.75, y + 1.62, 21.195], 'z-');
@@ -878,12 +941,20 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
       const row = Math.floor(i / COLS);
       const ch = (MB1 - MB0) / ROWS;
       const cy = y + MB1 - (row + 0.5) * ch;
+      // the post in it shows: an envelope's edge caught in the slot near the top of the door (what it is: contents of a
+      // chapter, design v2.6 4; the other boxes are locked and show only their numbers)
+      const slotY = y + MB1 - row * ch - ch * 0.2;
+      const paper = L.mat({ color: 0xd9d3c2, roughness: 0.9 });
       if (inNorth) {
         const cw = 2.2 / COLS;
-        anchors.mailbox = L.proxy([-19.5 - (col + 0.5) * cw, cy, 18.78], [cw, ch, 0.06]);
+        const cx = -19.5 - (col + 0.5) * cw;
+        anchors.mailbox = L.proxy([cx, cy, 18.78], [cw, ch, 0.06]);
+        box(f, [cx - cw * 0.3, slotY - 0.012, 18.776], [cx + cw * 0.28, slotY + 0.016, 18.8], paper);
       } else {
         const cw = 2.1 / COLS;
-        anchors.mailbox = L.proxy([-21.73, cy, 19.15 - (col + 0.5) * cw], [0.06, ch, cw]);
+        const cz = 19.15 - (col + 0.5) * cw;
+        anchors.mailbox = L.proxy([-21.73, cy, cz], [0.06, ch, cw]);
+        box(f, [-21.75, slotY - 0.012, cz - cw * 0.28], [-21.726, slotY + 0.016, cz + cw * 0.3], paper);
       }
       g.add(anchors.mailbox);
     }
@@ -971,9 +1042,19 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
           c.lineTo(256, i * 16);
           c.stroke();
         }
-        c.fillStyle = '#334';
-        c.font = '12px "IBM Plex Mono", monospace';
-        ['DATE  UNIT  NAME', '12/14 204  K.', '12/15 311  ...', '12/16 118'].forEach((s, i) => c.fillText(s, 8, 14 + i * 16));
+        // what is written in it is a chapter's (contents.ts), read on screen: from here only the ink of a few lines shows
+        c.strokeStyle = 'rgba(30,38,70,0.6)';
+        c.lineWidth = 1.4;
+        const r = rng(43);
+        for (let i = 1; i < 7; i++)
+          for (const [x0, x1] of [
+            [6, 116],
+            [140, 250],
+          ]) {
+            c.beginPath();
+            for (let x = x0 + r() * 6; x < x1 - r() * 30; x += 3) c.lineTo(x, i * 16 + 10 + Math.sin(x * 0.7 + i) * 2 + r() * 1.5);
+            c.stroke();
+          }
         c.fillStyle = '#5a4630';
         c.fillRect(124, 0, 8, 192);
       });
@@ -982,6 +1063,8 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
       book.position.set(-6.02, y + 0.983, 15.3);
       g.add(book);
       box(f, [-6.18, y + 0.983, 15.48], [-6.17, y + 0.995, 15.62], M.rod);
+      anchors.parcelLedger = L.proxy([-6.02, y + 1.0, 15.3], [0.4, 0.06, 0.5]);
+      g.add(anchors.parcelLedger);
     }
 
     // ---- main door and back door: shut until the yard and the alley are built (STEP 9)
@@ -1030,7 +1113,9 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
     const west = (z0: number, z1: number, h0: number, h1: number, collide = false) => shell([BX, y + h0, z0], [BX + 0.1, y + h1, z1], collide);
     west(bo.z0, W0, 0, WALL_H, true);
     west(W1, BZ + 0.1, 0, WALL_H, true);
-    west(W0, W1, 0, WS, true);
+    // under the window the wall stops at the shelf's underside: the shelf alone is the top there (sharing its top
+    // face, the wall's tile showed through it)
+    west(W0, W1, 0, WS - 0.04, true);
     west(W0, W1, WH, WALL_H);
     // transom bar over the talk gap, and the pane above it
     box(f, [BX + 0.03, y + TB, W0], [BX + 0.07, y + TB + 0.04, W1], M.frame);
@@ -1063,7 +1148,7 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stai
     box(f, [bo.x0, y, bo.z0], [bo.x0 + T, y + WALL_H, BZ], dark);
     box(f, [bo.x0, y, BZ - T], [dBO.a, y + WALL_H, BZ], dark);
     box(f, [dBO.b, y, BZ - T], [BX, y + WALL_H, BZ], dark);
-    box(f, [BX - T, y, bo.z0], [BX, y + WS, BZ], dark);
+    box(f, [BX - T, y, bo.z0], [BX, y + WS - 0.04, BZ], dark);
     box(f, [bo.x0, y + 0.002, bo.z0], [BX, y + 0.004, BZ], L.mat({ map: paintTex(L, '#2a2724', 17), roughness: 0.9 }));
     // the desk under the window, a phone, papers, a lamp
     const wood = L.mat({ color: 0x4a3a2a, roughness: 0.7 });

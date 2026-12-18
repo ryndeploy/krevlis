@@ -10,6 +10,8 @@ export interface TenementZoneOpts {
   floors: FloorId[];
   /** Door ids (`<floor>:<door>`, e.g. '1F:stair') standing open in this chapter. */
   open?: string[];
+  /** Both lifts out of order (contents.ts TenementContents.liftsOut). */
+  liftsOut: boolean;
 }
 
 /**
@@ -18,7 +20,7 @@ export interface TenementZoneOpts {
  * Background and fog are the dark interior the walk in has always used (0x030404, fog 0x050606 at 0.06).
  */
 export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: TenementZoneOpts): { zone: Zone; build: TenementBuild } {
-  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true });
+  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut });
   for (const id of opts.open ?? []) tb.propOpen(id);
   tb.L.root.add(new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35));
   const keep = [...tb.doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(tb.anchors)];
