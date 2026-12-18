@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../../game/level';
-import { canvasTex, sign } from './kit';
+import { canvasTex, sign } from '../../world/kit';
 
 /**
  * The lobby's residents' notice board, on the south wall where the basement door used to be (2026-12-16, user request).

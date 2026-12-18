@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { h, input, type Layer } from '../../core/stage';
 import { t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
-import { audio, type Ch02Ambience } from '../../systems/audio';
+import { audio, type PlaceAmbience } from '../../systems/audio';
 import { normalizeState, putSave, savesArePersistent, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
@@ -20,22 +20,31 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBJECTIVES, START_ITEMS } from './data';
 import { APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES } from './approachData';
-import { buildCh02, type Ch02World, type Zone } from '../ch02/world';
-import { shownChain } from '../ch02/chapter02';
+import { buildWorld, shownChain, type World, type Zone } from '../../world/world';
+import { buildTenementZone } from '../../world/tenement/zone';
+import { MAIN_X } from '../../world/tenement/plan';
 
 type Mode = 'play' | 'panel' | 'pause' | 'event' | 'done';
 type Where = 'street' | 'building';
 
 const RAY_FAR = 2.4;
 
-/** Where each part of the walk in starts (the CHAPTER 02 spaces, walked the other way). */
+/**
+ * Where each part of the walk in starts. The street is CHAPTER 02's; the lobby is the WEST TENEMENTS building
+ * (world/tenement/build.ts): just inside the main door, facing north into the lobby, the guard booth's window on the
+ * right (east). The design puts the lobby's spawn at z 15.5; it starts at 13.0 here so the booth window
+ * (z 13.2..14.6) is the first thing beside him, before the line the guard stops him at.
+ */
 const START = {
   street: { x: -12, z: 2.4, yaw: -Math.PI / 2 },
-  lobby: { x: -7.2, z: 1.4, yaw: -Math.PI / 2 },
+  lobby: { x: MAIN_X, z: 13.0, yaw: Math.PI },
 };
 
-/** While the scene log is not signed, the lobby stops here (the officer's side of the room). */
-const LOBBY_BLOCK = { minX: -4.7, maxX: -4.5, minZ: -2, maxZ: 5 };
+/**
+ * While the scene log is not signed, the lobby stops here: a line across the whole lobby just north of the booth
+ * (lobby x -5.6..-22.15; the booth ends at z 15.3), so the stair and the lifts beyond are out of reach.
+ */
+const LOBBY_BLOCK = { minX: -22.15, maxX: -5.6, minZ: 15.4, maxZ: 15.6 };
 
 interface Placed extends Interactable {
   where: Where;
@@ -46,19 +55,21 @@ interface Placed extends Interactable {
  * past the officer at the door and the scene log, up the stairwell to the third-floor door. The door hands over to
  * the CHAPTER 01 corridor, where Ellis's arrival radio plays as before.
  *
- * It reuses CHAPTER 02's street and building (chapters/ch02/world.ts), set as they were at 04:35: Ellis is upstairs
- * with a witness (not on the street), her car is already at the kerb, the officer faces the front door. A save made
+ * The street is the shared world's (world/world.ts), set as it was at 04:35: Ellis is upstairs with a witness (not
+ * on the street), her car is already at the kerb, the officer faces the front door. Inside is the WEST TENEMENTS
+ * building as built so far (world/tenement/build.ts, design v2.5): the 1F lobby with the guard booth, B1, and the
+ * stairwell from B1 to the roof; the 1F stair door is wedged open, every other door is shut. A save made
  * here loads back to the start of the street or the lobby; nothing in CHAPTER 01's evidence or state changes, only
  * three log entries and two flags are added.
  */
 export class Approach implements Layer {
-  private world!: Ch02World;
+  private world!: World;
   private zone!: Zone;
   private where: Where = 'street';
   private player!: Player;
   private hud!: Hud;
   private dialogue!: Dialogue;
-  private ambience: Ch02Ambience | null = null;
+  private ambience: PlaceAmbience | null = null;
   private st: GameState;
   private mode: Mode = 'play';
   private interactables: Placed[] = [];
@@ -113,7 +124,9 @@ export class Approach implements Layer {
   async start(): Promise<void> {
     showProgress('merge');
     const quality = this.cctv.getQuality();
-    this.world = buildCh02(quality);
+    // the shared world, with the WEST TENEMENTS building as its 'building' zone (B1, 1F and the stairwell; the 1F stair
+    // door wedged open, the way up)
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'] }).zone);
     const Z = this.world.zones;
     // 04:35, before CHAPTER 02's 05:10: Ellis is upstairs with a witness, so she is not on the street
     Z.street.people.ellis.visible = false;
@@ -159,7 +172,7 @@ export class Approach implements Layer {
     this.cctv.setDimNow(0);
     this.cctv.setDim(1);
     this.cctv.start((dt) => this.frame(dt));
-    this.ambience = audio.startCh02Ambience();
+    this.ambience = audio.startPlaceAmbience();
     this.ambience.setTension(0.3);
     this.ambience.setPlace(this.where, 0.1);
   }
@@ -324,7 +337,8 @@ export class Approach implements Layer {
     if (this.mode !== 'play' || this.runningEvent || this.dialogue.busy) return;
     const p = this.player.pos;
     // walking past the officer without signing: he says so (the lobby is closed off just beyond)
-    if (this.where === 'building' && !this.f.signedIn && p.x > LOBBY_BLOCK.minX - 0.35 && this.gameTime - this.stoppedAt > 6) {
+    // (pos is on the ground plane: pos.y is the world z)
+    if (this.where === 'building' && !this.f.signedIn && p.y > LOBBY_BLOCK.minZ - 0.35 && this.gameTime - this.stoppedAt > 6) {
       this.stoppedAt = this.gameTime;
       this.queue(() => this.say(APPROACH_LINES.officerStop).then(() => {}));
     }
@@ -462,11 +476,11 @@ export class Approach implements Layer {
     return sig;
   }
 
-  /** The log paper going back in through the slot (along +z, into the booth), over a moment. */
-  private async slidePaper(paper: THREE.Object3D, dz: number): Promise<void> {
-    const z0 = paper.position.z;
+  /** The log paper going back in through the slot (along -x: the booth is east of its window), over a moment. */
+  private async slidePaper(paper: THREE.Object3D, dist: number): Promise<void> {
+    const x0 = paper.position.x;
     for (let i = 1; i <= 24 && !this.disposed; i++) {
-      paper.position.z = z0 + dz * (i / 24);
+      paper.position.x = x0 - dist * (i / 24);
       await this.wait(16);
     }
     paper.visible = false;

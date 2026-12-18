@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { h, input, type Layer } from '../../core/stage';
 import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
-import { audio, type Ch02Ambience, type Ch02Place } from '../../systems/audio';
+import { audio, type PlaceAmbience, type AmbiencePlace } from '../../systems/audio';
 import { formatPlayTime, newCh02State, normalizeState, putSave, savesArePersistent, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
@@ -24,7 +24,8 @@ import { EVIDENCE, ITEMS, ITEMS_BY_ID, LINES, LOG, RADIO, START_ITEMS } from '..
 import { CASE_KINDS, CH02_EVIDENCE, CH02_LOG, CHOICE1, CHOICE2, FITS, FOLLOW_UPS, LINES2, LOG2, NOTES, OBJ, RECORD_FIELDS } from './data';
 import { RecordForm } from './recordForm';
 import { LOG_ROWS } from '../ch01/approachData';
-import { SPOTS, buildCh02, type Ch02World, type Zone, type ZoneId } from './world';
+import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
+import { SPOTS, buildBuilding } from './building';
 
 type Mode = 'play' | 'panel' | 'pause' | 'event' | 'end';
 
@@ -37,7 +38,7 @@ const EVIDENCE_BY_ID = new Map(ALL_EVIDENCE.map((e) => [e.id, e]));
 const ALL_LOG: Record<string, LogDef> = { ...LOG, ...LOG2 };
 /** Radio heard in this act, by the id kept in the save's radio list. */
 const RADIO2: Record<string, Line[]> = { c2_car: LINES2.carRadio };
-const PLACE: Record<ZoneId, Ch02Place> = { building: 'building', street: 'street', car: 'car', station: 'station' };
+const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station' };
 
 /** The clock at each beat of the act (it does not run with play time: the act is a fixed 44 minutes). */
 const CLOCK: Record<string, string> = {
@@ -64,14 +65,14 @@ interface Zoned extends Interactable {
  * (recordForm.ts). Aaron's phone and the battery swap are not in this act yet (see the report).
  */
 export class Chapter02 implements Layer {
-  private world!: Ch02World;
+  private world!: World;
   private zone!: Zone;
   private player!: Player;
   private hud!: Hud;
   private dialogue!: Dialogue;
   private popup!: EvidencePopup;
   private choice: Choice | null = null;
-  private ambience: Ch02Ambience | null = null;
+  private ambience: PlaceAmbience | null = null;
   private st: GameState;
   private mode: Mode = 'play';
   private interactables: Zoned[] = [];
@@ -134,7 +135,7 @@ export class Chapter02 implements Layer {
 
   async start(): Promise<void> {
     const quality = this.cctv.getQuality();
-    this.world = buildCh02(quality);
+    this.world = buildWorld(quality, buildBuilding);
     const r = this.cctv.renderer;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -170,7 +171,7 @@ export class Chapter02 implements Layer {
     this.cctv.setDimNow(0);
     this.cctv.setDim(1);
     this.cctv.start((dt) => this.frame(dt));
-    this.ambience = audio.startCh02Ambience();
+    this.ambience = audio.startPlaceAmbience();
     this.ambience.setTension(0.25);
     this.ambience.setPlace(PLACE[this.zone.id], 0.1);
   }
@@ -1231,9 +1232,3 @@ const N2 = {
   sergeant: { ko: '당직 경사', en: 'Desk sergeant' },
 } satisfies Record<string, Tx>;
 
-
-/** True when the object and everything above it are shown. */
-export function shownChain(o: THREE.Object3D | null): boolean {
-  for (let n = o; n; n = n.parent) if (!n.visible) return false;
-  return true;
-}

@@ -20,10 +20,10 @@ export interface GameAmbience {
   stop(fade?: number): void;
 }
 
-/** CHAPTER 02's bed: one set of layers whose mix follows the place (see AudioEngine.startCh02Ambience). */
-export type Ch02Place = 'building' | 'street' | 'car' | 'station' | 'quiet';
-export interface Ch02Ambience extends GameAmbience {
-  setPlace(p: Ch02Place, sec?: number): void;
+/** The world's bed: one set of layers whose mix follows the place (see AudioEngine.startPlaceAmbience). */
+export type AmbiencePlace = 'building' | 'street' | 'car' | 'station' | 'quiet';
+export interface PlaceAmbience extends GameAmbience {
+  setPlace(p: AmbiencePlace, sec?: number): void;
   /** The car: 0 idling .. 1 cruising (engine pitch and road noise). */
   setDrive(v: number): void;
 }
@@ -1046,7 +1046,7 @@ class AudioEngine {
    * cross-fade as Aaron moves: a stairwell's tone and a fluorescent hum (building, station), wind and a far city
    * (street), an engine, tyres on a wet road and the heater (car).
    */
-  startCh02Ambience(): Ch02Ambience {
+  startPlaceAmbience(): PlaceAmbience {
     const ctx = this.ctx;
     if (!ctx) return { setTension() {}, duck() {}, stop() {}, setPlace() {}, setDrive() {} };
     const base = this.startGameAmbienceCore(false);
@@ -1175,7 +1175,7 @@ class AudioEngine {
       hum.start();
       nodes.push(n, f, g, hum, hf, hg);
     }
-    const levels: Record<Ch02Place, [number, number, number, number]> = {
+    const levels: Record<AmbiencePlace, [number, number, number, number]> = {
       building: [1, 0.12, 0, 0],
       street: [0, 1, 0, 0],
       car: [0, 0.25, 1, 0],
@@ -1183,7 +1183,7 @@ class AudioEngine {
       quiet: [0, 0, 0, 0],
     };
     let alive = true;
-    const api: Ch02Ambience = {
+    const api: PlaceAmbience = {
       setTension: (v) => base.setTension(v),
       duck: (level, sec) => {
         base.duck(level, sec);

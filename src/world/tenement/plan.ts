@@ -1,12 +1,15 @@
 /**
- * WEST TENEMENTS — the building's floor plan data (design v2.4, STEP 4).
+ * WEST TENEMENTS — the building's floor plan data (design v2.5, STEP 4).
+ *
+ * src/world/tenement/ is the building every chapter shares (KREVLIS is one game, West Tenements one place); no
+ * chapter folder holds a copy of it, and chapters/ch02 (an old version to be rebuilt) is not a reference for it.
  *
  * One world for every chapter: CHAPTER 01's 3F corridor and 307 keep their coordinates (+z north, -x east, y up,
  * metres). Walls, floors, doors and colliders are built from this data; nothing in it is drawn by itself.
  * Room, door and window ids follow the design page's JSON.
  *
- * Decisions in force (2026-12-17, kept in v2.4):
- *  - B1 D3 is the 환기·배관 설비실 and dD3 its 설비실 door; 2F–4F D3 stay ordinary units.
+ * Decisions in force (2026-12-17, kept in v2.5):
+ *  - B1 D3 is the 환기·배관 설비실 and dD3 its 설비실 door (a staff door, v2.5); 2F–4F D3 stay ordinary units.
  *  - YARD (front yard depth) is 15.65 m: the main door's plane z 12.4 to the pavement z -3.25.
  *  - front = inside face of the main door (z 12.5), entrance = outside face (z 12.3); main door centre x -19.45.
  *  - the street zone moves by a 180° turn: see streetToNew.
@@ -119,7 +122,7 @@ export const LIFT = {
 } as const;
 
 /**
- * The game's existing anchor ids and the plan doors they become (STEP 3, kept in v2.4).
+ * The game's existing anchor ids and the plan doors they become (STEP 3, kept in v2.5).
  * door2f/3f/4f are the stair doors of 2F/3F/4F; CHAPTER 01's 'stairs' door is the 3F west wing fire door.
  */
 export const ANCHOR_DOORS: Record<string, { floor: FloorId; door: string }> = {
@@ -255,7 +258,7 @@ function buildFloor(f: FloorId): PlanFloor {
   for (const e of EAST) {
     doors.push(door('dC' + (e.k + 3), 'z', 19.32, e.cx + 0.45, e.cx - 0.45, f === 'B1' && e.k === 0 ? 'locked' : 'unit'));
     const plant = f === 'B1' && e.k === 0; // B1 D3: the plant room's door
-    doors.push(door('dD' + (e.k + 3), 'z', 21.28, e.cx + 0.45, e.cx - 0.45, plant ? 'svc' : 'unit', plant ? '설비실' : ''));
+    doors.push(door('dD' + (e.k + 3), 'z', 21.28, e.cx + 0.45, e.cx - 0.45, plant ? 'staff' : 'unit', plant ? '설비실' : ''));
   }
   doors.push(door('fire', 'z', 12.4, -1.1, 1.1, 'fire', '방화문'));
   doors.push(door('stair', 'z', STAIR.doorZ, STAIR.doorX0, STAIR.doorX1, 'stair'));
@@ -294,17 +297,23 @@ export function insideOutline(x: number, z: number): boolean {
   return inside;
 }
 
+/** The stair's floor-side landings, B1 up to the roof landing (12.0, by the locked roof door). */
+export const STAIR_LANDINGS = [...FLOOR_IDS.map((f) => LEVELS[f]), ROOF_Y];
+/** Lower landing of each flight pair: B1 → 1F, … 4F → the roof landing. */
+export const STAIR_PAIRS = [-3, 0, 3, 6, 9];
+
 /**
  * Stair height at a point in the stairwell (x, z) for a player at height `y`: the nearest height the stair offers
  * there, or null outside the stairwell. One floor (3.0 m) is two half-flights: flight A (outer half) climbs from a
  * floor's landing to the mid landing, flight B (inner half) climbs from the mid landing to the next floor's landing.
+ * The stair goes on above 4F to the roof landing (design: 옥상까지 이어짐, the roof door locked).
  */
 export function stairFloorY(x: number, z: number, y: number): number | null {
   if (x > STAIR.x0 + TOL || x < STAIR.x1 - TOL || z < STAIR.z0 - TOL || z > STAIR.z1 + TOL) return null;
   const candidates: number[] = [];
-  const pairs = [-3, 0, 3, 6]; // lower floor of each flight pair (4F has no flight up: the roof door is locked)
+  const pairs = STAIR_PAIRS;
   if (z <= STAIR.landZ + TOL) {
-    for (const f of FLOOR_IDS) candidates.push(LEVELS[f]);
+    for (const l of STAIR_LANDINGS) candidates.push(l);
   } else if (z < STAIR.midZ - TOL) {
     const t = (z - STAIR.landZ) / (STAIR.midZ - STAIR.landZ);
     const inner = x >= STAIR.bX1 - TOL; // x -8.3..-10.4 (the divider counts as flight A)
@@ -334,7 +343,7 @@ export function planFloorAt(x: number, z: number, y: number, carFloor?: (id: 'EV
   return best;
 }
 
-/** Street-side coordinates after the 180° turn (design v2.4). yard = the front yard and the things in it. */
+/** Street-side coordinates after the 180° turn (design v2.5). yard = the front yard and the things in it. */
 export function streetToNew(x: number, z: number, part: 'yard' | 'road'): { x: number; z: number; yaw: number } {
   return { x: MAIN_X - x, z: part === 'yard' ? 4.4 - z : -3.25 - z, yaw: Math.PI };
 }

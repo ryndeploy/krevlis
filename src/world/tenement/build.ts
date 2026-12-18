@@ -1,10 +1,15 @@
 import * as THREE from 'three';
-import { LevelBuilder } from '../game/level';
-import type { Collider } from '../game/types';
-import { concreteTexture, floorTexture, tileTexture } from '../render/textures';
+import { LevelBuilder } from '../../game/level';
+import type { Collider } from '../../game/types';
+import { concreteTexture, floorTexture, tileTexture } from '../../render/textures';
 import {
+  FLOOR_IDS,
   GUARD_SEAT,
   LEVELS,
+  ROOF_Y,
+  STAIR,
+  STAIR_LANDINGS,
+  STAIR_PAIRS,
   LIFTS,
   LIFT,
   MAIN_X,
@@ -16,10 +21,10 @@ import {
   type FloorId,
   type PlanDoor,
   type PlanRoom,
-} from './tenementPlan';
+} from './plan';
 
 /**
- * WEST TENEMENTS — the building made from its floor plan (tenementPlan.ts), STEP 5: B1 and 1F.
+ * WEST TENEMENTS — the building made from its floor plan (plan.ts), STEP 5: B1 and 1F; STEP 6: the stairwell.
  *
  * Every wall, floor, ceiling, door and window comes from the plan data; nothing here has its own coordinates except
  * the furniture of the lobby and the guard booth, which the design places by hand. Each storey is its own group
@@ -27,8 +32,9 @@ import {
  * floor never stops a player on another (types.ts).
  *
  * Built so far: the corridors and the 1F lobby are walked; units, rooms and service rooms are closed doors with
- * nothing behind them. The stairwell (STEP 6) and the lifts (STEP 7) show their doors only, shut. The yard and street
- * (STEP 9) are not built: the main door and the back door stay shut for now.
+ * nothing behind them. The stairwell (STEP 6, `stair: true`) is walked from B1 to the roof landing; on a storey that
+ * is not built yet only its stair door stands, shut. The lifts (STEP 7) show their doors only, shut. The yard and
+ * street (STEP 9) are not built: the main door and the back door stay shut for now.
  */
 
 /** Wall height: from a floor up to the slab of the storey above. */
@@ -75,7 +81,11 @@ export interface TenementBuild {
   floors: Partial<Record<FloorId, THREE.Group>>;
   anchors: Record<string, THREE.Object3D>;
   doors: TenementDoor[];
+  /** The stairwell, B1 to the roof (one group: it is the same shaft on every storey). */
+  stair: THREE.Group | null;
   floorAt(x: number, z: number, y: number): number | null;
+  /** Wedges a door open (no collider, leaf turned into the room on its walkable side's far side). */
+  propOpen(id: string): void;
   /** Shows one storey and hides the rest (their lights go with them). */
   showFloor(f: FloorId): void;
   /** Opens or shuts a door; false if it does not open now. */
@@ -307,7 +317,7 @@ function edgeDepth(e: Edge, rooms: PlanRoom[]): number {
 
 // ------------------------------------------------------------------ the build
 
-export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): TenementBuild {
+export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean; stair?: boolean }): TenementBuild {
   const L = new LevelBuilder();
   L.castShadows = opts.shadows ?? true;
   const floors: Partial<Record<FloorId, THREE.Group>> = {};
@@ -450,7 +460,7 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
     // leaves: built along local +x from the hinge, thickness along local z; the group turns them onto the wall
     const turn = o === 'z' ? 0 : -Math.PI / 2;
     // local z toward the walkable side (o 'x': local +z is world -x)
-    const localWalk = s.walk === 0 ? 1 : o === 'z' ? s.walk : -s.walk;
+    const localWalk0 = s.walk === 0 ? 1 : o === 'z' ? s.walk : -s.walk;
     const leaves: TenementDoor['leaves'] = [];
     const leafMat =
       door.kind === 'fire'
@@ -468,6 +478,8 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
                 : M.unitDoor;
     const T = 0.045;
     const addLeaf = (hingeU: number, len: number, flip: boolean, dir: number) => {
+      // a flipped leaf is turned half round: its local z (toward the walkable side) points the other way
+      const localWalk = flip ? -localWalk0 : localWalk0;
       const g = new THREE.Group();
       g.name = name;
       g.position.copy(pt(hingeU, c, y));
@@ -514,6 +526,10 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
     if (double) {
       addLeaf(door.a, w / 2, false, 1);
       addLeaf(door.b, w / 2, true, -1);
+    } else if (door.kind === 'stair') {
+      // stair doors hang on their west jamb (high x): open, the leaf lies back against the short wall west of the
+      // door, clear of the landing and of the way to the flights
+      addLeaf(door.b, w, true, -1);
     } else addLeaf(door.a, w, false, 1);
     // closed: its collider fills the opening through the wall
     const col = o === 'x' ? band(f, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1), door.a, door.b) : band(f, door.a, door.b, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1));
@@ -781,6 +797,7 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
 
     if (f === '1F') buildLobby(f);
   }
+  const stair = opts.stair ? buildStair() : null;
 
   // ================================================================ 1F: lobby furniture, booth, main and back doors
   function buildLobby(f: FloorId): void {
@@ -1093,6 +1110,194 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
     }
   }
 
+  // ================================================================ STEP 6: the stairwell, B1 to the roof landing
+  /**
+   * One shaft, x -8.3..-12.7, z 21.35..27.35 (STAIR), the same on every storey (design: 계단실 상세도).
+   *  - a landing at each floor (z 21.35..22.95) and a mid landing half a floor up (z 25.75..27.35);
+   *  - flight A, the outer half (x -10.6..-12.7), climbs north from a floor's landing to the mid landing;
+   *    flight B, the inner half (x -8.3..-10.4), climbs south from the mid landing to the next floor's landing;
+   *    9 steps of 1/6 m rise and 0.311 m going each, with a sloped soffit under them;
+   *  - a wall between the two flights (x -10.4..-10.6), handrails on the walls each side;
+   *  - B1 has the flight up only: the space under the first flight B is walled off;
+   *  - above 4F the stair goes on to the roof landing (12.0), its door locked, a low wall at the open edge;
+   *  - the stair door on every storey in the south wall; on a storey that is not built yet the door stays shut and a
+   *    dark backdrop stands behind its glass.
+   * Heights for walking come from stairFloorY (plan.ts); the flights here are drawn to the same numbers.
+   */
+  function buildStair(): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'stair';
+    L.root.add(g);
+    const RISE = STAIR.halfRise / 9;
+    const RUN = (STAIR.midZ - STAIR.landZ) / 9;
+    const W = STAIR.aX0 - STAIR.aX1; // 2.1, one flight's width
+    const TOP = ROOF_Y + 3; // the stair tower's ceiling
+    const BOT = LEVELS.B1 - 0.2;
+    const [X0, X1] = [STAIR.x0, STAIR.x1]; // -8.3 (east side), -12.7 (west side)
+    const LIN = STAIR.z0 + 0.02; // the south wall's lining face, 2 cm in front of the corridor wall
+    const concreteT = tex(concreteTexture(1, 1, 51));
+    concreteT.repeat.set(0.45, 0.45);
+    const stepMat = L.mat({ map: concreteT, roughness: 0.92 });
+    const wallMat = L.mat({ map: paintTex(L, '#7b7d73', 18), roughness: 0.93 });
+    const nosing = L.mat({ color: 0x2b2c2a, roughness: 0.6 });
+    const sbox = (min: [number, number, number], max: [number, number, number], mat: THREE.Material, shadow = true) =>
+      L.box(min, max, mat, { parent: g, shadow });
+    const solid = (minX: number, maxX: number, minZ: number, maxZ: number, yMin?: number, yMax?: number) =>
+      L.colliders.push(yMin === undefined ? { minX, maxX, minZ, maxZ } : { minX, maxX, minZ, maxZ, yMin, yMax });
+
+    // ---- the shaft's walls (east, west, north) and the tower's ceiling
+    sbox([X0, BOT, STAIR.z0], [X0 + 0.15, TOP, 27.6], wallMat);
+    sbox([X1 - 0.15, BOT, STAIR.z0], [X1, TOP, 27.6], wallMat);
+    sbox([X1 - 0.15, BOT, STAIR.z1], [X0 + 0.15, TOP, 27.6], wallMat);
+    sbox([X1 - 0.15, TOP, STAIR.z0 - 0.15], [X0 + 0.15, TOP + 0.2, 27.6], wallMat);
+    solid(X0, X0 + 0.15, STAIR.z0, 27.6);
+    solid(X1 - 0.15, X1, STAIR.z0, 27.6);
+    solid(X1, X0, STAIR.z1, 27.6);
+
+    // ---- the south wall's lining, with a door hole on every landing
+    const [DA, DB] = [STAIR.doorX1, STAIR.doorX0]; // -10.05, -9.05
+    sbox([X1, BOT, STAIR.z0], [DA, TOP, LIN], wallMat);
+    sbox([DB, BOT, STAIR.z0], [X0, TOP, LIN], wallMat);
+    let below = BOT;
+    for (const l of STAIR_LANDINGS) {
+      if (l > below) sbox([DA, below, STAIR.z0], [DB, l, LIN], wallMat);
+      below = l + DOOR_H;
+    }
+    sbox([DA, below, STAIR.z0], [DB, TOP, LIN], wallMat);
+    solid(X1, DA, STAIR.doorZ - 0.08, LIN);
+    solid(DB, X0, STAIR.doorZ - 0.08, LIN);
+
+    // ---- floors: B1's whole shaft, each landing, each mid landing
+    sbox([X1, BOT, STAIR.z0], [X0, LEVELS.B1, STAIR.z1], stepMat);
+    for (const l of STAIR_LANDINGS) if (l > LEVELS.B1) sbox([X1, l - 0.2, STAIR.z0], [X0, l, STAIR.landZ], stepMat);
+    for (const p of STAIR_PAIRS) sbox([X1, p + STAIR.halfRise - 0.2, STAIR.midZ], [X0, p + STAIR.halfRise, STAIR.z1], stepMat);
+
+    // ---- the flights: one stepped profile with a sloped soffit, extruded across the flight's width
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.2);
+    shape.lineTo(0, RISE);
+    for (let i = 1; i < 9; i++) {
+      shape.lineTo(i * RUN, i * RISE);
+      shape.lineTo(i * RUN, (i + 1) * RISE);
+    }
+    shape.lineTo(9 * RUN, 9 * RISE);
+    shape.lineTo(9 * RUN, 9 * RISE - 0.2);
+    shape.lineTo(0, -0.2);
+    const flightGeo = L.track(new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false }));
+    const flight = (m: THREE.Matrix4) => {
+      const mesh = new THREE.Mesh(L.track(flightGeo.clone().applyMatrix4(m)), stepMat);
+      mesh.castShadow = L.castShadows;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    };
+    for (const p of STAIR_PAIRS) {
+      // A: profile u -> +z from the landing's edge, extruded toward -x from x -10.6
+      flight(new THREE.Matrix4().set(0, 0, -1, STAIR.aX0, 0, 1, 0, p, 1, 0, 0, STAIR.landZ, 0, 0, 0, 1));
+      // B: profile u -> -z from the mid landing's edge, extruded toward +x from x -10.4
+      flight(new THREE.Matrix4().set(0, 0, 1, STAIR.bX1, 0, 1, 0, p + STAIR.halfRise, -1, 0, 0, STAIR.midZ, 0, 0, 0, 1));
+      // dark anti-slip strips along each step's front edge
+      for (let i = 0; i < 9; i++) {
+        const ya = p + (i + 1) * RISE;
+        const za = STAIR.landZ + i * RUN;
+        sbox([STAIR.aX1, ya, za], [STAIR.aX0, ya + 0.004, za + 0.05], nosing, false);
+        const yb = p + STAIR.halfRise + (i + 1) * RISE;
+        const zb = STAIR.midZ - i * RUN;
+        sbox([STAIR.bX0 - W, yb, zb - 0.05], [STAIR.bX0, yb + 0.004, zb], nosing, false);
+      }
+      // handrails, 0.9 above the steps' line, on the outer walls and both faces of the middle wall
+      const rail = (x: number, za: number, ya: number, zb: number, yb: number) => {
+        const a = new THREE.Vector3(x, ya, za);
+        const b = new THREE.Vector3(x, yb, zb);
+        const len = a.distanceTo(b);
+        const m = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.022, 0.022, len, 10)), M.handle);
+        m.position.copy(a).add(b).multiplyScalar(0.5);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        g.add(m);
+      };
+      const slope = STAIR.halfRise / (STAIR.midZ - STAIR.landZ);
+      const ext = 0.25;
+      for (const x of [STAIR.aX1 + 0.06, STAIR.aX0 - 0.06])
+        rail(x, STAIR.landZ - ext, p + 0.9 - ext * slope, STAIR.midZ + ext, p + 0.9 + STAIR.halfRise + ext * slope);
+      for (const x of [STAIR.bX0 - 0.06, STAIR.bX1 + 0.06])
+        rail(x, STAIR.midZ + ext, p + 0.9 + STAIR.halfRise - ext * slope, STAIR.landZ - ext, p + 0.9 + 2 * STAIR.halfRise + ext * slope);
+    }
+
+    // ---- the middle wall between the flights, the whole height
+    sbox([STAIR.aX0, BOT, STAIR.landZ], [STAIR.bX1, TOP, STAIR.midZ], wallMat);
+    solid(STAIR.aX0, STAIR.bX1, STAIR.landZ, STAIR.midZ);
+
+    // ---- B1: the low space under the first flight B is walled off (the stair only goes up from B1)
+    sbox([STAIR.bX1, LEVELS.B1, STAIR.landZ], [X0, LEVELS.B1 + 2 * STAIR.halfRise - 0.2, STAIR.landZ + 0.12], wallMat);
+    solid(STAIR.bX1, X0, STAIR.landZ, STAIR.landZ + 0.12, LEVELS.B1 - 0.05, LEVELS.B1 + 2 * STAIR.halfRise - 0.25);
+
+    // ---- the roof landing: a low wall at its open north edge (the outer flight below drops away there)
+    sbox([X1, ROOF_Y, STAIR.landZ], [STAIR.aX0, ROOF_Y + 0.95, STAIR.landZ + 0.1], wallMat);
+    solid(X1, STAIR.aX0, STAIR.landZ, STAIR.landZ + 0.1, ROOF_Y - 0.05, ROOF_Y + 2.8);
+
+    // ---- a window in the north wall over each mid landing above ground
+    for (const p of STAIR_PAIRS) {
+      if (p < 0) continue;
+      const y0 = p + STAIR.halfRise + 0.9;
+      const y1 = p + STAIR.halfRise + 2.0;
+      const [wa, wb] = [-11.65, -9.35];
+      sbox([wa, y0, STAIR.z1 - 0.012], [wb, y1, STAIR.z1 - 0.004], M.nightGlass, false);
+      sbox([wa - 0.05, y0 - 0.05, STAIR.z1 - 0.03], [wa, y1 + 0.05, STAIR.z1], M.frame, false);
+      sbox([wb, y0 - 0.05, STAIR.z1 - 0.03], [wb + 0.05, y1 + 0.05, STAIR.z1], M.frame, false);
+      sbox([wa, y1, STAIR.z1 - 0.03], [wb, y1 + 0.05, STAIR.z1], M.frame, false);
+      sbox([wa - 0.05, y0 - 0.04, STAIR.z1 - 0.1], [wb + 0.05, y0, STAIR.z1], M.casing, false);
+      sbox([(wa + wb) / 2 - 0.02, y0, STAIR.z1 - 0.03], [(wa + wb) / 2 + 0.02, y1, STAIR.z1 - 0.004], M.frame, false);
+    }
+
+    // ---- the doors, their casing on the stair side, the storey's name by each, a light over each landing
+    const cx = (DA + DB) / 2;
+    for (const l of STAIR_LANDINGS) {
+      const f = FLOOR_IDS.find((k) => LEVELS[k] === l) ?? null;
+      const built = f !== null && opts.floors.includes(f);
+      // casing on the stair side (an unbuilt storey's door gets its own from makeDoor)
+      if (built || f === null) {
+        sbox([DA - 0.06, l, LIN], [DA, l + DOOR_H + 0.06, LIN + 0.02], M.casing, false);
+        sbox([DB, l, LIN], [DB + 0.06, l + DOOR_H + 0.06, LIN + 0.02], M.casing, false);
+        sbox([DA, l + DOOR_H, LIN], [DB, l + DOOR_H + 0.06, LIN + 0.02], M.casing, false);
+      }
+      if (f !== null && !built) {
+        // a storey not built yet: its stair door alone, shut, a dark corridor behind the wired glass
+        if (!floors[f]) {
+          const fg = new THREE.Group();
+          fg.name = `floor_${f}`;
+          L.root.add(fg);
+          floors[f] = fg;
+        }
+        const door = PLAN[f].doors.find((d) => d.id === 'stair')!;
+        makeDoor({ f, door, n0: LIN, n1: STAIR.doorZ - 0.08, walk: 1, floorMat: stepMat });
+        sbox([DA - 0.2, l, STAIR.doorZ - 0.4], [DB + 0.2, l + 2.4, STAIR.doorZ - 0.25], M.darkSteel, false);
+      }
+      if (f === null) {
+        // the roof door: locked, a plain steel leaf
+        sbox([DA + 0.004, l + 0.005, STAIR.doorZ - 0.03], [DB - 0.004, l + DOOR_H - 0.008, STAIR.doorZ + 0.015], M.stairDoor);
+        sbox([DB - 0.17, l + 1.0, STAIR.doorZ + 0.015], [DB - 0.05, l + 1.03, STAIR.doorZ + 0.05], M.handle, false);
+        solid(DA, DB, STAIR.doorZ - 0.08, LIN, l - 0.05, l + 2.75);
+        picture(g, 0.26, 0.09, plateMat('ROOF'), [cx, l + 1.62, STAIR.doorZ + 0.018], 'z+');
+      }
+      // the storey's name on the wall east of the door, big enough to read from the flight
+      const name = f === null ? 'RF' : f;
+      picture(g, 0.36, 0.26, plateMat(name, '#1d2422', '#d9dccf'), [-8.68, l + 1.55, LIN + 0.003], 'z+');
+      // a ceiling light over the landing (under the slab above; the roof landing's under the tower's ceiling)
+      const ly = (f === null ? TOP : l + 3 - 0.2) - 0.02;
+      sbox([-10.78, ly - 0.05, 21.9], [-10.22, ly, 22.4], M.housing, false);
+      sbox([-10.74, ly - 0.06, 21.94], [-10.26, ly - 0.05, 22.36], tubeOn, false);
+      const p = new THREE.PointLight(0xe9eee0, f === 'B1' ? 2.6 : 3.4, 7.5, 1.6);
+      p.position.set(-10.5, ly - 0.3, 22.15);
+      g.add(p);
+      // anchors at the stair doors (door2f / door3f / door4f, CHAPTER 01's walk in and CHAPTER 02)
+      if (f === '2F' || f === '3F' || f === '4F') {
+        const a = L.proxy([cx, l + 1.05, LIN + 0.06], [DB - DA, 2.1, 0.1]);
+        g.add(a);
+        anchors[`door${f[0]}f`] = a;
+      }
+    }
+    return g;
+  }
+
   // ================================================================ runtime
   const fireDoorOpen = (d: TenementDoor, open: boolean) => {
     d.open = open;
@@ -1106,7 +1311,22 @@ export function buildTenement(opts: { floors: FloorId[]; shadows?: boolean }): T
     floors,
     anchors,
     doors,
+    stair,
     floorAt: (x, z, y) => planFloorAt(x, z, y),
+    propOpen(id) {
+      const d = doors.find((k) => k.id === id);
+      if (!d) return;
+      fireDoorOpen(d, true);
+      d.t = 1;
+      // the leaf swings away from the walkable side, into the room beyond (a stair door: into the stairwell)
+      for (const l of d.leaves) l.g.rotation.y = l.base - l.dir * (Math.PI / 2) * 0.96;
+      // the open leaf still stands there: a thin block along it
+      for (const l of d.leaves) {
+        const p = l.g.position;
+        const w = d.kind === 'main' || d.kind === 'fire' || d.kind === 'elev' ? 0.5 : 1.0;
+        L.colliders.push(band(d.floor, p.x - 0.05, p.x + 0.05, p.z, p.z + w));
+      }
+    },
     showFloor(f) {
       for (const k of Object.keys(floors) as FloorId[]) floors[k]!.visible = k === f;
     },

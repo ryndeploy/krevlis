@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { PLAY_PROFILE, type CctvView } from '../render/cctv';
-import { Player } from '../game/player';
-import { mergeLevel } from '../game/mergeLevel';
-import { audio } from '../systems/audio';
-import { buildTenement, VIEW_SPOTS, type TenementBuild } from './tenementBuild';
-import { LEVELS, type FloorId } from './tenementPlan';
+import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
+import { Player } from '../../game/player';
+import { mergeLevel } from '../../game/mergeLevel';
+import { audio } from '../../systems/audio';
+import { buildTenement, VIEW_SPOTS, type TenementBuild } from './build';
+import { LEVELS, type FloorId } from './plan';
 
 /**
  * DEV ONLY (`?tenement` in the address, dev server): walk the WEST TENEMENTS storeys built so far, with no chapter
  * around them. Not part of the game: main.ts only reaches this in a dev build.
  *
- *   PageUp / PageDown  go to the storey above / below (no stairs yet: STEP 6)
+ *   PageUp / PageDown  go to the storey above / below (or walk the stairwell, STEP 6)
  *   E                  open or shut the nearest door that opens now
  */
 export class TenementView {
@@ -44,7 +44,7 @@ export class TenementView {
   async start(): Promise<void> {
     this.scene.background = new THREE.Color(0x050607);
     this.scene.add(new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35));
-    this.build = buildTenement({ floors: this.order, shadows: true });
+    this.build = buildTenement({ floors: this.order, shadows: true, stair: true });
     this.scene.add(this.build.L.root);
     const keep = [...this.build.doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(this.build.anchors)];
     const rep = mergeLevel(this.build.L.root, keep, (g) => this.build.L.track(g));
@@ -72,7 +72,7 @@ export class TenementView {
 
   goTo(f: FloorId, x?: number, z?: number, yaw?: number): void {
     this.floor = f;
-    this.build.showFloor(f);
+    // every storey stays shown: the stairwell joins them (STEP 6)
     const s = VIEW_SPOTS[f]!;
     this.player.place(x ?? s.x, z ?? s.z, yaw ?? s.yaw, 0, LEVELS[f]);
   }

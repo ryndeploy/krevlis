@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { LevelBuilder } from '../../game/level';
+import type { LevelBuilder } from '../game/level';
 
 /**
- * Small building blocks for CHAPTER 02's spaces: painted signs, stand-in people and falling snow.
+ * Small building blocks for the world's spaces: painted signs, stand-in people and falling snow.
  * Everything is tracked by the LevelBuilder it is given, so a zone disposes in one call.
  */
 
