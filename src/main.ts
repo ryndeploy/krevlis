@@ -179,4 +179,12 @@ async function exitGame(): Promise<void> {
 }
 
 fadeEl.style.opacity = '1';
-void showTitle();
+// DEV ONLY: `?tenement` walks the WEST TENEMENTS storeys built so far (src/world/tenementView.ts); a production
+// build drops this branch and the viewer with it
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('tenement')) {
+  void (async () => {
+    const { TenementView } = await import('./world/tenementView');
+    await new TenementView(stage, cctv).start();
+    setFade(0);
+  })();
+} else void showTitle();

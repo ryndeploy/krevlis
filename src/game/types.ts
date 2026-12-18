@@ -8,6 +8,13 @@ export interface Collider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /**
+   * Optional height band (m). Without them the box blocks at every height, as before. With them it only blocks a
+   * player whose body (floor height .. floor height + 1.8) overlaps the band: a wall of an upper floor no longer
+   * stops someone walking underneath it (WEST TENEMENTS, design v1.1).
+   */
+  yMin?: number;
+  yMax?: number;
   /** Set when an external 3D asset may replace this code-built collider. */
   fallbackFor?: string;
 }

@@ -503,7 +503,7 @@ export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   door305: { name: { ko: '305호 문', en: 'Door 305' }, body: { ko: '잠겨 있다. 안쪽은 조용하다.', en: 'Locked. Quiet inside.' } },
   door306: { name: { ko: '306호 문', en: 'Door 306' }, body: { ko: '잠겨 있다. 문틈으로 TV 소리가 아주 작게 새어 나온다.', en: 'Locked. A television murmurs very faintly behind it.' } },
   door308: { name: { ko: '308호 문', en: 'Door 308' }, body: { ko: '잠겨 있다. 문 앞에 신문이 사흘 치 쌓여 있다.', en: 'Locked. Three days of newspapers on the mat.' } },
-  stairs: { name: { ko: '계단실 문', en: 'Stairwell door' }, body: { ko: '아직 현장을 다 보지 못했다.', en: "I'm not done with the scene yet." } },
+  stairs: { name: { ko: '서관 방화문', en: 'West wing fire door' }, body: { ko: '아직 현장을 다 보지 못했다.', en: "I'm not done with the scene yet." } },
   window: { name: { ko: '침실 창문', en: 'Bedroom window' }, body: { ko: '안에서 걸쇠가 잠겨 있다. 바깥은 3층 높이, 발 디딜 곳이 없다.', en: 'Latched from inside. Three floors up, nothing to stand on outside.' } },
   mirror: { name: { ko: '욕실 거울', en: 'Bathroom mirror' }, body: { ko: '김이 서렸던 자국이 마르고 있다. 비친 건 나뿐이다.', en: 'Old condensation drying on the glass. Only me in it.' } },
   tv: { name: { ko: '텔레비전', en: 'Television' }, body: { ko: '꺼져 있다. 대기 전원 불빛도 없다. 화면에 먼지가 없다. 최근까지 켜져 있었다.', en: 'Off, not even the standby light. No dust on the screen — it was on until recently.' } },

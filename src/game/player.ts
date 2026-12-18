@@ -7,6 +7,8 @@ import type { Collider, SurfaceZone } from './types';
 const CROUCH_ALT = ['ControlLeft', 'KeyC'];
 
 const RADIUS = 0.26;
+/** Body height from the floor, for colliders with a height band (types.ts). */
+const BODY_H = 1.8;
 const EYE = 1.62;
 const EYE_CROUCH = 1.12;
 const SPEED_WALK = 1.65;
@@ -320,6 +322,9 @@ export class Player {
     // the body is a small square on the floor plan; resolving one axis at a
     // time lets the player slide along walls and furniture
     for (const c of this.colliders) {
+      // a box with a height band only blocks a body that overlaps that band (the body is BODY_H tall from its floor)
+      if (c.yMin !== undefined && this.floorY + BODY_H <= c.yMin) continue;
+      if (c.yMax !== undefined && this.floorY >= c.yMax) continue;
       if (x + RADIUS <= c.minX || x - RADIUS >= c.maxX || z + RADIUS <= c.minZ || z - RADIUS >= c.maxZ) continue;
       if (dx) x = dx > 0 ? c.minX - RADIUS - 1e-4 : c.maxX + RADIUS + 1e-4;
       if (dz) z = dz > 0 ? c.minZ - RADIUS - 1e-4 : c.maxZ + RADIUS + 1e-4;

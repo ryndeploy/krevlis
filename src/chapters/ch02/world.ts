@@ -403,7 +403,7 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
 
   // ---- basement B1 (2026-12-16, user request): under the stair void, reached by a down-stair from the 1F landing.
   // Hall x 0..4.4, z 4.4..6 at y -3 (under the mid landing), a 10-step stair in the east void (x 2.3..4.4, z 1.6..4.4),
-  // and an elevator bank in the hall's back wall. The elevator is a waiting area + doors only; it does not run yet.
+  // and the elevator (below) in the hall's back corner, beside the stair foot.
   const B1 = -3;
   const B1_RISE = -B1 / 10; // 0.3 m per step
   const B1_RUN = 2.8 / 10;
@@ -430,17 +430,50 @@ function buildBuilding(scene: THREE.Scene, quality: Quality): Zone {
   L.wall(4.4, 4.4, 4.4, 6, -B1, wallMat, 0.14, B1);
   L.wall(0, 6, 4.4, 6, -B1, wallMat, 0.14, B1);
   patches.push({ minX: 0, maxX: 4.4, minZ: 4.4, maxZ: 6, y: () => B1 });
-  // elevator bank on the back wall (z 5.93 is the hall face): frame, doors, call button, floor indicator
-  const elevIron = L.mat({ color: 0x5c5f5e, roughness: 0.4, metalness: 0.7 });
-  const elevDoor = L.mat({ color: 0x8a8d8b, roughness: 0.35, metalness: 0.8 });
-  L.box([1.1, B1, 5.86], [1.2, -0.8, 5.93], elevIron, { shadow: false });
-  L.box([2.5, B1, 5.86], [2.6, -0.8, 5.93], elevIron, { shadow: false });
-  L.box([1.1, -0.8, 5.86], [2.6, -0.7, 5.93], elevIron, { shadow: false });
-  L.box([1.2, B1, 5.9], [2.5, -0.8, 5.92], elevDoor, { shadow: false });
-  const callBtn = L.mat({ color: 0xc9a050, emissive: 0x3a2a08, roughness: 0.5 });
-  L.box([2.8, -1.6, 5.9], [2.86, -1.5, 5.93], callBtn, { shadow: false });
-  const indicator = L.mat({ color: 0x0a0a0a, emissive: 0xffa040, emissiveIntensity: 0.6, roughness: 0.6 });
-  L.box([1.6, -0.55, 5.9], [2.1, -0.45, 5.93], indicator, { shadow: false });
+  // ---- elevator, B1 (2026-12-16, user request): a real lift set in the hall's back corner, its doors facing the stair's
+  // foot and the waiting space. The shaft is built out from the back wall (z 5.45..5.93), so the doors stand clear of
+  // the wall face and read from the stair. The doors stay shut: the lift does not run yet (no call or floor change).
+  // Group 'elevator_b1' holds every part; a Blender model can replace the group's children, keeping the door plane
+  // (z 5.45) and the floor line (y -3) where they are. Colliders are the shaft's footprint, so the doors block the way.
+  {
+    const elev = new THREE.Group();
+    elev.name = 'elevator_b1';
+    L.root.add(elev);
+    const shaftMat = L.mat({ color: 0x5a5d5c, roughness: 0.85 });
+    const steel = L.mat({ color: 0x9aa09e, roughness: 0.35, metalness: 0.7 });
+    const doorMat = L.mat({ color: 0xa9adab, roughness: 0.3, metalness: 0.85 });
+    const dark = L.mat({ color: 0x1d1f1e, roughness: 0.5, metalness: 0.4 });
+    const DZ = 5.45; // door plane, facing the lobby of the hall
+    const SX0 = 0.9;
+    const SX1 = 2.8;
+    const DX0 = 1.35;
+    const DX1 = 2.35;
+    const TOP = -0.8; // door head: 2.2 m above the floor (y -3)
+    // the shaft: a solid block with the door opening cut into its front face
+    L.box([SX0, B1, DZ], [DX0, -0.4, 5.93], shaftMat, { parent: elev });
+    L.box([DX1, B1, DZ], [SX1, -0.4, 5.93], shaftMat, { parent: elev });
+    L.box([DX0, TOP, DZ], [DX1, -0.4, 5.93], shaftMat, { parent: elev });
+    L.box([SX0, -0.4, DZ], [SX1, -0.34, 5.93], shaftMat, { parent: elev, shadow: false });
+    L.colliders.push({ minX: SX0, maxX: SX1, minZ: DZ, maxZ: 5.93 });
+    // steel door frame, standing proud of the shaft face
+    L.box([DX0 - 0.08, B1, DZ - 0.05], [DX0, TOP, DZ], steel, { parent: elev });
+    L.box([DX1, B1, DZ - 0.05], [DX1 + 0.08, TOP, DZ], steel, { parent: elev });
+    L.box([DX0 - 0.08, TOP, DZ - 0.05], [DX1 + 0.08, TOP + 0.1, DZ], steel, { parent: elev });
+    // the two closed door leaves, with the seam between them
+    L.box([DX0, B1 + 0.01, DZ - 0.03], [1.845, TOP - 0.02, DZ], doorMat, { parent: elev });
+    L.box([1.855, B1 + 0.01, DZ - 0.03], [DX1, TOP - 0.02, DZ], doorMat, { parent: elev });
+    L.box([1.845, B1, DZ - 0.035], [1.855, TOP, DZ - 0.02], dark, { parent: elev, shadow: false });
+    // floor indicator above the door head, lit
+    const indicator = L.mat({ color: 0x0a0a0a, emissive: 0xffa040, emissiveIntensity: 0.7, roughness: 0.6 });
+    L.box([1.75, TOP + 0.12, DZ - 0.05], [1.95, TOP + 0.22, DZ - 0.04], indicator, { parent: elev, shadow: false });
+    // call panel on the right jamb: UP and DOWN
+    L.box([2.48, -1.9, DZ - 0.01], [2.62, -1.2, DZ + 0.01], dark, { parent: elev, shadow: false });
+    const callBtn = L.mat({ color: 0xc9a050, emissive: 0x3a2a08, roughness: 0.5 });
+    L.box([2.52, -1.48, DZ + 0.01], [2.58, -1.4, DZ + 0.03], callBtn, { parent: elev, shadow: false });
+    L.box([2.52, -1.68, DZ + 0.01], [2.58, -1.6, DZ + 0.03], callBtn, { parent: elev, shadow: false });
+    // a light over the waiting space in front of the doors
+    lamp(1.85, -0.5, 4.95, true);
+  }
   lamp(3.6, -2.5, 2.8, true);
 
   lamp(2.2, 4.5 + 2.2, 5.88, true, true);
