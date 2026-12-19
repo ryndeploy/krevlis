@@ -1,0 +1,506 @@
+import * as THREE from 'three';
+import type { LevelBuilder } from '../../game/level';
+import brickUrl from '../../assets/street/brick.jpg';
+import brickNUrl from '../../assets/street/brick_n.jpg';
+import shrubUrl from '../../assets/street/shrub.png';
+import { sign } from '../kit';
+import { FLOOR_IDS, LEVELS, MAIN_X, OUTLINE, PLAN, ROOF_Y, insideOutline, type Axis, type FloorId } from './plan';
+
+/**
+ * WEST TENEMENTS from outside (design v2.6, 8): the L of the plan's outline, every face brick, with a window wherever a
+ * room inside has one (the plan's windows, the same data the rooms are built from), so the outside and the inside
+ * agree. No photo: the old front (chapters/ch02/tenement.ts) was one picture with its own windows painted in.
+ *
+ * Built into the street zone (world/world.ts), in the building's own coordinates (+z north, -x east, y up, metres):
+ * the yard is the L's inside to the south, the street south of that, the back alley north of z 27.6, half a metre
+ * lower (3 steps down from the back door).
+ *
+ *  - walls from just under the ground (-0.6) to the parapet's top (12.9): roof 12, parapet 0.9 (design).
+ *  - windows: sill 0.9, head 2.2 over each floor (as inside), set back in the wall, dark glass; a few lit.
+ *  - the main door (1F, z 12.4) with a small canopy and the building's name; the back door (z 27.6) with its stoop.
+ *  - the roof: snow inside the parapet, and the stair and lift tower with its machine room, 12 to 14.8 (design).
+ *  - a concrete plinth, floor bands at each slab, drainpipes, shrubs along the yard face.
+ *
+ * All the faces are built into a few merged meshes (one per material), so the hundreds of window pieces cost little.
+ */
+
+const BASE = -0.6;
+const PARAPET = ROOF_Y + 0.9;
+const TOWER_TOP = 14.8;
+const SILL = 0.9;
+const HEAD = 2.2;
+const MAIN_H = 2.3;
+const DOOR_H = 2.1;
+/** How deep a window or door sits in the wall. */
+const REVEAL = 0.2;
+const GLASS = 0.16;
+/** The back alley is this much lower than the yard and the street (3 steps of 1/6 m from the back door). */
+export const ALLEY_Y = -0.5;
+
+type V3 = [number, number, number];
+
+/** A face of a wall: a line on x or z (`p`), from `a` to `b` along the other axis, `out` = the outward side (+1 / -1). */
+interface Face {
+  o: Axis;
+  p: number;
+  a: number;
+  b: number;
+  out: 1 | -1;
+}
+interface Opening {
+  a: number;
+  b: number;
+  y0: number;
+  y1: number;
+  kind: 'window' | 'door';
+  lit?: 'warm' | 'cold' | 'dim';
+}
+
+/** Quads gathered into one mesh, with UVs in world metres (brick tiles about 1.4 x 1.0 m). */
+class Acc {
+  private p: number[] = [];
+  private n: number[] = [];
+  private uv: number[] = [];
+  private i: number[] = [];
+  constructor(private su = 1, private sv = 1) {}
+
+  quad(c: [V3, V3, V3, V3], n: V3): void {
+    const base = this.p.length / 3;
+    // UVs: the face's along-axis and its height (a floor or ceiling uses x and z)
+    const flat = Math.abs(n[1]) > 0.5;
+    for (const v of c) {
+      this.p.push(...v);
+      this.n.push(...n);
+      const u = flat ? v[0] : Math.abs(n[0]) > 0.5 ? v[2] : v[0];
+      const w = flat ? v[2] : v[1];
+      this.uv.push(u / this.su, w / this.sv);
+    }
+    // wind it to face along n
+    const e1 = [c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]];
+    const e2 = [c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]];
+    const cx = e1[1] * e2[2] - e1[2] * e2[1];
+    const cy = e1[2] * e2[0] - e1[0] * e2[2];
+    const cz = e1[0] * e2[1] - e1[1] * e2[0];
+    if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else this.i.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+
+  box(min: V3, max: V3): void {
+    const [x0, y0, z0] = min;
+    const [x1, y1, z1] = max;
+    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]);
+    this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1]);
+    this.quad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0]);
+    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0]);
+    this.quad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0]);
+    this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
+  }
+
+  mesh(L: LevelBuilder, mat: THREE.Material, shadow: boolean): THREE.Mesh | null {
+    if (!this.i.length) return null;
+    const g = L.track(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.i);
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = shadow && L.castShadows;
+    m.receiveShadow = true;
+    L.root.add(m);
+    return m;
+  }
+}
+
+/** A point on a face: `u` along it, `y` up, `d` out from it (negative = into the wall). */
+function at(f: Face, u: number, y: number, d: number): V3 {
+  return f.o === 'x' ? [f.p + f.out * d, y, u] : [u, y, f.p + f.out * d];
+}
+function normal(f: Face, s: 1 | -1): V3 {
+  return f.o === 'x' ? [f.out * s, 0, 0] : [0, 0, f.out * s];
+}
+function along(f: Face, s: 1 | -1): V3 {
+  return f.o === 'x' ? [0, 0, s] : [s, 0, 0];
+}
+/** A box on a face, in its own terms. */
+function boxOn(acc: Acc, f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, d1: number): void {
+  const a = at(f, Math.min(u0, u1), y0, Math.min(d0, d1));
+  const b = at(f, Math.max(u0, u1), y1, Math.max(d0, d1));
+  acc.box([Math.min(a[0], b[0]), y0, Math.min(a[2], b[2])], [Math.max(a[0], b[0]), y1, Math.max(a[2], b[2])]);
+}
+/** A flat piece of a face's surface, `d` out from its line, facing `s` (out or in). */
+function sheet(acc: Acc, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, s: 1 | -1 = 1): void {
+  acc.quad([at(f, u0, y0, d), at(f, u1, y0, d), at(f, u1, y1, d), at(f, u0, y1, d)], normal(f, s));
+}
+
+/**
+ * A wall face from `base` to `top` with its openings cut out, each set back `REVEAL` into the wall: the face itself
+ * (brick), the reveals round each opening (brick), and the sill or threshold under it (concrete).
+ */
+function wallWithOpenings(brick: Acc, concrete: Acc, f: Face, base: number, top: number, ops: Opening[]): void {
+  const lo = Math.min(f.a, f.b);
+  const hi = Math.max(f.a, f.b);
+  const us = [...new Set([lo, hi, ...ops.flatMap((o) => [o.a, o.b])])].filter((u) => u >= lo && u <= hi).sort((p, q) => p - q);
+  for (let k = 0; k < us.length - 1; k++) {
+    const u0 = us[k];
+    const u1 = us[k + 1];
+    if (u1 - u0 < 1e-4) continue;
+    const cover = ops.filter((o) => o.a <= u0 + 1e-4 && o.b >= u1 - 1e-4).sort((p, q) => p.y0 - q.y0);
+    let y = base;
+    for (const o of cover) {
+      if (o.y0 > y) sheet(brick, f, u0, u1, y, o.y0, 0);
+      y = Math.max(y, o.y1);
+    }
+    if (y < top) sheet(brick, f, u0, u1, y, top, 0);
+  }
+  for (const o of ops) {
+    // the reveals: both sides (facing into the opening) and the head (facing down)
+    brick.quad([at(f, o.a, o.y0, 0), at(f, o.a, o.y0, -REVEAL), at(f, o.a, o.y1, -REVEAL), at(f, o.a, o.y1, 0)], along(f, 1));
+    brick.quad([at(f, o.b, o.y0, 0), at(f, o.b, o.y0, -REVEAL), at(f, o.b, o.y1, -REVEAL), at(f, o.b, o.y1, 0)], along(f, -1));
+    brick.quad([at(f, o.a, o.y1, 0), at(f, o.b, o.y1, 0), at(f, o.b, o.y1, -REVEAL), at(f, o.a, o.y1, -REVEAL)], [0, -1, 0]);
+    if (o.kind === 'window') {
+      // a concrete sill, out a little past the face
+      boxOn(concrete, f, o.a - 0.06, o.b + 0.06, o.y0 - 0.06, o.y0, -REVEAL, 0.06);
+    } else {
+      concrete.quad([at(f, o.a, o.y0 + 0.002, 0.05), at(f, o.b, o.y0 + 0.002, 0.05), at(f, o.b, o.y0 + 0.002, -REVEAL), at(f, o.a, o.y0 + 0.002, -REVEAL)], [0, 1, 0]);
+    }
+  }
+}
+
+/** The outline's faces, each with its outward side found by stepping off it. */
+function outlineFaces(): Face[] {
+  return OUTLINE.map(([x0, z0], i) => {
+    const [x1, z1] = OUTLINE[(i + 1) % OUTLINE.length];
+    const o: Axis = x0 === x1 ? 'x' : 'z';
+    const p = o === 'x' ? x0 : z0;
+    const a = o === 'x' ? Math.min(z0, z1) : Math.min(x0, x1);
+    const b = o === 'x' ? Math.max(z0, z1) : Math.max(x0, x1);
+    const mid = (a + b) / 2;
+    const probe = o === 'x' ? insideOutline(p + 0.05, mid) : insideOutline(mid, p + 0.05);
+    return { o, p, a, b, out: probe ? -1 : 1 };
+  });
+}
+
+/** Small stable hash, so the same windows are lit every time. */
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+
+/** The openings in one outer face: every floor's windows on it, and the doors on the ground floor. */
+function openingsOn(f: Face): Opening[] {
+  const ops: Opening[] = [];
+  const on = (o: Axis, p: number, a: number, b: number) => o === f.o && Math.abs(p - f.p) < 0.01 && a >= f.a - 0.01 && b <= f.b + 0.01;
+  for (const id of FLOOR_IDS) {
+    if (id === 'B1') continue;
+    const y = LEVELS[id];
+    for (const w of PLAN[id].windows) {
+      if (!on(w.o, w.at, w.a, w.b)) continue;
+      ops.push({ a: w.a, b: w.b, y0: y + SILL, y1: y + HEAD, kind: 'window', lit: litFor(id, w.o, w.at, w.a) });
+    }
+  }
+  for (const d of PLAN['1F'].doors) {
+    if ((d.kind === 'main' || d.kind === 'rear') && on(d.o, d.at, d.a, d.b)) ops.push({ a: d.a, b: d.b, y0: 0, y1: d.kind === 'main' ? MAIN_H : DOOR_H, kind: 'door' });
+  }
+  return ops;
+}
+
+/**
+ * Which windows glow at night. 307's bedroom (3F, on the street) is cold: the scene's work lights. The guard booth's
+ * front window and the lobby's are lit (both rooms have their lights on). Of the rest, about one in six, warm.
+ */
+function litFor(f: FloorId, o: Axis, p: number, a: number): Opening['lit'] {
+  if (f === '3F' && o === 'z' && Math.abs(p + 3.25) < 0.01 && Math.abs(a + 8.6) < 0.01) return 'cold';
+  if (f === '1F' && o === 'z' && Math.abs(p - 12.4) < 0.01) return Math.abs(a + 21.75) < 0.01 ? 'warm' : 'dim';
+  return hash(`${f}:${o}:${p}:${a}`) < 0.17 ? 'warm' : undefined;
+}
+
+export interface ExteriorOut {
+  /** Where the building's name sits on the canopy's front edge, and its light. */
+  canopy: { x: number; y: number; z: number };
+}
+
+export function buildExterior(L: LevelBuilder): ExteriorOut {
+  const loader = new THREE.TextureLoader();
+  const tex = (url: string, color: boolean) => {
+    const t = L.track(loader.load(url));
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return t;
+  };
+  const brickMat = L.mat({
+    map: tex(brickUrl, true),
+    normalMap: tex(brickNUrl, false),
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughness: 0.93,
+    color: 0x948d88,
+  });
+  const concreteMat = L.mat({ color: 0x6a6964, roughness: 0.92 });
+  const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
+  const frameMat = L.mat({ color: 0x1f2326, roughness: 0.55, metalness: 0.35 });
+  const glassDark = L.mat({ color: 0x0a0f14, roughness: 0.12, metalness: 0.55 });
+  const glassWarm = L.mat({ color: 0x1d160d, roughness: 0.3, emissive: 0xd09a58, emissiveIntensity: 0.85 });
+  const glassCold = L.mat({ color: 0x141a20, roughness: 0.3, emissive: 0xa9c0d6, emissiveIntensity: 1.05 });
+  const glassDim = L.mat({ color: 0x15171a, roughness: 0.3, emissive: 0x8a8f86, emissiveIntensity: 0.45 });
+  const steelMat = L.mat({ color: 0x3a3f3b, roughness: 0.6, metalness: 0.4 });
+
+  const brick = new Acc(1.4, 1.0);
+  const concrete = new Acc(2, 2);
+  const snow = new Acc(2, 2);
+  const frame = new Acc();
+  const glass = { dark: new Acc(), warm: new Acc(), cold: new Acc(), dim: new Acc() };
+
+  const faces = outlineFaces();
+  for (const f of faces) {
+    const ops = openingsOn(f);
+    wallWithOpenings(brick, concrete, f, BASE, PARAPET, ops);
+    for (const o of ops) {
+      if (o.kind !== 'window') continue;
+      // the glass, set back; a frame round it and a mullion; snow along the sill
+      sheet(glass[o.lit ?? 'dark'], f, o.a, o.b, o.y0, o.y1, -GLASS);
+      boxOn(frame, f, o.a, o.a + 0.05, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      boxOn(frame, f, o.b - 0.05, o.b, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      boxOn(frame, f, o.a, o.b, o.y1 - 0.05, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      boxOn(frame, f, o.a, o.b, o.y0, o.y0 + 0.04, -GLASS - 0.03, -GLASS + 0.02);
+      const m = (o.a + o.b) / 2;
+      boxOn(frame, f, m - 0.025, m + 0.025, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      boxOn(snow, f, o.a - 0.04, o.b + 0.04, o.y0, o.y0 + 0.03, -0.12, 0.05);
+    }
+    const lo = Math.min(f.a, f.b);
+    const hi = Math.max(f.a, f.b);
+    // floor bands at each slab, a plinth (broken by the doors), the parapet's cap with snow, its inside face
+    for (const y of [3, 6, 9]) boxOn(concrete, f, lo, hi, y - 0.1, y + 0.08, -0.01, 0.04);
+    const doors = ops.filter((o) => o.kind === 'door').sort((p, q) => p.a - q.a);
+    let u = lo;
+    for (const d of [...doors, { a: hi, b: hi }]) {
+      if (d.a - u > 1e-3) boxOn(concrete, f, u, d.a, BASE, 0.32, -0.01, 0.05);
+      u = d.b;
+    }
+    boxOn(concrete, f, lo, hi, PARAPET, PARAPET + 0.1, -0.3, 0.06);
+    boxOn(snow, f, lo, hi, PARAPET + 0.1, PARAPET + 0.14, -0.28, 0.04);
+    sheet(brick, f, lo, hi, ROOF_Y, PARAPET, -0.3, -1);
+  }
+
+  // ---- the roof: snow inside the parapet
+  {
+    const shape = new THREE.Shape(OUTLINE.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = L.track(new THREE.ShapeGeometry(shape));
+    geo.rotateX(-Math.PI / 2);
+    const roof = new THREE.Mesh(geo, snowMat);
+    roof.position.y = ROOF_Y + 0.02;
+    roof.receiveShadow = true;
+    L.root.add(roof);
+  }
+
+  // ---- the stair and lift tower with its machine room (12 to 14.8), over the stairwell and the two shafts
+  {
+    const X0 = -8.15;
+    const X1 = -17.55;
+    const Z0 = 21.2;
+    const Z1 = 27.6;
+    const roofDoor = { a: -10.05, b: -9.05 };
+    const south: Face = { o: 'z', p: Z0, a: X1, b: X0, out: -1 };
+    wallWithOpenings(brick, concrete, south, ROOF_Y, TOWER_TOP, [{ a: roofDoor.a, b: roofDoor.b, y0: ROOF_Y, y1: ROOF_Y + DOOR_H, kind: 'door' }]);
+    wallWithOpenings(brick, concrete, { o: 'x', p: X0, a: Z0, b: Z1, out: 1 }, ROOF_Y, TOWER_TOP, []);
+    wallWithOpenings(brick, concrete, { o: 'x', p: X1, a: Z0, b: Z1, out: -1 }, ROOF_Y, TOWER_TOP, []);
+    // the north face stands on the outer wall: only above the parapet (below it, the outer wall is already there)
+    wallWithOpenings(brick, concrete, { o: 'z', p: Z1, a: X1, b: X0, out: 1 }, PARAPET + 0.1, TOWER_TOP, []);
+    concrete.box([X1 - 0.06, TOWER_TOP, Z0 - 0.06], [X0 + 0.06, TOWER_TOP + 0.14, Z1 + 0.06]);
+    snow.box([X1 - 0.04, TOWER_TOP + 0.14, Z0 - 0.04], [X0 + 0.04, TOWER_TOP + 0.18, Z1 + 0.04]);
+    // the roof door, steel, locked (nothing to open from out here)
+    boxOn(frame, south, roofDoor.a + 0.03, roofDoor.b - 0.03, ROOF_Y, ROOF_Y + DOOR_H - 0.03, -0.14, -0.1);
+    // the machine room's louvre, over the lifts
+    boxOn(frame, south, -16.6, -13.2, ROOF_Y + 1.3, ROOF_Y + 2.2, -0.08, -0.02);
+    for (let k = 0; k < 6; k++) {
+      const y = ROOF_Y + 1.38 + k * 0.14;
+      boxOn(concrete, south, -16.55, -13.25, y, y + 0.03, -0.02, 0.04);
+    }
+  }
+
+  // ---- the main door: frame, two glass leaves with push bars; the canopy over it with the name
+  const main = PLAN['1F'].doors.find((d) => d.kind === 'main')!;
+  const front = faces.find((f) => f.o === 'z' && Math.abs(f.p - main.at) < 0.01 && main.a >= f.a && main.b <= f.b)!;
+  {
+    const a = main.a;
+    const b = main.b;
+    const m = (a + b) / 2;
+    const d0 = -0.14;
+    boxOn(frame, front, a, a + 0.08, 0, MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, b - 0.08, b, 0, MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, a, b, MAIN_H - 0.1, MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, m - 0.03, m + 0.03, 0, MAIN_H - 0.1, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, a, b, 0, 0.12, d0 - 0.04, d0 + 0.04);
+    sheet(glass.dim, front, a + 0.08, b - 0.08, 0.12, MAIN_H - 0.1, d0);
+    for (const x of [m - 0.25, m + 0.25]) boxOn(frame, front, x - 0.02, x + 0.02, 0.95, 1.15, d0 + 0.04, d0 + 0.09);
+  }
+  const canopy = { x: MAIN_X, y: 2.88, z: main.at - 1.22 };
+  {
+    const x0 = main.a - 0.4;
+    const x1 = main.b + 0.4;
+    const z0 = main.at - 1.2;
+    concrete.box([x0, 2.72, z0], [x1, 2.96, main.at]);
+    snow.box([x0 + 0.02, 2.96, z0 + 0.02], [x1 - 0.02, 3.02, main.at]);
+    // two slim posts at its front corners
+    for (const x of [x0 + 0.12, x1 - 0.12]) L.box([x - 0.04, 0, z0 + 0.08], [x + 0.04, 2.72, z0 + 0.16], steelMat, { collide: true });
+    const name = sign(L, 'WEST TENEMENTS', 2.2, 0.22, { bg: '#1c1e1c', fg: '#bdb7a2' });
+    name.rotation.y = Math.PI;
+    name.position.set(canopy.x, 2.84, z0 - 0.012);
+    name.userData.noRay = true;
+    L.root.add(name);
+  }
+
+  // ---- the back door: a steel leaf, EXIT over it, a bulb; the stoop and three steps down to the alley
+  const rear = PLAN['1F'].doors.find((d) => d.kind === 'rear')!;
+  const back = faces.find((f) => f.o === 'z' && Math.abs(f.p - rear.at) < 0.01 && rear.a >= f.a && rear.b <= f.b)!;
+  {
+    boxOn(frame, back, rear.a, rear.b, 0, DOOR_H, -0.14, -0.08);
+    boxOn(concrete, back, rear.a - 0.08, rear.b + 0.08, DOOR_H, DOOR_H + 0.08, -0.08, 0.04);
+    const exit = sign(L, 'EXIT', 0.5, 0.16, { bg: '#2a5a34', fg: '#e8f2e0' });
+    exit.position.set((rear.a + rear.b) / 2, DOOR_H + 0.25, rear.at + 0.02);
+    exit.userData.noRay = true;
+    L.root.add(exit);
+    const bulb = new THREE.PointLight(0xe8d6ae, 1.2, 5, 1.8);
+    bulb.position.set((rear.a + rear.b) / 2, DOOR_H + 0.5, rear.at + 0.4);
+    L.root.add(bulb);
+    const z = rear.at;
+    const xa = rear.a - 0.5;
+    const xb = rear.b + 0.5;
+    concrete.box([xa, BASE, z], [xb, 0, z + 1.2]);
+    snow.box([xa + 0.05, 0, z + 0.3], [xb - 0.05, 0.02, z + 1.15]);
+    const rise = -ALLEY_Y / 3;
+    for (let k = 1; k <= 2; k++) concrete.box([xa, BASE, z + 1.2 + (k - 1) * 0.3], [xb, -k * rise, z + 1.2 + k * 0.3]);
+    // handrails both sides: posts, and a rail down along the steps
+    for (const x of [xa + 0.04, xb - 0.04]) {
+      for (const zz of [z + 0.1, z + 1.2, z + 1.8]) {
+        const y0 = zz <= z + 1.2 ? 0 : -2 * rise;
+        frame.box([x - 0.025, y0, zz - 0.025], [x + 0.025, y0 + 0.9, zz + 0.025]);
+      }
+      frame.box([x - 0.02, 0.88, z + 0.1], [x + 0.02, 0.92, z + 1.2]);
+      const rail = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.04, 0.04, Math.hypot(0.6, 2 * rise))), frameMat);
+      rail.position.set(x, 0.9 - rise, z + 1.5);
+      rail.rotation.x = Math.atan2(2 * rise, 0.6);
+      L.root.add(rail);
+    }
+  }
+
+  // ---- drainpipes down the yard's corner and the street end
+  const pipeMat = L.mat({ color: 0x2c302e, roughness: 0.5, metalness: 0.5 });
+  for (const [x, z] of [
+    [-10.6, 12.25],
+    [7.8, -3.4],
+    [-50.75, 12.25],
+  ]) {
+    const pipe = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.055, 0.055, PARAPET - 0.2, 10)), pipeMat);
+    pipe.position.set(x, (PARAPET - 0.2) / 2, z);
+    L.root.add(pipe);
+    const hopper = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.22, 0.22, 0.22)), pipeMat);
+    hopper.position.set(x, PARAPET - 0.25, z);
+    L.root.add(hopper);
+  }
+
+  brick.mesh(L, brickMat, true);
+  concrete.mesh(L, concreteMat, true);
+  snow.mesh(L, snowMat, false);
+  frame.mesh(L, frameMat, false);
+  glass.dark.mesh(L, glassDark, false);
+  glass.warm.mesh(L, glassWarm, false);
+  glass.cold.mesh(L, glassCold, false);
+  glass.dim.mesh(L, glassDim, false);
+
+  // ---- shrubs along the yard face (east of the door; the bins stand west of it), two crossed cards each
+  const shrubTex = tex(shrubUrl, true);
+  const shrubMat = L.mat({ map: shrubTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, color: 0x8c8e8e });
+  for (const [x, w] of [
+    [-23.4, 1.5],
+    [-27.2, 1.2],
+    [-31.6, 1.6],
+    [-36.0, 1.3],
+    [-40.7, 1.5],
+    [-45.1, 1.2],
+    [-49.0, 1.6],
+  ]) {
+    const h = w * (321 / 512);
+    for (const r of [0.35, -0.95]) {
+      const card = new THREE.Mesh(L.track(new THREE.PlaneGeometry(w, h)), shrubMat);
+      card.position.set(x, h / 2 - 0.02, 11.65);
+      card.rotation.y = r;
+      card.userData.noRay = true;
+      L.root.add(card);
+    }
+    L.colliders.push({ minX: x - w * 0.35, maxX: x + w * 0.35, minZ: 11.35, maxZ: 12.4 });
+  }
+
+  // the building itself stops the player: the west wing and the east wing (the yard is the L's inside)
+  L.colliders.push({ minX: -10.45, maxX: 7.95, minZ: -3.25, maxZ: 27.6 }, { minX: -50.9, maxX: -10.45, minZ: 12.4, maxZ: 27.6 });
+  return { canopy };
+}
+
+/**
+ * The recycling corner (design v2.6, 9): in the yard's corner where the west wing meets the front, x -10.7 to -14.6,
+ * z 9.6 to 12.2. No roof: a concrete pad, low block walls round three sides, open to the yard, split into four bays
+ * by short partitions, a wheelie bin in each with its label on the wall above, snow on everything, a few bags.
+ */
+export function buildRecycling(L: LevelBuilder): void {
+  const X0 = -10.7;
+  const X1 = -14.6;
+  const Z0 = 9.6;
+  const Z1 = 12.2;
+  const H = 1.2;
+  const block = L.mat({ color: 0x5d5b56, roughness: 0.95 });
+  const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
+  const pad = L.mat({ color: 0x55534f, roughness: 0.95 });
+  L.box([X1, 0, Z0], [X0, 0.06, Z1], pad, { shadow: false });
+  // back and sides
+  L.box([X1, 0, Z1 - 0.15], [X0, H, Z1], block);
+  L.box([X0 - 0.15, 0, Z0], [X0, H, Z1], block);
+  L.box([X1, 0, Z0], [X1 + 0.15, H, Z1], block);
+  for (const [a, b, c, d] of [
+    [X1, X0, Z1 - 0.15, Z1],
+    [X0 - 0.15, X0, Z0, Z1],
+    [X1, X1 + 0.15, Z0, Z1],
+  ])
+    L.box([a, H, c], [b, H + 0.05, d], snowMat, { shadow: false });
+  // four bays: partitions, a bin each, a label
+  const bays = [
+    { label: 'GENERAL', color: 0x3d4040 },
+    { label: 'PLASTIC', color: 0x2f4a6a },
+    { label: 'CANS · GLASS', color: 0x3c5a3a },
+    { label: 'PAPER', color: 0x7a6a45 },
+  ];
+  const inner0 = X0 - 0.15;
+  const inner1 = X1 + 0.15;
+  const bw = (inner0 - inner1) / bays.length;
+  for (let k = 1; k < bays.length; k++) {
+    const x = inner0 - k * bw;
+    L.box([x - 0.05, 0, 10.9], [x + 0.05, 1.0, Z1 - 0.15], block);
+    L.box([x - 0.05, 1.0, 10.9], [x + 0.05, 1.04, Z1 - 0.15], snowMat, { shadow: false });
+  }
+  bays.forEach((bay, k) => {
+    const cx = inner0 - (k + 0.5) * bw;
+    const body = L.mat({ color: bay.color, roughness: 0.7 });
+    L.box([cx - 0.34, 0.06, 11.25], [cx + 0.34, 1.0, 11.98], body);
+    L.box([cx - 0.36, 1.0, 11.2], [cx + 0.36, 1.06, 12.0], body);
+    L.box([cx - 0.33, 1.06, 11.24], [cx + 0.33, 1.1, 11.96], snowMat, { shadow: false });
+    const label = sign(L, bay.label, 0.78, 0.14, { bg: '#d9d4c4', fg: '#1d1f1e' });
+    label.rotation.y = Math.PI;
+    label.position.set(cx, H - 0.14, Z1 - 0.152);
+    label.userData.noRay = true;
+    L.root.add(label);
+  });
+  // bags left in front of the general bin, and a flattened box by the paper one
+  const bag = L.mat({ color: 0x141515, roughness: 0.4 });
+  for (const [x, z, s] of [
+    [inner0 - 0.3, 10.6, 0.42],
+    [inner0 - 0.65, 10.35, 0.36],
+  ]) {
+    const m = new THREE.Mesh(L.track(new THREE.SphereGeometry(s / 2, 10, 8)), bag);
+    m.scale.y = 0.85;
+    m.position.set(x, s * 0.4, z);
+    m.castShadow = L.castShadows;
+    L.root.add(m);
+  }
+  L.box([inner1 + 0.2, 0.06, 10.4], [inner1 + 0.75, 0.1, 10.95], L.mat({ color: 0x8a7656, roughness: 0.9 }), { shadow: false });
+  L.colliders.push({ minX: X1, maxX: X0, minZ: Z0, maxZ: Z1 });
+}

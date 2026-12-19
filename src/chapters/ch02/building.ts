@@ -4,7 +4,7 @@ import type { Quality } from '../../systems/settings';
 import { concreteTexture, tileTexture } from '../../render/textures';
 import { plainPaint } from '../ch01/props';
 import { sign } from '../../world/kit';
-import { YARD, type Zone } from '../../world/world';
+import type { Zone } from '../../world/world';
 import { lobbyBoard } from './lobbyBoard';
 
 /**
@@ -30,8 +30,9 @@ export const FLOOR_Y = { f1: 0, f2: 3, f3: 6, f4: 9 };
 export const SPOTS = {
   stairs: { x: 1.2, z: 0.75, yaw: Math.PI, y: FLOOR_Y.f3 },
   lobby: { x: -5.4, z: 1.2, yaw: Math.PI / 2, y: 0 },
-  street: { x: 0, z: 1.0 - YARD, yaw: Math.PI, y: 0 },
-  streetCar: { x: 4.4, z: 3.4, yaw: Math.PI, y: 0 },
+  // the street zone turned round into the building's coordinates (design v2.6, 9): out of the main door, and by Ellis's car
+  street: { x: -19.45, z: 11.4, yaw: 0, y: 0 },
+  streetCar: { x: -23.85, z: -6.65, yaw: 0, y: 0 },
   car: { x: 0.38, z: 0.22, yaw: 0, y: -0.47 },
   station: { x: 4.6, z: 15.2, yaw: 0, y: 0 },
   office: { x: 3.4, z: -8.6, yaw: 0, y: 0 },

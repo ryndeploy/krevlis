@@ -24,7 +24,7 @@ import { EVIDENCE, ITEMS, ITEMS_BY_ID, LINES, LOG, RADIO, START_ITEMS } from '..
 import { CASE_KINDS, CH02_EVIDENCE, CH02_LOG, CHOICE1, CHOICE2, FITS, FOLLOW_UPS, LINES2, LOG2, NOTES, OBJ, RECORD_FIELDS } from './data';
 import { RecordForm } from './recordForm';
 import { LOG_ROWS } from '../ch01/approachData';
-import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
+import { STREET_ELLIS, buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
 import { SPOTS, buildBuilding } from './building';
 
 type Mode = 'play' | 'panel' | 'pause' | 'event' | 'end';
@@ -377,7 +377,7 @@ export class Chapter02 implements Layer {
       this.f.lobby = true;
       this.setObjective();
     }
-    if (s === 'street' && !this.f.talked && Math.hypot(p.x - 6.6, p.y - 3.3) < 2.6) this.queue(() => this.talkEllis());
+    if (s === 'street' && !this.f.talked && Math.hypot(p.x - STREET_ELLIS.x, p.y - STREET_ELLIS.z) < 2.6) this.queue(() => this.talkEllis());
     if (s === 'station' && !this.f.inside && p.y < -0.4) {
       this.f.inside = true;
       this.setObjective();

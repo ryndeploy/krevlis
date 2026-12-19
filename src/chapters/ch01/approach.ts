@@ -21,7 +21,7 @@ import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBJECTIVES, START_ITEMS } from './data';
 import { APPROACH_BUILDING, APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES, LEDGER_PAGE } from './approachData';
 import type { PaperSpec } from '../../game/paperView';
-import { buildWorld, shownChain, type World, type Zone } from '../../world/world';
+import { STREET_ELLIS, buildWorld, shownChain, type World, type Zone } from '../../world/world';
 import { buildTenementZone } from '../../world/tenement/zone';
 import { MAIN_X } from '../../world/tenement/plan';
 
@@ -37,7 +37,8 @@ const RAY_FAR = 2.4;
  * (z 13.2..14.6) is the first thing beside him, before the line the guard stops him at.
  */
 const START = {
-  street: { x: -12, z: 2.4, yaw: -Math.PI / 2 },
+  // on the pavement in front of the yard, facing the main door across it (design v2.6, 9)
+  street: { x: MAIN_X, z: -7, yaw: Math.PI },
   lobby: { x: MAIN_X, z: 13.0, yaw: Math.PI },
 };
 
@@ -132,7 +133,7 @@ export class Approach implements Layer {
     // 04:35, before CHAPTER 02's 05:10: Ellis is upstairs with a witness, so she is not on the street
     Z.street.people.ellis.visible = false;
     const sc = Z.street.L.colliders;
-    const ei = sc.findIndex((c) => c.minX === 6.35 && c.minZ === 3.05);
+    const ei = sc.findIndex((c) => c.minX === STREET_ELLIS.x - 0.25 && c.minZ === STREET_ELLIS.z - 0.25);
     if (ei >= 0) sc.splice(ei, 1);
     if (!this.f.signedIn) Z.building.L.colliders.push(LOBBY_BLOCK);
     // signed already (a save from after the log): the paper went back in through the slot

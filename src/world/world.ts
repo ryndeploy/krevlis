@@ -4,7 +4,9 @@ import type { Quality } from '../systems/settings';
 import { concreteTexture, floorTexture, tileTexture } from '../render/textures';
 import { makeTape, plainPaint, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
-import { buildTenement, groundMats } from '../chapters/ch02/tenement';
+import { buildTenement, groundMats } from './streetBlocks';
+import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
+import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
 
 /**
  * The world outside the West Tenements building, shared by every chapter (KREVLIS is one game): one scene, four
@@ -59,8 +61,10 @@ export interface World {
 
 // ------------------------------------------------------------------ shared pieces
 
-/** How far 307's block stands back from the pavement, across its snowy yard (2026-12-16, user request). */
-export const YARD = 8;
+/** How far the main door stands back from the pavement, across the yard (design v2.6: z 12.4 to -3.25). */
+export const YARD = PLAN_YARD;
+/** Where Ellis stands on the pavement by her car (CHAPTER 02 talks to her there; CHAPTER 01 has her upstairs). */
+export const STREET_ELLIS = { x: MAIN_X - 6.6, z: -3.25 - 3.3 } as const;
 
 
 /** A parked or driven sedan, 4.8 m long along the group's local -Z (its front). */
@@ -151,48 +155,69 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   const anchors: Record<string, THREE.Object3D> = {};
   const people: Record<string, THREE.Group> = {};
 
-  // the ground: photographic snowy slabs and slushy asphalt, seamless tiles (tenement.ts, 2026-12-16)
+  // Design v2.6, 9: the street turned round into the building's own coordinates. The yard is the L's inside (x west of
+  // -10.45, z -3.25 to the front wall at 12.4), the pavement and the road south of it, the row across the road facing
+  // the building. Things that stood in the old street keep their places, turned 180° about the old origin: R() below
+  // (plan.ts streetToNew, the 'road' part).
+  const R = (x: number, z: number): [number, number] => [MAIN_X - x, -3.25 - z];
   const ground = groundMats(L);
-  const walk = ground.walk(32, 4);
-  const road = ground.road(32, 8);
   const snowMat = L.mat({ color: 0xa9aeac, roughness: 1 });
   const curb = L.mat({ color: 0x5c5f5c, roughness: 0.9 });
-
-  L.plane(-16, 0, 16, 4, 0.0, walk);
-  // the yard between the pavement and the block: the same snowy slabs, a little paler (more snow on them)
-  const yard = ground.walk(32, YARD + 0.4) as THREE.MeshStandardMaterial;
+  const W0 = 14;
+  const W1 = -60;
+  const WIDTH = W0 - W1;
+  // the yard (and the ground round the building's sides), a little paler: more snow on it
+  const yard = ground.walk(WIDTH, 30.85) as THREE.MeshStandardMaterial;
   yard.color.set(0x8e9291);
-  L.plane(-16, -YARD - 0.4, 16, 0, 0.0, yard);
-  L.box([-16, 0, 3.85], [16, 0.12, 4.0], curb, { shadow: false });
-  L.plane(-16, 4, 16, 12, -0.02, road);
-  L.plane(-16, 12, 16, 16, 0.0, walk);
-  // a drift along the kerb (the one along the wall read as a white bar across the way in: gone, 2026-12-16)
-  L.box([-16, 0, 3.5], [16, 0.08, 3.85], snowMat, { shadow: false });
-  L.surface(-16, 16, -YARD - 0.4, 16, 'concrete');
+  L.plane(W1, -3.25, W0, 27.6, 0.0, yard);
+  // a path cleared from the pavement to the main door
+  const path = ground.walk(1.8, 15.65) as THREE.MeshStandardMaterial;
+  path.color.set(0x6f7372);
+  L.plane(MAIN_X - 0.9, -3.25, MAIN_X + 0.9, 12.4, 0.004, path);
+  // the back alley, half a metre lower (three steps down from the back door), a wall along its far side
+  const alley = ground.walk(WIDTH, 4.4) as THREE.MeshStandardMaterial;
+  alley.color.set(0x7a7e7d);
+  L.plane(W1, 27.6, W0, 32, ALLEY_Y, alley);
+  const alleyWall = L.mat({ color: 0x4a4744, roughness: 0.95 });
+  L.box([W1, ALLEY_Y - 0.1, 32], [W0, 2.2, 32.3], alleyWall, { shadow: false });
+  for (const [a, b] of [
+    [7.95, W0],
+    [W1, -50.9],
+  ])
+    L.box([a, ALLEY_Y - 0.1, 27.6], [b, 0.0, 27.75], curb, { shadow: false });
+  // pavement, kerb, road, the far pavement (old street: 0..4, 4..12, 12..16)
+  L.plane(W1, -7.25, W0, -3.25, 0.0, ground.walk(WIDTH, 4));
+  L.box([W1, 0, -7.25], [W0, 0.12, -7.1], curb, { shadow: false });
+  L.box([W1, 0, -7.1], [W0, 0.08, -6.75], snowMat, { shadow: false });
+  L.plane(W1, -15.25, W0, -7.25, -0.02, ground.road(WIDTH, 8));
+  L.plane(W1, -19.25, W0, -15.25, 0.0, ground.walk(WIDTH, 4));
+  L.surface(-51, 5, -19.45, 12.4, 'concrete');
 
-  // the tenement (chapters/ch02/tenement.ts: the photo elevation with real ledges, canopy, steps, pipes; brick sides; neighbours;
-  // shrubs) and the row across the street (facing -z). The front's collider runs the whole street.
-  // 307's block bends like the photo; the street is a row of the same blocks: two more down each end on this side, three
-  // straight ones facing it across the road (2026-12-16, user request: an apartment street)
-  const ten = buildTenement(L, { bend: true, back: YARD });
-  for (const x of [-40, 40]) buildTenement(L, { x, back: YARD });
-  for (const x of [-38, 0, 38]) buildTenement(L, { across: 16.2, x });
-  L.colliders.push({ minX: -16, maxX: 16, minZ: 16.2, maxZ: 16.8 });
-  // the name on the canopy's front edge
-  const tenSign = sign(L, 'WEST TENEMENTS', 2.2, 0.32, { bg: '#1c1e1c', fg: '#bdb7a2' });
-  tenSign.position.set(0, ten.canopyY, ten.canopyZ + 0.01);
-  L.root.add(tenSign);
-  // the way in (used only by CHAPTER 01's walk in, see chapters/ch01/approach.ts)
-  anchors.entrance = L.proxy([0, 1.15, -0.02 - YARD], [1.7, 2.3, 0.16]);
+  // WEST TENEMENTS itself: brick, its windows where its rooms are (world/tenement/exterior.ts)
+  const ext = buildExterior(L);
+  // the row across the road (the photo blocks, world/streetBlocks.ts), turned to face the building
+  const across = new THREE.Group();
+  across.rotation.y = Math.PI;
+  across.position.set(MAIN_X, 0, -3.25);
+  L.root.add(across);
+  for (const x of [-38, 0, 38]) {
+    const n0 = L.root.children.length;
+    const c0 = L.colliders.length;
+    buildTenement(L, { across: 16.2, x });
+    for (const o of L.root.children.slice(n0)) across.add(o);
+    L.colliders.length = c0;
+  }
+  L.colliders.push({ minX: W1, maxX: W0, minZ: -20.05, maxZ: -19.45 });
+  // the way in (used only by CHAPTER 01's walk in, see chapters/ch01/approach.ts): the main door's outside face
+  anchors.entrance = L.proxy([ENTRANCE.x, ENTRANCE.y, ENTRANCE.z - 0.02], [1.7, 2.3, 0.16]);
   const entryLight = new THREE.PointLight(0xe6d6b2, 3.2, 6, 1.6);
-  entryLight.position.set(0, 2.5, 0.6 - YARD);
+  entryLight.position.set(ext.canopy.x, 2.5, ext.canopy.z + 0.6);
   L.root.add(entryLight);
-  // police tape from the entrance to two posts: the same printed POLICE LINE / DO NOT CROSS tape as 307's corridor
-  // (2026-12-16, user request), sagging between its ends
+  // police tape from the door to two posts in the yard, and on along the yard: the same printed tape as 307's corridor
   const tapeMat = L.mat({ map: tapeTex(L), roughness: 0.45, metalness: 0, side: THREE.DoubleSide });
   const pole = L.mat({ color: 0x272828, roughness: 0.6 });
-  const tz = 1.63 - YARD; // the posts stand in the yard, in front of the door
-  for (const x of [-2.6, 2.6]) L.box([x - 0.03, 0, tz - 0.03], [x + 0.03, 1.05, tz + 0.03], pole, { collide: true });
+  const tz = 12.4 - 1.63;
+  for (const x of [MAIN_X - 2.6, MAIN_X + 2.6]) L.box([x - 0.03, 0, tz - 0.03], [x + 0.03, 1.05, tz + 0.03], pole, { collide: true });
   const tape = (x0: number, z0: number, x1: number, z1: number, y = 0.98) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const sag = Math.min(0.22, len * 0.035);
@@ -207,43 +232,54 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
     m.userData.noRay = true;
     L.root.add(m);
   };
-  tape(-2.6, tz, -1.0, -0.1 - YARD);
-  tape(2.6, tz, 1.0, -0.1 - YARD);
-  tape(-2.6, tz, -6.5, tz);
+  tape(MAIN_X + 2.6, tz, MAIN_X + 1.0, 12.3);
+  tape(MAIN_X - 2.6, tz, MAIN_X - 1.0, 12.3);
+  tape(MAIN_X + 2.6, tz, MAIN_X + 6.5, tz);
 
-  // the patrol car, lights going; Ellis's unmarked sedan at the kerb, facing -x
+  // the recycling corner (design v2.6, 9): the yard's corner where the west wing meets the front, no roof
+  buildRecycling(L);
+
+  // the patrol car, lights going; Ellis's unmarked sedan at the kerb (both turned with the street)
   const patrol = sedan(L, 0x161a22, true);
-  patrol.g.position.set(-7.0, 0, 5.4);
-  patrol.g.rotation.y = Math.PI / 2;
+  const [px, pz] = R(-7.0, 5.4);
+  patrol.g.position.set(px, 0, pz);
+  patrol.g.rotation.y = -Math.PI / 2;
   L.root.add(patrol.g);
-  L.colliders.push({ minX: -9.5, maxX: -4.5, minZ: 4.4, maxZ: 6.4 });
-  anchors.patrol = L.proxy([-7.0, 0.9, 5.4], [4.8, 1.6, 1.9]);
+  L.colliders.push({ minX: px - 2.5, maxX: px + 2.5, minZ: pz - 1.0, maxZ: pz + 1.0 });
+  anchors.patrol = L.proxy([px, 0.9, pz], [4.8, 1.6, 1.9]);
   const car = sedan(L, 0x2b2f33);
-  car.g.position.set(5.2, 0, 5.2);
-  car.g.rotation.y = Math.PI / 2;
+  const [cx, cz] = R(5.2, 5.2);
+  car.g.position.set(cx, 0, cz);
+  car.g.rotation.y = -Math.PI / 2;
   L.root.add(car.g);
-  L.colliders.push({ minX: 2.7, maxX: 7.7, minZ: 4.2, maxZ: 6.2 });
-  anchors.carDoor = L.proxy([4.6, 0.95, 4.2], [1.1, 1.3, 0.25]);
+  L.colliders.push({ minX: cx - 2.5, maxX: cx + 2.5, minZ: cz - 1.0, maxZ: cz + 1.0 });
+  const [dx, dz] = R(4.6, 4.2);
+  anchors.carDoor = L.proxy([dx, 0.95, dz], [1.1, 1.3, 0.25]);
 
   const ellis = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, long: true, longHair: true });
-  ellis.position.set(6.6, 0, 3.3);
+  ellis.position.set(STREET_ELLIS.x, 0, STREET_ELLIS.z);
+  ellis.rotation.y = Math.PI;
   L.root.add(ellis);
   people.ellis = ellis;
-  L.colliders.push({ minX: 6.35, maxX: 6.85, minZ: 3.05, maxZ: 3.55 });
+  L.colliders.push({ minX: STREET_ELLIS.x - 0.25, maxX: STREET_ELLIS.x + 0.25, minZ: STREET_ELLIS.z - 0.25, maxZ: STREET_ELLIS.z + 0.25 });
   anchors.ellisHead = new THREE.Object3D();
-  anchors.ellisHead.position.set(6.6, 1.6, 3.3);
+  anchors.ellisHead.position.set(STREET_ELLIS.x, 1.6, STREET_ELLIS.z);
   L.root.add(anchors.ellisHead);
-  anchors.ellis = L.proxy([6.6, 1.0, 3.3], [0.6, 1.8, 0.6]);
+  anchors.ellis = L.proxy([STREET_ELLIS.x, 1.0, STREET_ELLIS.z], [0.6, 1.8, 0.6]);
 
-  // street lamps, both sides (2026-12-16, user request: more light on the street; one across stays dead)
-  for (const x of [-11, -5.2, 1.8, 7.5, 12]) lampPost(L, L.root, x, 3.6, true, -1, 11);
-  for (const x of [-8, 4.5]) lampPost(L, L.root, x, 12.4, true, 1, 11);
-  lampPost(L, L.root, -1.5, 12.4, false, 1);
+  // street lamps along both pavements (one across stays dead), the arms over the road
+  for (const x of [11, 2, -8.45, -14.25, -21.25, -26.95, -31.45, -39, -46.5]) lampPost(L, L.root, x, -6.85, true, -1, 11);
+  for (const x of [-11.45, -23.95, -36]) lampPost(L, L.root, x, -15.65, true, 1, 11);
+  lampPost(L, L.root, -17.95, -15.65, false, 1);
   const moon = new THREE.HemisphereLight(0x2e3a4c, 0x0c0d0e, 0.45);
   L.root.add(moon);
 
-  // the street ends in the dark both ways
-  L.colliders.push({ minX: -14, maxX: -13.6, minZ: -YARD, maxZ: 16 }, { minX: 13.6, maxX: 14, minZ: -YARD, maxZ: 16 }, { minX: -14, maxX: 14, minZ: 11.6, maxZ: 12 });
+  // the street ends in the dark both ways; the yard's open east end has a low hedge line; no crossing the road
+  L.colliders.push(
+    { minX: 4.6, maxX: 5.0, minZ: -19.45, maxZ: -3.25 },
+    { minX: -51.3, maxX: -50.9, minZ: -19.45, maxZ: 12.4 },
+    { minX: -50.9, maxX: 4.6, minZ: -15.25, maxZ: -14.85 },
+  );
   const fl = snow(L, 1100, 16, 8);
   L.root.add(fl.points);
 
