@@ -108,3 +108,4 @@ export function treadTex(L: LevelBuilder): THREE.Texture {
 export function muckTex(L: LevelBuilder): THREE.Texture {
   return photo(L, muckUrl, false);
 }
+

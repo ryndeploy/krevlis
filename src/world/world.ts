@@ -7,6 +7,7 @@ import { canvasTex, figure, rng, sign, snow } from './kit';
 import { buildSedan, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
 import { audio } from '../systems/audio';
+import { loadAssets } from '../game/assets';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
@@ -319,7 +320,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   anchors.ellis = L.proxy([STREET_ELLIS.x, 1.0, STREET_ELLIS.z], [0.6, 1.8, 0.6]);
 
   // street lamps along both pavements (one across stays dead), the arms over the road
-  for (const x of [11, 2, -8.45, -14.25, -21.25, -26.95, -31.45, -39, -46.5]) lampPost(L, L.root, x, -6.85, true, -1, 11);
+  for (const x of [11, 2, -8.45, -14.25, -21.25, -26.95, -39, -46.5]) lampPost(L, L.root, x, -6.85, true, -1, 11);
   for (const x of [-11.45, -23.95, -36]) lampPost(L, L.root, x, -15.65, true, 1, 11);
   lampPost(L, L.root, -17.95, -15.65, false, 1);
   const moon = new THREE.HemisphereLight(0x2e3a4c, 0x0c0d0e, 0.45);
@@ -334,6 +335,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   const fl = snow(L, 1100, 16, 8);
   L.root.add(fl.points);
   const traffic = passingTraffic(L);
+  const signals = crossingSignals(L);
   const lens = patrol.g.userData.barLens as THREE.MeshStandardMaterial[];
 
   return {
@@ -354,6 +356,68 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
       lens[0].emissiveIntensity = redOn ? 2.6 : 0.25;
       lens[1].emissiveIntensity = redOn ? 0.25 : 2.6;
       traffic.update(dt, eye);
+      signals.update(t);
+    },
+  };
+}
+
+/**
+ * The crossing's two signal poles and the road markings (tools/blender/crossing_street.glb, built in this zone's
+ * coordinates). Five in the morning: the amber flashers on each pole blink in turn, a second each, and throw a little
+ * yellow light on the snow; the pedestrian heads keep their own slow cycle (red, then green, green blinking at the end).
+ */
+function crossingSignals(L: LevelBuilder): { update(t: number): void } {
+  const mats: Record<string, THREE.MeshStandardMaterial> = {};
+  // one amber light per pole, moved to whichever lamp is lit (two lights, not four)
+  const glow = [
+    { light: new THREE.PointLight(0xffb030, 0, 7, 1.6), x: -32.4, z: -6.95 },
+    { light: new THREE.PointLight(0xffb030, 0, 7, 1.6), x: -28.4, z: -15.55 },
+  ];
+  for (const g of glow) L.root.add(g.light);
+  void loadAssets([{ id: 'crossing', file: 'crossing_street.glb', placeholder: false }], {
+    L,
+    anchors: {},
+    focus: {},
+    bind: {
+      crossing: (root) => {
+        root.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          if (!m || !(o as THREE.Mesh).isMesh) return;
+          if (m.name.startsWith('line_') || m.name === 'xsign') {
+            m.transparent = true;
+            m.depthWrite = false;
+            m.polygonOffset = true;
+            m.polygonOffsetFactor = -1;
+            o.castShadow = false;
+          }
+          if (m.name === 'xsign') m.side = THREE.DoubleSide;
+          if (m.name.startsWith('flash_')) m.emissive.set(0xffa020);
+          if (m.name.startsWith('walk_')) {
+            m.emissive.set(0xffffff);
+            m.emissiveMap = m.map;
+          }
+          if (/^(flash|walk)_/.test(m.name)) {
+            o.userData.noRay = true;
+            mats[m.name] = m;
+          }
+        });
+      },
+    },
+  });
+  return {
+    update(t) {
+      const aOn = Math.floor(t) % 2 === 0;
+      if (mats.flash_a) mats.flash_a.emissiveIntensity = aOn ? 3 : 0.05;
+      if (mats.flash_b) mats.flash_b.emissiveIntensity = aOn ? 0.05 : 3;
+      for (const g of glow) {
+        g.light.position.set(g.x, 3.31, g.z + (aOn ? -0.3 : 0.3));
+        g.light.intensity = 2.2;
+      }
+      // pedestrian cycle, 42 s: red 30 s, green 12 s (blinking for the last 4)
+      const c = t % 42;
+      const green = c >= 30 && (c < 38 || Math.floor(c * 2) % 2 === 0);
+      if (mats.walk_red) mats.walk_red.emissiveIntensity = c < 30 ? 1.6 : 0.04;
+      if (mats.walk_green) mats.walk_green.emissiveIntensity = green ? 1.6 : 0.04;
     },
   };
 }
@@ -369,6 +433,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   const FROM = 22;
   const TO = -68;
   const SPEED = 7;
+  const CROSS_X = -30.4;
   const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
   const pool: Sedan[] = paints.slice(0, 2).map((paint, k) => {
     const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
@@ -399,8 +464,9 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
         const car = pool.find((c) => !c.g.visible);
         if (car) {
           const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
-          // the lane: heading +x (west) on the far side, heading -x (east) in the middle of the road
-          const z = dir === 1 ? -13.4 : -10.9;
+          // one lane each way: heading +x in the near lane (kept to the centre line, clear of the parked cars),
+          // heading -x in the far lane
+          const z = dir === 1 ? -10.4 : -13.25;
           const paint = paints[Math.floor(Math.random() * paints.length)];
           ((car.g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(paint);
           car.g.position.set(dir === 1 ? TO : FROM, 0, z);
@@ -411,11 +477,15 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
       }
       for (let i = runs.length - 1; i >= 0; i--) {
         const r = runs[i];
-        r.x += r.dir * SPEED * dt;
+        // ease off to about half speed over the last dozen metres before the crossing, pick up again past it
+        const ahead = (CROSS_X - r.x) * r.dir;
+        const slow = ahead > -3 && ahead < 14 ? Math.sin(Math.PI * (ahead + 3) / 17) : 0;
+        const v = SPEED * (1 - 0.5 * slow);
+        r.x += r.dir * v * dt;
         r.car.g.position.x = r.x;
         const d = Math.hypot(r.x - eye.x, r.car.g.position.z - eye.z);
         const near = Math.max(0, 1 - d / 40);
-        r.sound.set(near * near, 0);
+        r.sound.set(near * near * (v / SPEED), 0);
         if ((r.dir === 1 && r.x > FROM) || (r.dir === -1 && r.x < TO)) {
           r.sound.stop();
           r.car.g.visible = false;
