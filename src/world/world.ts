@@ -4,6 +4,8 @@ import type { Quality } from '../systems/settings';
 import { concreteTexture, floorTexture, tileTexture } from '../render/textures';
 import { makeTape, plainPaint, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
+import { buildSedan, type Sedan } from './cars';
+import { audio } from '../systems/audio';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
@@ -236,11 +238,11 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   tape(MAIN_X - 2.6, tz, MAIN_X - 1.0, 12.3);
   tape(MAIN_X + 2.6, tz, MAIN_X + 6.5, tz);
 
-  // the recycling corner (design v2.6, 9): the yard's corner where the west wing meets the front, no roof
+  // the recycling bays (design v2.6, 9): along the west wing's yard wall, no roof
   buildRecycling(L);
 
   // the patrol car, lights going; Ellis's unmarked sedan at the kerb (both turned with the street)
-  const patrol = sedan(L, 0x161a22, true);
+  const patrol = buildSedan(L, { paint: 0x111214, police: true, plate: 'GPD 27', snowy: true });
   const [px, pz] = R(-7.0, 5.4);
   patrol.g.position.set(px, 0, pz);
   patrol.g.rotation.y = -Math.PI / 2;
@@ -282,6 +284,8 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   );
   const fl = snow(L, 1100, 16, 8);
   L.root.add(fl.points);
+  const traffic = passingTraffic(L);
+  const lens = patrol.g.userData.barLens as THREE.MeshStandardMaterial[];
 
   return {
     id: 'street',
@@ -295,8 +299,80 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
     update(dt, t, eye) {
       fl.update(dt, eye);
       const phase = Math.floor(t * 3.2) % 4;
-      patrol.bar[0].intensity = phase === 0 || phase === 1 ? 9 : 0;
-      patrol.bar[1].intensity = phase === 2 || phase === 3 ? 9 : 0;
+      const redOn = phase === 0 || phase === 1;
+      patrol.bar[0].intensity = redOn ? 9 : 0;
+      patrol.bar[1].intensity = redOn ? 0 : 9;
+      lens[0].emissiveIntensity = redOn ? 2.6 : 0.25;
+      lens[1].emissiveIntensity = redOn ? 0.25 : 2.6;
+      traffic.update(dt, eye);
+    },
+  };
+}
+
+/**
+ * Cars that sometimes pass on the road in front of the building (design v2.7, 8): a street at five in the morning in
+ * the snow, so one every 20 to 40 seconds, slowly (about 25 km/h), lamps on, with the hiss of wet tyres. They keep to
+ * the far lanes of the road (the parked patrol car and Ellis's car stand in the near lane), come out of the dark past
+ * one end of the street and go into it past the other. The player cannot step onto the road, so nothing meets them.
+ * Decoration only: no line, evidence or choice.
+ */
+function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector3): void } {
+  const FROM = 22;
+  const TO = -68;
+  const SPEED = 7;
+  const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
+  const pool: Sedan[] = paints.slice(0, 2).map((paint, k) => {
+    const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
+    car.g.visible = false;
+    L.root.add(car.g);
+    return car;
+  });
+  interface Run {
+    car: Sedan;
+    x: number;
+    dir: 1 | -1;
+    sound: { set(level: number, pan: number): void; stop(): void };
+    seen: number;
+  }
+  const runs: Run[] = [];
+  let wait = 6 + Math.random() * 10;
+  // the sound stops if this zone stops being updated (the player went indoors)
+  let lastSeen = 0;
+  window.setInterval(() => {
+    if (performance.now() - lastSeen > 400) for (const r of runs) r.sound.set(0, 0);
+  }, 250);
+  return {
+    update(dt, eye) {
+      lastSeen = performance.now();
+      wait -= dt;
+      if (wait <= 0) {
+        wait = 20 + Math.random() * 20;
+        const car = pool.find((c) => !c.g.visible);
+        if (car) {
+          const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+          // the lane: heading +x (west) on the far side, heading -x (east) in the middle of the road
+          const z = dir === 1 ? -13.4 : -10.9;
+          const paint = paints[Math.floor(Math.random() * paints.length)];
+          ((car.g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(paint);
+          car.g.position.set(dir === 1 ? TO : FROM, 0, z);
+          car.g.rotation.y = dir === 1 ? -Math.PI / 2 : Math.PI / 2;
+          car.g.visible = true;
+          runs.push({ car, x: car.g.position.x, dir, sound: audio.passingCar(), seen: 0 });
+        }
+      }
+      for (let i = runs.length - 1; i >= 0; i--) {
+        const r = runs[i];
+        r.x += r.dir * SPEED * dt;
+        r.car.g.position.x = r.x;
+        const d = Math.hypot(r.x - eye.x, r.car.g.position.z - eye.z);
+        const near = Math.max(0, 1 - d / 40);
+        r.sound.set(near * near, 0);
+        if ((r.dir === 1 && r.x > FROM) || (r.dir === -1 && r.x < TO)) {
+          r.sound.stop();
+          r.car.g.visible = false;
+          runs.splice(i, 1);
+        }
+      }
     },
   };
 }

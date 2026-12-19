@@ -138,41 +138,76 @@ export function figure(L: LevelBuilder, o: FigureOpts): THREE.Group {
 
 /** Falling snow in a box that follows a point (the player). */
 export interface Snow {
-  points: THREE.Points;
+  /** Both layers of flakes (small ones, many; big ones, few): add this to the scene, hide it to stop drawing. */
+  points: THREE.Group;
   update(dt: number, at: THREE.Vector3, wind?: number, streak?: number): void;
 }
 
+/**
+ * One snowflake for a PointsMaterial's map: round, white, its edge fading to nothing (a radial gradient), so a flake
+ * is a soft dot, not the square a map-less point draws. With alphaTest the fully clear corners are dropped outright.
+ */
+export function flakeTex(L: LevelBuilder): THREE.CanvasTexture {
+  return canvasTex(L, 32, 32, (c) => {
+    const g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.6)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 32, 32);
+  });
+}
+
+/**
+ * Falling snow round a point (the eye), in two layers: about four in five small flakes and one in five big ones, so
+ * they do not all look the same size. Sizes are in metres with sizeAttenuation, so far flakes look smaller. Fall,
+ * wind and sway are as before (per flake, by its index).
+ */
 export function snow(L: LevelBuilder, count = 900, size = 14, height = 7, opacity = 0.7): Snow {
-  const pos = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * size;
-    pos[i * 3 + 1] = Math.random() * height;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * size;
-  }
-  const geo = L.track(new THREE.BufferGeometry());
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = L.track(new THREE.PointsMaterial({ color: 0xdfe3e2, size: 0.035, transparent: true, opacity, depthWrite: false }));
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false;
-  points.userData.noRay = true;
+  const map = flakeTex(L);
+  const group = new THREE.Group();
+  group.userData.noRay = true;
   const half = size / 2;
+  const layers = [
+    { n: Math.round(count * 0.8), px: 0.045, op: opacity },
+    { n: Math.round(count * 0.2), px: 0.09, op: opacity * 0.85 },
+  ].map(({ n, px, op }) => {
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * size;
+      pos[i * 3 + 1] = Math.random() * height;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * size;
+    }
+    const geo = L.track(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = L.track(
+      new THREE.PointsMaterial({ color: 0xdfe3e2, size: px, map, sizeAttenuation: true, transparent: true, opacity: op, alphaTest: 0.02, depthWrite: false }),
+    );
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.userData.noRay = true;
+    group.add(pts);
+    return { geo, n };
+  });
   return {
-    points,
+    points: group,
     update(dt, at, wind = 0.25, streak = 0) {
-      points.position.set(at.x, 0, at.z);
-      const a = geo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < count; i++) {
-        let y = a.getY(i) - dt * (0.6 + (i % 7) * 0.06);
-        let x = a.getX(i) + dt * (wind + Math.sin(y * 1.3 + i) * 0.15);
-        let z = a.getZ(i) + dt * streak;
-        if (y < 0) y += height;
-        if (x > half) x -= size;
-        if (x < -half) x += size;
-        if (z > half) z -= size;
-        if (z < -half) z += size;
-        a.setXYZ(i, x, y, z);
+      group.position.set(at.x, 0, at.z);
+      for (const { geo, n } of layers) {
+        const a = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < n; i++) {
+          let y = a.getY(i) - dt * (0.6 + (i % 7) * 0.06);
+          let x = a.getX(i) + dt * (wind + Math.sin(y * 1.3 + i) * 0.15);
+          let z = a.getZ(i) + dt * streak;
+          if (y < 0) y += height;
+          if (x > half) x -= size;
+          if (x < -half) x += size;
+          if (z > half) z -= size;
+          if (z < -half) z += size;
+          a.setXYZ(i, x, y, z);
+        }
+        a.needsUpdate = true;
       }
-      a.needsUpdate = true;
     },
   };
 }

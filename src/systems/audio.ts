@@ -194,6 +194,50 @@ class AudioEngine {
     this.timers.push(id);
   }
 
+  /**
+   * A car going past on a wet, snowy road (the street's passing traffic, world/world.ts): the tyres' hiss on slush
+   * (band of noise round 1.4 kHz) and a low engine rumble. The caller moves it each frame with level 0..1 (distance)
+   * and pan -1..1 (side), and stops it when the car has gone. Silent until the audio is unlocked.
+   */
+  passingCar(): { set(level: number, pan: number): void; stop(): void } {
+    const ctx = this.ctx;
+    if (!ctx) return { set() {}, stop() {} };
+    const out = ctx.createGain();
+    out.gain.value = 0.0001;
+    const panner = ctx.createStereoPanner();
+    out.connect(panner).connect(this.buses.ambience);
+    const hiss = this.noiseSource(true);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1400;
+    bp.Q.value = 0.6;
+    const hg = ctx.createGain();
+    hg.gain.value = 0.5;
+    hiss.connect(bp).connect(hg).connect(out);
+    const rumble = this.noiseSource(true);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 140;
+    const rg = ctx.createGain();
+    rg.gain.value = 1.4;
+    rumble.connect(lp).connect(rg).connect(out);
+    hiss.start(ctx.currentTime, Math.random() * 3);
+    rumble.start(ctx.currentTime, Math.random() * 3);
+    return {
+      set(level, pan) {
+        const now = ctx.currentTime;
+        out.gain.setTargetAtTime(Math.max(0.0001, level * 0.22), now, 0.08);
+        panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.08);
+      },
+      stop() {
+        const now = ctx.currentTime;
+        out.gain.setTargetAtTime(0.0001, now, 0.2);
+        hiss.stop(now + 1.2);
+        rumble.stop(now + 1.2);
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ ambience
 
   startAmbience(): void {

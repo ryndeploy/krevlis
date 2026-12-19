@@ -208,12 +208,15 @@ function openingsOn(f: Face): Opening[] {
 
 /**
  * Which windows glow at night. 307's bedroom (3F, on the street) is cold: the scene's work lights. The guard booth's
- * front window and the lobby's are lit (both rooms have their lights on). Of the rest, about one in six, warm.
+ * front window is lit. The rest, on every floor alike, by a stable hash: about one in six warm, one in ten dim.
  */
 function litFor(f: FloorId, o: Axis, p: number, a: number): Opening['lit'] {
   if (f === '3F' && o === 'z' && Math.abs(p + 3.25) < 0.01 && Math.abs(a + 8.6) < 0.01) return 'cold';
-  if (f === '1F' && o === 'z' && Math.abs(p - 12.4) < 0.01) return Math.abs(a + 21.75) < 0.01 ? 'warm' : 'dim';
-  return hash(`${f}:${o}:${p}:${a}`) < 0.17 ? 'warm' : undefined;
+  // the guard booth's front window: its light is on all night
+  if (f === '1F' && o === 'z' && Math.abs(p - 12.4) < 0.01 && Math.abs(a + 21.75) < 0.01) return 'warm';
+  // everywhere else, on every floor, a scatter: a few warm, a few dim (a lamp further in, a screen), the rest dark
+  const h = hash(`${f}:${o}:${p}:${a}`);
+  return h < 0.16 ? 'warm' : h < 0.26 ? 'dim' : undefined;
 }
 
 export interface ExteriorOut {
@@ -438,69 +441,71 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
 }
 
 /**
- * The recycling corner (design v2.6, 9): in the yard's corner where the west wing meets the front, x -10.7 to -14.6,
- * z 9.6 to 12.2. No roof: a concrete pad, low block walls round three sides, open to the yard, split into four bays
- * by short partitions, a wheelie bin in each with its label on the wall above, snow on everything, a few bags.
+ * The recycling bays (design v2.6, 9; moved 2026-12-19, user request: against the west wing's yard wall, bigger): along
+ * the wall at x -10.45, z -1 to 7, 2.6 m deep into the yard. No roof: a concrete pad, a block wall behind (against the
+ * building) and at both ends, open to the yard, split into four bays by partitions, a big bin in each with its label
+ * on the wall above, snow on everything, bags left out.
  */
 export function buildRecycling(L: LevelBuilder): void {
-  const X0 = -10.7;
-  const X1 = -14.6;
-  const Z0 = 9.6;
-  const Z1 = 12.2;
-  const H = 1.2;
+  const WX = -10.45;
+  const X1 = WX - 2.6;
+  const Z0 = -1.0;
+  const Z1 = 7.0;
+  const H = 1.5;
+  const T = 0.18;
   const block = L.mat({ color: 0x5d5b56, roughness: 0.95 });
   const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
   const pad = L.mat({ color: 0x55534f, roughness: 0.95 });
-  L.box([X1, 0, Z0], [X0, 0.06, Z1], pad, { shadow: false });
-  // back and sides
-  L.box([X1, 0, Z1 - 0.15], [X0, H, Z1], block);
-  L.box([X0 - 0.15, 0, Z0], [X0, H, Z1], block);
-  L.box([X1, 0, Z0], [X1 + 0.15, H, Z1], block);
-  for (const [a, b, c, d] of [
-    [X1, X0, Z1 - 0.15, Z1],
-    [X0 - 0.15, X0, Z0, Z1],
-    [X1, X1 + 0.15, Z0, Z1],
-  ])
+  L.box([X1, 0, Z0], [WX, 0.06, Z1], pad, { shadow: false });
+  // back (against the wing) and the two ends
+  const walls: [number, number, number, number][] = [
+    [WX - T, WX, Z0, Z1],
+    [X1, WX - T, Z0, Z0 + T],
+    [X1, WX - T, Z1 - T, Z1],
+  ];
+  for (const [a, b, c, d] of walls) {
+    L.box([a, 0, c], [b, H, d], block);
     L.box([a, H, c], [b, H + 0.05, d], snowMat, { shadow: false });
-  // four bays: partitions, a bin each, a label
+  }
   const bays = [
     { label: 'GENERAL', color: 0x3d4040 },
     { label: 'PLASTIC', color: 0x2f4a6a },
     { label: 'CANS · GLASS', color: 0x3c5a3a },
     { label: 'PAPER', color: 0x7a6a45 },
   ];
-  const inner0 = X0 - 0.15;
-  const inner1 = X1 + 0.15;
-  const bw = (inner0 - inner1) / bays.length;
+  const in0 = Z0 + T;
+  const bw = (Z1 - T - in0) / bays.length;
   for (let k = 1; k < bays.length; k++) {
-    const x = inner0 - k * bw;
-    L.box([x - 0.05, 0, 10.9], [x + 0.05, 1.0, Z1 - 0.15], block);
-    L.box([x - 0.05, 1.0, 10.9], [x + 0.05, 1.04, Z1 - 0.15], snowMat, { shadow: false });
+    const z = in0 + k * bw;
+    L.box([WX - 1.7, 0, z - 0.06], [WX - T, 1.25, z + 0.06], block);
+    L.box([WX - 1.7, 1.25, z - 0.06], [WX - T, 1.29, z + 0.06], snowMat, { shadow: false });
   }
   bays.forEach((bay, k) => {
-    const cx = inner0 - (k + 0.5) * bw;
+    const cz = in0 + (k + 0.5) * bw;
     const body = L.mat({ color: bay.color, roughness: 0.7 });
-    L.box([cx - 0.34, 0.06, 11.25], [cx + 0.34, 1.0, 11.98], body);
-    L.box([cx - 0.36, 1.0, 11.2], [cx + 0.36, 1.06, 12.0], body);
-    L.box([cx - 0.33, 1.06, 11.24], [cx + 0.33, 1.1, 11.96], snowMat, { shadow: false });
-    const label = sign(L, bay.label, 0.78, 0.14, { bg: '#d9d4c4', fg: '#1d1f1e' });
-    label.rotation.y = Math.PI;
-    label.position.set(cx, H - 0.14, Z1 - 0.152);
+    // a 1100 L wheeled bin: body, lid, snow on the lid
+    L.box([WX - 1.35, 0.06, cz - 0.62], [WX - 0.3, 1.2, cz + 0.62], body);
+    L.box([WX - 1.4, 1.2, cz - 0.66], [WX - 0.26, 1.27, cz + 0.66], body);
+    L.box([WX - 1.37, 1.27, cz - 0.62], [WX - 0.3, 1.31, cz + 0.62], snowMat, { shadow: false });
+    const label = sign(L, bay.label, 1.1, 0.18, { bg: '#d9d4c4', fg: '#1d1f1e' });
+    label.rotation.y = -Math.PI / 2;
+    label.position.set(WX - T - 0.004, H - 0.17, cz);
     label.userData.noRay = true;
     L.root.add(label);
   });
-  // bags left in front of the general bin, and a flattened box by the paper one
+  // bags left in front of the general bay, a flattened box by the paper one
   const bag = L.mat({ color: 0x141515, roughness: 0.4 });
-  for (const [x, z, s] of [
-    [inner0 - 0.3, 10.6, 0.42],
-    [inner0 - 0.65, 10.35, 0.36],
+  for (const [x, z, sz] of [
+    [WX - 2.0, in0 + 0.5, 0.5],
+    [WX - 2.3, in0 + 1.1, 0.42],
+    [WX - 1.9, in0 + 1.4, 0.38],
   ]) {
-    const m = new THREE.Mesh(L.track(new THREE.SphereGeometry(s / 2, 10, 8)), bag);
+    const m = new THREE.Mesh(L.track(new THREE.SphereGeometry(sz / 2, 10, 8)), bag);
     m.scale.y = 0.85;
-    m.position.set(x, s * 0.4, z);
+    m.position.set(x, sz * 0.4, z);
     m.castShadow = L.castShadows;
     L.root.add(m);
   }
-  L.box([inner1 + 0.2, 0.06, 10.4], [inner1 + 0.75, 0.1, 10.95], L.mat({ color: 0x8a7656, roughness: 0.9 }), { shadow: false });
-  L.colliders.push({ minX: X1, maxX: X0, minZ: Z0, maxZ: Z1 });
+  L.box([WX - 2.4, 0.06, Z1 - 1.3], [WX - 1.8, 0.1, Z1 - 0.6], L.mat({ color: 0x8a7656, roughness: 0.9 }), { shadow: false });
+  L.colliders.push({ minX: X1, maxX: WX, minZ: Z0, maxZ: Z1 });
 }
