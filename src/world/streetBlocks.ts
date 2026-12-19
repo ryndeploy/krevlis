@@ -135,8 +135,10 @@ export function groundMats(L: LevelBuilder): {
           map: tex(L, roadUrl, true, w / 4, d / 4),
           normalMap: tex(L, roadNUrl, false, w / 4, d / 4),
           normalScale: new THREE.Vector2(0.8, 0.8),
-          roughness: 0.8,
-          color: 0x6c6e6e,
+          // wet: meltwater on the asphalt catches the lamps (low roughness, a little metal for the sheen)
+          roughness: 0.42,
+          metalness: 0.18,
+          color: 0x5e6060,
         }),
       ),
   };

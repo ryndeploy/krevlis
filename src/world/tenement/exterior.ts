@@ -1,8 +1,11 @@
+import { rustTex, plasticTex, stainTex } from '../grime';
 import * as THREE from 'three';
 import type { LevelBuilder } from '../../game/level';
-import brickUrl from '../../assets/street/brick.jpg';
 import brickNUrl from '../../assets/street/brick_n.jpg';
 import shrubUrl from '../../assets/street/shrub.png';
+import facadeUrl from '../../assets/street/facade.jpg';
+import walkUrl from '../../assets/street/walk.jpg';
+import walkNUrl from '../../assets/street/walk_n.jpg';
 import { sign } from '../kit';
 import { FLOOR_IDS, LEVELS, MAIN_X, OUTLINE, PLAN, ROOF_Y, insideOutline, type Axis, type FloorId } from './plan';
 
@@ -64,17 +67,22 @@ class Acc {
   private i: number[] = [];
   constructor(private su = 1, private sv = 1) {}
 
-  quad(c: [V3, V3, V3, V3], n: V3): void {
+  /** A quad; `uvs` (one pair per corner) overrides the world-metre UVs, for a picture cropped onto it. */
+  quad(c: [V3, V3, V3, V3], n: V3, uvs?: [number, number][]): void {
     const base = this.p.length / 3;
     // UVs: the face's along-axis and its height (a floor or ceiling uses x and z)
     const flat = Math.abs(n[1]) > 0.5;
-    for (const v of c) {
+    c.forEach((v, k) => {
       this.p.push(...v);
       this.n.push(...n);
+      if (uvs) {
+        this.uv.push(...uvs[k]);
+        return;
+      }
       const u = flat ? v[0] : Math.abs(n[0]) > 0.5 ? v[2] : v[0];
       const w = flat ? v[2] : v[1];
       this.uv.push(u / this.su, w / this.sv);
-    }
+    });
     // wind it to face along n
     const e1 = [c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]];
     const e2 = [c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]];
@@ -181,6 +189,82 @@ function outlineFaces(): Face[] {
   });
 }
 
+/**
+ * The panes of the photographed block across the street (facade.jpg, 1402 x 1122 px): the inside of each window's
+ * white frame, curtains and nets behind the glass. Each of our windows shows one of them (picked by a stable hash),
+ * so the glass has real curtains like the row across the road, only where the plan puts a window.
+ */
+const FACADE_W = 1402;
+const FACADE_H = 1122;
+/** Whole windows (white frame, curtains, sill), each a different curtain: yellow-green, nets, green, grey, orange, brown. */
+const PANES: [number, number, number, number][] = [
+  [56, 50, 234, 196],
+  [270, 50, 466, 196],
+  [884, 50, 1054, 198],
+  [1180, 50, 1350, 196],
+  [56, 302, 236, 450],
+  [1180, 302, 1350, 450],
+  [56, 828, 236, 980],
+  [1180, 828, 1352, 982],
+  [884, 828, 1056, 982],
+];
+/** A stretch of plain brick (no window, no band), the concrete floor band, the steel front door. */
+const BRICK_PIECE: [number, number, number, number] = [500, 300, 605, 500];
+const BAND_PIECE: [number, number, number, number] = [810, 266, 1375, 298];
+const DOOR_PIECE: [number, number, number, number] = [612, 848, 770, 1102];
+/** The photo's concrete hood over its door: the chipped front edge. */
+const HOOD_PIECE: [number, number, number, number] = [540, 792, 830, 838];
+/** Metres per photo pixel (15.1 m across the elevation). */
+const PX_M = 15.1 / 1402;
+
+/**
+ * One piece of facade.jpg as its own texture, so it can repeat across a wall (mirrored, which hides the seams of a
+ * piece that was never made to tile). The photo is drawn into the canvas once it has loaded.
+ */
+let facadeImg: HTMLImageElement | null = null;
+function pieceTex(L: LevelBuilder, [x0, y0, x1, y1]: [number, number, number, number]): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = x1 - x0;
+  cv.height = y1 - y0;
+  const t = L.track(new THREE.CanvasTexture(cv));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+  t.anisotropy = 8;
+  if (!facadeImg) {
+    facadeImg = new Image();
+    facadeImg.src = facadeUrl;
+  }
+  const img = facadeImg;
+  const draw = () => {
+    cv.getContext('2d')!.drawImage(img, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+    t.needsUpdate = true;
+  };
+  if (img.complete && img.naturalWidth) draw();
+  else img.addEventListener('load', draw, { once: true });
+  return t;
+}
+/** An air-conditioner's outdoor unit in the same photo, for a few under the windows. */
+const AC_UNIT: [number, number, number, number] = [1188, 442, 1264, 492];
+function cropUV([x0, y0, x1, y1]: [number, number, number, number], flip: boolean): [number, number][] {
+  const u0 = x0 / FACADE_W;
+  const u1 = x1 / FACADE_W;
+  const vb = 1 - y1 / FACADE_H;
+  const vt = 1 - y0 / FACADE_H;
+  return flip
+    ? [
+        [u1, vb],
+        [u0, vb],
+        [u0, vt],
+        [u1, vt],
+      ]
+    : [
+        [u0, vb],
+        [u1, vb],
+        [u1, vt],
+        [u0, vt],
+      ];
+}
+
 /** Small stable hash, so the same windows are lit every time. */
 function hash(s: string): number {
   let h = 2166136261;
@@ -233,48 +317,98 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
     t.anisotropy = 8;
     return t;
   };
+  // the walls: the photo's own plain brick, repeated (mirrored) at the photo's scale; the brick normal map for relief
+  // a faint glow of the photo itself, so the wall still reads as brick under a night sky with no lamp on it
+  const brickPic = pieceTex(L, BRICK_PIECE);
   const brickMat = L.mat({
-    map: tex(brickUrl, true),
+    map: brickPic,
+    emissiveMap: brickPic,
+    emissive: 0x3a3634,
+    emissiveIntensity: 1,
     normalMap: tex(brickNUrl, false),
-    normalScale: new THREE.Vector2(0.8, 0.8),
+    normalScale: new THREE.Vector2(0.5, 0.5),
     roughness: 0.93,
-    color: 0x948d88,
+    color: 0xbcb2aa,
   });
-  const concreteMat = L.mat({ color: 0x6a6964, roughness: 0.92 });
+  // the floor bands: the photo's grey concrete band
+  const bandPic = pieceTex(L, BAND_PIECE);
+  const bandMat = L.mat({ map: bandPic, emissiveMap: bandPic, emissive: 0x3a3a38, emissiveIntensity: 1, roughness: 0.92, color: 0xc8c4bc });
+  const hoodMat = L.mat({ map: pieceTex(L, HOOD_PIECE), roughness: 0.92, color: 0xc0bcb4 });
+  const doorMat = L.mat({ map: pieceTex(L, DOOR_PIECE), roughness: 0.7, color: 0x9a9894 });
+  // 307's bedroom keeps a real window (CHAPTER 01 looks out of it): plain glass, cold light behind
+  const realGlass = L.mat({ color: 0x141a20, roughness: 0.3, emissive: 0xa9c0d6, emissiveIntensity: 1.05 });
+  // bands, sills, plinth, parapet cap, canopy: the weathered concrete photo tile (walk.jpg), lighter than the slabs
+  const concreteMat = L.mat({ map: tex(walkUrl, true), normalMap: tex(walkNUrl, false), normalScale: new THREE.Vector2(0.6, 0.6), color: 0xb0ada4, roughness: 0.92 });
   const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
   const frameMat = L.mat({ color: 0x1f2326, roughness: 0.55, metalness: 0.35 });
-  const glassDark = L.mat({ color: 0x0a0f14, roughness: 0.12, metalness: 0.55 });
-  const glassWarm = L.mat({ color: 0x1d160d, roughness: 0.3, emissive: 0xd09a58, emissiveIntensity: 0.85 });
-  const glassCold = L.mat({ color: 0x141a20, roughness: 0.3, emissive: 0xa9c0d6, emissiveIntensity: 1.05 });
-  const glassDim = L.mat({ color: 0x15171a, roughness: 0.3, emissive: 0x8a8f86, emissiveIntensity: 0.45 });
+  // the glass shows the photo's curtains: dark by night, glowing through where a room's light is on
+  const photo = tex(facadeUrl, true);
+  photo.wrapS = photo.wrapT = THREE.ClampToEdgeWrapping;
+  const glassDark = L.mat({ map: photo, color: 0x5a5c5e, roughness: 0.25, metalness: 0.25 });
+  const glassWarm = L.mat({ map: photo, color: 0x6a645c, roughness: 0.3, emissiveMap: photo, emissive: 0xffc98a, emissiveIntensity: 1.1 });
+  const glassCold = L.mat({ map: photo, color: 0x5c6268, roughness: 0.3, emissiveMap: photo, emissive: 0xbcd0e4, emissiveIntensity: 1.25 });
+  const glassDim = L.mat({ map: photo, color: 0x5e5f5c, roughness: 0.3, emissiveMap: photo, emissive: 0x9a9a8c, emissiveIntensity: 0.5 });
+  const doorGlass = L.mat({ color: 0x15171a, roughness: 0.3, emissive: 0x8a8f86, emissiveIntensity: 0.45 });
+  // the air-conditioners' outdoor units on the wall
+  const acMat = L.mat({ map: photo, roughness: 0.7 });
+  const acBody = L.mat({ color: 0xc9c7c0, roughness: 0.6 });
   const steelMat = L.mat({ color: 0x3a3f3b, roughness: 0.6, metalness: 0.4 });
 
-  const brick = new Acc(1.4, 1.0);
+  const brick = new Acc((BRICK_PIECE[2] - BRICK_PIECE[0]) * PX_M, (BRICK_PIECE[3] - BRICK_PIECE[1]) * PX_M);
+  const band = new Acc((BAND_PIECE[2] - BAND_PIECE[0]) * PX_M, 0.34);
+  const real = new Acc();
+  const doorPic = new Acc();
   const concrete = new Acc(2, 2);
   const snow = new Acc(2, 2);
   const frame = new Acc();
   const glass = { dark: new Acc(), warm: new Acc(), cold: new Acc(), dim: new Acc() };
+  const door = new Acc();
+  const ac = new Acc();
+  const acSide = new Acc();
 
   const faces = outlineFaces();
+  const lastPane = new Map<string, number>();
   for (const f of faces) {
-    const ops = openingsOn(f);
+    const ops = openingsOn(f).sort((p, q) => p.a - q.a);
     wallWithOpenings(brick, concrete, f, BASE, PARAPET, ops);
     for (const o of ops) {
       if (o.kind !== 'window') continue;
-      // the glass, set back; a frame round it and a mullion; snow along the sill
-      sheet(glass[o.lit ?? 'dark'], f, o.a, o.b, o.y0, o.y1, -GLASS);
-      boxOn(frame, f, o.a, o.a + 0.05, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
-      boxOn(frame, f, o.b - 0.05, o.b, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
-      boxOn(frame, f, o.a, o.b, o.y1 - 0.05, o.y1, -GLASS - 0.03, -GLASS + 0.02);
-      boxOn(frame, f, o.a, o.b, o.y0, o.y0 + 0.04, -GLASS - 0.03, -GLASS + 0.02);
-      const m = (o.a + o.b) / 2;
-      boxOn(frame, f, m - 0.025, m + 0.025, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      const h = hash(`${f.o}:${f.p}:${o.a}:${o.y0}`);
+      // the corners go a then b along the face; seen from outside that runs left to right only on some faces
+      const ltr = (f.o === 'z') === (f.out === -1);
+      if (o.lit === 'cold') {
+        // 307's bedroom: the real window, plain glass and a dark frame, no photo over it
+        sheet(real, f, o.a, o.b, o.y0, o.y1, -GLASS);
+        boxOn(frame, f, o.a, o.a + 0.05, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+        boxOn(frame, f, o.b - 0.05, o.b, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+        boxOn(frame, f, o.a, o.b, o.y1 - 0.05, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+        const m = (o.a + o.b) / 2;
+        boxOn(frame, f, m - 0.025, m + 0.025, o.y0, o.y1, -GLASS - 0.03, -GLASS + 0.02);
+      } else {
+        // a whole photographed window (frame, curtains, sill) fitted to the opening; never the same as its neighbour
+        const key = `${f.o}:${f.p}:${o.y0}`;
+        let k = Math.floor(h * PANES.length) % PANES.length;
+        if (lastPane.get(key) === k) k = (k + 1 + Math.floor(h * 7)) % PANES.length;
+        if (lastPane.get(key) === k) k = (k + 1) % PANES.length;
+        lastPane.set(key, k);
+        const d = -0.06;
+        glass[o.lit ?? 'dark'].quad([at(f, o.a, o.y0 - 0.05, d), at(f, o.b, o.y0 - 0.05, d), at(f, o.b, o.y1, d), at(f, o.a, o.y1, d)], normal(f, 1), cropUV(PANES[k], !ltr));
+      }
+      // now and then an air-conditioner's outdoor unit on brackets under the sill
+      if (h > 0.86 && o.y0 > 1) {
+        const m = o.a + (o.b - o.a) * (h > 0.93 ? 0.28 : 0.72);
+        const uy0 = o.y0 - 0.78;
+        const uy1 = o.y0 - 0.22;
+        boxOn(acSide, f, m - 0.42, m + 0.42, uy0, uy1, 0.02, 0.32);
+        ac.quad([at(f, m - 0.42, uy0, 0.325), at(f, m + 0.42, uy0, 0.325), at(f, m + 0.42, uy1, 0.325), at(f, m - 0.42, uy1, 0.325)], normal(f, 1), cropUV(AC_UNIT, !ltr));
+        boxOn(snow, f, m - 0.4, m + 0.4, uy1, uy1 + 0.03, 0.04, 0.3);
+      }
       boxOn(snow, f, o.a - 0.04, o.b + 0.04, o.y0, o.y0 + 0.03, -0.12, 0.05);
     }
     const lo = Math.min(f.a, f.b);
     const hi = Math.max(f.a, f.b);
     // floor bands at each slab, a plinth (broken by the doors), the parapet's cap with snow, its inside face
-    for (const y of [3, 6, 9]) boxOn(concrete, f, lo, hi, y - 0.1, y + 0.08, -0.01, 0.04);
+    for (const y of [3, 6, 9]) boxOn(band, f, lo, hi, y - 0.2, y + 0.14, -0.01, 0.05);
     const doors = ops.filter((o) => o.kind === 'door').sort((p, q) => p.a - q.a);
     let u = lo;
     for (const d of [...doors, { a: hi, b: hi }]) {
@@ -335,8 +469,9 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
     boxOn(frame, front, a, b, MAIN_H - 0.1, MAIN_H, d0 - 0.04, d0 + 0.04);
     boxOn(frame, front, m - 0.03, m + 0.03, 0, MAIN_H - 0.1, d0 - 0.04, d0 + 0.04);
     boxOn(frame, front, a, b, 0, 0.12, d0 - 0.04, d0 + 0.04);
-    sheet(glass.dim, front, a + 0.08, b - 0.08, 0.12, MAIN_H - 0.1, d0);
-    for (const x of [m - 0.25, m + 0.25]) boxOn(frame, front, x - 0.02, x + 0.02, 0.95, 1.15, d0 + 0.04, d0 + 0.09);
+    // the photo's steel door, its whole piece on the opening (the frame stays round it)
+    const ltrF = (front.o === 'z') === (front.out === -1);
+    doorPic.quad([at(front, a + 0.08, 0.12, d0), at(front, b - 0.08, 0.12, d0), at(front, b - 0.08, MAIN_H - 0.1, d0), at(front, a + 0.08, MAIN_H - 0.1, d0)], normal(front, 1), ltrF ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 1]]);
   }
   const canopy = { x: MAIN_X, y: 2.88, z: main.at - 1.22 };
   {
@@ -344,6 +479,10 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
     const x1 = main.b + 0.4;
     const z0 = main.at - 1.2;
     concrete.box([x0, 2.72, z0], [x1, 2.96, main.at]);
+    // its front edge: the photo's chipped concrete hood (seen from the yard, +x is on the left)
+    const hood = new Acc();
+    hood.quad([[x1, 2.72, z0 - 0.004], [x0, 2.72, z0 - 0.004], [x0, 2.96, z0 - 0.004], [x1, 2.96, z0 - 0.004]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    hood.mesh(L, hoodMat, false);
     snow.box([x0 + 0.02, 2.96, z0 + 0.02], [x1 - 0.02, 3.02, main.at]);
     // two slim posts at its front corners
     for (const x of [x0 + 0.12, x1 - 0.12]) L.box([x - 0.04, 0, z0 + 0.08], [x + 0.04, 2.72, z0 + 0.16], steelMat, { collide: true });
@@ -411,6 +550,12 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
   glass.warm.mesh(L, glassWarm, false);
   glass.cold.mesh(L, glassCold, false);
   glass.dim.mesh(L, glassDim, false);
+  door.mesh(L, doorGlass, false);
+  band.mesh(L, bandMat, true);
+  real.mesh(L, realGlass, false);
+  doorPic.mesh(L, doorMat, false);
+  ac.mesh(L, acMat, false);
+  acSide.mesh(L, acBody, true);
 
   // ---- shrubs along the yard face (east of the door; the bins stand west of it), two crossed cards each
   const shrubTex = tex(shrubUrl, true);
@@ -453,10 +598,14 @@ export function buildRecycling(L: LevelBuilder): void {
   const Z1 = 7.0;
   const H = 1.5;
   const T = 0.18;
-  const block = L.mat({ color: 0x5d5b56, roughness: 0.95 });
+  // the dividers: old sheet steel gone to rust; the bins' plastic one colour per bay, scuffed (world/grime.ts)
+  const block = L.mat({ map: rustTex(L), color: 0xb0a89e, roughness: 0.85, metalness: 0.25 });
   const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
   const pad = L.mat({ color: 0x55534f, roughness: 0.95 });
   L.box([X1, 0, Z0], [WX, 0.06, Z1], pad, { shadow: false });
+  // stains on the pad: leaks, wet, rust rings
+  const stains = L.mat({ map: stainTex(L), transparent: true, depthWrite: false, roughness: 0.5 });
+  L.plane(X1 - 1.2, Z0, WX, Z1, 0.064, stains);
   // back (against the wing) and the two ends
   const walls: [number, number, number, number][] = [
     [WX - T, WX, Z0, Z1],
@@ -468,10 +617,10 @@ export function buildRecycling(L: LevelBuilder): void {
     L.box([a, H, c], [b, H + 0.05, d], snowMat, { shadow: false });
   }
   const bays = [
-    { label: 'GENERAL', color: 0x3d4040 },
-    { label: 'PLASTIC', color: 0x2f4a6a },
-    { label: 'CANS · GLASS', color: 0x3c5a3a },
-    { label: 'PAPER', color: 0x7a6a45 },
+    { label: 'GENERAL', color: 0x55585a },
+    { label: 'PLASTIC', color: 0x3a6a9a },
+    { label: 'CANS/GLASS', color: 0x4a7a44 },
+    { label: 'PAPER', color: 0x9a7a3a },
   ];
   const in0 = Z0 + T;
   const bw = (Z1 - T - in0) / bays.length;
@@ -482,7 +631,7 @@ export function buildRecycling(L: LevelBuilder): void {
   }
   bays.forEach((bay, k) => {
     const cz = in0 + (k + 0.5) * bw;
-    const body = L.mat({ color: bay.color, roughness: 0.7 });
+    const body = L.mat({ map: plasticTex(L, bay.color, 70 + k), roughness: 0.6 });
     // a 1100 L wheeled bin: body, lid, snow on the lid
     L.box([WX - 1.35, 0.06, cz - 0.62], [WX - 0.3, 1.2, cz + 0.62], body);
     L.box([WX - 1.4, 1.2, cz - 0.66], [WX - 0.26, 1.27, cz + 0.66], body);

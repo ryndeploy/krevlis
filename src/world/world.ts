@@ -5,6 +5,7 @@ import { concreteTexture, floorTexture, tileTexture } from '../render/textures';
 import { makeTape, plainPaint, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
 import { buildSedan, type Sedan } from './cars';
+import { crossingTex, driftTex } from './grime';
 import { audio } from '../systems/audio';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
@@ -162,6 +163,10 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   // the building. Things that stood in the old street keep their places, turned 180° about the old origin: R() below
   // (plan.ts streetToNew, the 'road' part).
   const R = (x: number, z: number): [number, number] => [MAIN_X - x, -3.25 - z];
+  // the block across: its front this far south of the street's origin (z -3.25), so its yard (15.65 m, as ours) runs
+  // from the far pavement's back edge (z -19.25) to its front wall; turned about the road's middle
+  const OPP_FRONT = 19.25 + 15.65 - 3.25;
+  const OPP_PIVOT = (12.4 + (-3.25 - OPP_FRONT)) / 2;
   const ground = groundMats(L);
   const snowMat = L.mat({ color: 0xa9aeac, roughness: 1 });
   const curb = L.mat({ color: 0x5c5f5c, roughness: 0.9 });
@@ -192,20 +197,42 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   L.box([W1, 0, -7.25], [W0, 0.12, -7.1], curb, { shadow: false });
   L.box([W1, 0, -7.1], [W0, 0.08, -6.75], snowMat, { shadow: false });
   L.plane(W1, -15.25, W0, -7.25, -0.02, ground.road(WIDTH, 8));
+  // snow banked against both kerbs, grey with slush on its road side (world/grime.ts)
+  const drift = driftTex(L);
+  drift.repeat.set(WIDTH / 9, 1);
+  const driftMat = L.mat({ map: drift, transparent: true, depthWrite: false, roughness: 0.95 });
+  const decal = (x0: number, z0: number, x1: number, z1: number, y: number, mat: THREE.Material, turn: number) => {
+    const across = turn % Math.PI === 0;
+    const m = new THREE.Mesh(L.track(new THREE.PlaneGeometry(across ? x1 - x0 : z1 - z0, across ? z1 - z0 : x1 - x0)), mat);
+    m.rotation.set(-Math.PI / 2, 0, turn);
+    m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    m.receiveShadow = true;
+    m.userData.noRay = true;
+    L.root.add(m);
+  };
+  // the texture's v = 0 (solid snow) against the kerb: the near kerb at z -7.25, the far one at -15.25
+  decal(W1, -7.95, W0, -7.25, -0.012, driftMat, 0);
+  decal(W1, -15.25, W0, -14.55, -0.012, driftMat, Math.PI);
+  // a zebra crossing a little east of the door, worn and snowed over; the bars lie along the traffic
+  const crossMat = L.mat({ map: crossingTex(L, 8), transparent: true, depthWrite: false, roughness: 0.6 });
+  decal(-31.9, -15.1, -28.9, -7.4, -0.008, crossMat, Math.PI / 2);
   L.plane(W1, -19.25, W0, -15.25, 0.0, ground.walk(WIDTH, 4));
   L.surface(-51, 5, -19.45, 12.4, 'concrete');
 
   // WEST TENEMENTS itself: brick, its windows where its rooms are (world/tenement/exterior.ts)
+  const n0 = L.root.children.length;
   const ext = buildExterior(L);
+  const extNodes = L.root.children.slice(n0);
   // the row across the road (the photo blocks, world/streetBlocks.ts), turned to face the building
   const across = new THREE.Group();
   across.rotation.y = Math.PI;
   across.position.set(MAIN_X, 0, -3.25);
   L.root.add(across);
-  for (const x of [-38, 0, 38]) {
+  // the photo blocks stand back either side of the copy of our building (below), level with its front
+  for (const x of [-50, 52]) {
     const n0 = L.root.children.length;
     const c0 = L.colliders.length;
-    buildTenement(L, { across: 16.2, x });
+    buildTenement(L, { across: OPP_FRONT, x });
     for (const o of L.root.children.slice(n0)) across.add(o);
     L.colliders.length = c0;
   }
@@ -239,7 +266,29 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   tape(MAIN_X + 2.6, tz, MAIN_X + 6.5, tz);
 
   // the recycling bays (design v2.6, 9): along the west wing's yard wall, no roof
+  const r0 = L.root.children.length;
   buildRecycling(L);
+  const recNodes = L.root.children.slice(r0);
+
+  // Across the road, set back across a yard of its own: a second block built the same as ours, turned half round about
+  // the road's middle, so its front faces ours over the street. It is a copy for looking at only: no colliders, nothing
+  // to aim at. buildWorld() adds a copy of the building's interior to it, so lit windows have rooms behind them.
+  const opposite = new THREE.Group();
+  opposite.rotation.y = Math.PI;
+  opposite.position.set(2 * MAIN_X, 0, 2 * OPP_PIVOT);
+  for (const o of [...extNodes, ...recNodes]) if (!(o instanceof THREE.Light)) opposite.add(lookOnly(o.clone(true)));
+  // its yard, the ground round it and the far pavement's edge
+  const oyard = ground.walk(WIDTH, 30.85) as THREE.MeshStandardMaterial;
+  oyard.color.set(0x8e9291);
+  opposite.add(lookOnly(L.plane(W1, -3.25, W0, 27.6, 0.0, oyard)));
+  const opath = ground.walk(1.8, 15.65) as THREE.MeshStandardMaterial;
+  opath.color.set(0x6f7372);
+  opposite.add(lookOnly(L.plane(MAIN_X - 0.9, -3.25, MAIN_X + 0.9, 12.4, 0.004, opath)));
+  const oLight = new THREE.PointLight(0xe6d6b2, 2.4, 6, 1.6);
+  oLight.position.set(ext.canopy.x, 2.5, ext.canopy.z + 0.6);
+  opposite.add(oLight);
+  L.root.add(opposite);
+  L.root.userData.opposite = opposite;
 
   // the patrol car, lights going; Ellis's unmarked sedan at the kerb (both turned with the street)
   const patrol = buildSedan(L, { paint: 0x111214, police: true, plate: 'GPD 27', snowy: true });
@@ -898,6 +947,15 @@ function buildStation(scene: THREE.Scene, quality: Quality): { zone: Zone; openD
   };
 }
 
+/** Marks a copy as scenery: never aimed at (noRay), never casting shadows (they would cost a second building's worth). */
+function lookOnly<T extends THREE.Object3D>(o: T): T {
+  o.traverse((n) => {
+    n.userData.noRay = true;
+    (n as THREE.Mesh).castShadow = false;
+  });
+  return o;
+}
+
 /** True when the object and every node above it are shown (a hidden zone or group hides what is in it). */
 export function shownChain(o: THREE.Object3D | null): boolean {
   for (let n = o; n; n = n.parent) if (!n.visible) return false;
@@ -919,6 +977,18 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone): World
     car: buildCar(scene, quality, ride),
     station: station.zone,
   };
+  // the block across the road gets a copy of the building's rooms behind its windows (lights left out: scenery only)
+  const opposite = zones.street.L.root.userData.opposite as THREE.Group | undefined;
+  if (opposite) {
+    const rooms = zones.building.L.root.clone(true);
+    const lights: THREE.Object3D[] = [];
+    rooms.traverse((n) => {
+      if (n instanceof THREE.Light) lights.push(n);
+    });
+    for (const n of lights) n.removeFromParent();
+    rooms.visible = true;
+    opposite.add(lookOnly(rooms));
+  }
   const shadowSize = quality === 'high' ? 1024 : 512;
   const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);
   flashlight.castShadow = quality !== 'low';

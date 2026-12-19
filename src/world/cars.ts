@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
 import { canvasTex } from './kit';
+import { muckTex, treadTex } from './grime';
 
 /**
  * A detailed four-door saloon (design v2.7, 8): the GRAVEHILL POLICE patrol car parked in the street, and the plain
@@ -153,7 +154,10 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   const white = L.mat({ color: 0xe8e8e4, roughness: 0.35, metalness: 0.3 });
   const glass = L.mat({ color: 0x0a0d10, roughness: 0.08, metalness: 0.8 });
   const trim = L.mat({ color: 0x141517, roughness: 0.6, metalness: 0.2 });
-  const tyre = L.mat({ color: 0x0c0c0c, roughness: 0.95 });
+  // the tyre's side carries the tread (grooves, a little packed snow in them)
+  const tread = treadTex(L);
+  tread.repeat.set(2, 1);
+  const tyre = L.mat({ map: tread, color: 0xb8b8b8, roughness: 0.95 });
   const rim = L.mat({ color: 0x8a8d90, roughness: 0.35, metalness: 0.8 });
   const snowMat = L.mat({ color: 0xc4c9c8, roughness: 1 });
   const add = (m: THREE.Mesh) => {
@@ -222,9 +226,28 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   g.add(pb);
 
   if (o.snowy) {
-    box([-0.62, 1.46, -0.8], [0.62, 1.5, 0.28], snowMat);
-    box([-0.8, 0.96, -2.2], [0.8, 0.99, -1.25], snowMat);
-    box([-0.8, 0.98, 1.6], [0.8, 1.0, 2.25], snowMat);
+    // snow and road muck thrown up along the bottom of both sides, between the wheel arches
+    const muck = L.mat({ map: muckTex(L), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mGeo = L.track(new THREE.PlaneGeometry(2.3, 0.5));
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(mGeo, muck);
+      m.position.set(sx * (HALF_W + 0.035), 0.58, 0);
+      m.rotation.y = (sx * Math.PI) / 2;
+      m.userData.noRay = true;
+      g.add(m);
+    }
+    // snow lying on the roof (round the light bar), and along the sloping bonnet and boot, tilted to lie on them
+    box([-0.6, 1.455, -0.28], [0.6, 1.49, -0.02], snowMat);
+    box([-0.6, 1.455, 0.32], [0.6, 1.49, 0.84], snowMat);
+    const slab = (z0: number, y0: number, z1: number, y1: number) => {
+      const len = Math.hypot(z1 - z0, y1 - y0);
+      const m = new THREE.Mesh(L.track(new THREE.BoxGeometry(1.5, 0.03, len)), snowMat);
+      m.position.set(0, (y0 + y1) / 2 + 0.03, (z0 + z1) / 2);
+      m.rotation.x = Math.atan2(y1 - y0, z1 - z0) * -1;
+      g.add(m);
+    };
+    slab(-2.15, 0.875, -1.25, 0.945);
+    slab(1.62, 0.965, 2.2, 0.935);
   }
 
   const bar: THREE.PointLight[] = [];
