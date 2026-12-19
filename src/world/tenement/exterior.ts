@@ -617,10 +617,10 @@ export function buildRecycling(L: LevelBuilder): void {
     L.box([a, H, c], [b, H + 0.05, d], snowMat, { shadow: false });
   }
   const bays = [
-    { label: 'GENERAL', color: 0x55585a },
-    { label: 'PLASTIC', color: 0x3a6a9a },
-    { label: 'CANS/GLASS', color: 0x4a7a44 },
-    { label: 'PAPER', color: 0x9a7a3a },
+    { label: 'GENERAL', color: 0x8a8e90 },
+    { label: 'PLASTIC', color: 0x6a9ad0 },
+    { label: 'CANS/GLASS', color: 0x7ab070 },
+    { label: 'PAPER', color: 0xd0a860 },
   ];
   const in0 = Z0 + T;
   const bw = (Z1 - T - in0) / bays.length;
@@ -629,9 +629,10 @@ export function buildRecycling(L: LevelBuilder): void {
     L.box([WX - 1.7, 0, z - 0.06], [WX - T, 1.25, z + 0.06], block);
     L.box([WX - 1.7, 1.25, z - 0.06], [WX - T, 1.29, z + 0.06], snowMat, { shadow: false });
   }
+  const binTex = plasticTex(L);
   bays.forEach((bay, k) => {
     const cz = in0 + (k + 0.5) * bw;
-    const body = L.mat({ map: plasticTex(L, bay.color, 70 + k), roughness: 0.6 });
+    const body = L.mat({ map: binTex, color: bay.color, roughness: 0.6 });
     // a 1100 L wheeled bin: body, lid, snow on the lid
     L.box([WX - 1.35, 0.06, cz - 0.62], [WX - 0.3, 1.2, cz + 0.62], body);
     L.box([WX - 1.4, 1.2, cz - 0.66], [WX - 0.26, 1.27, cz + 0.66], body);

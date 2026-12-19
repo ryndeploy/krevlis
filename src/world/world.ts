@@ -214,7 +214,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   decal(W1, -7.95, W0, -7.25, -0.012, driftMat, 0);
   decal(W1, -15.25, W0, -14.55, -0.012, driftMat, Math.PI);
   // a zebra crossing a little east of the door, worn and snowed over; the bars lie along the traffic
-  const crossMat = L.mat({ map: crossingTex(L, 8), transparent: true, depthWrite: false, roughness: 0.6 });
+  const crossMat = L.mat({ map: crossingTex(L), transparent: true, depthWrite: false, roughness: 0.6 });
   decal(-31.9, -15.1, -28.9, -7.4, -0.008, crossMat, Math.PI / 2);
   L.plane(W1, -19.25, W0, -15.25, 0.0, ground.walk(WIDTH, 4));
   L.surface(-51, 5, -19.45, 12.4, 'concrete');
