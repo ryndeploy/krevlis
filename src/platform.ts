@@ -39,7 +39,9 @@ export async function setDisplayMode(mode: DisplayMode): Promise<void> {
 function lockGameKeys(): void {
   const kb = (navigator as Navigator & { keyboard?: { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
   if (!kb?.lock) return;
-  if (document.fullscreenElement) void kb.lock(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyT', 'KeyN', 'KeyQ', 'KeyR', 'Tab']).catch(() => {});
+  // Escape is locked too: in fullscreen a plain Esc then no longer leaves fullscreen (the browser asks to hold Esc
+  // for about two seconds instead), and the game gets Esc for its own menus
+  if (document.fullscreenElement) void kb.lock(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyT', 'KeyN', 'KeyQ', 'KeyR', 'Tab', 'Escape']).catch(() => {});
   else kb.unlock?.();
 }
 
