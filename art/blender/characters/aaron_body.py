@@ -1,6 +1,6 @@
 """
 Aaron's full body from the user's second Tripo model (2026-12-21): C:/Users/231223/Downloads/에런밀러전신.glb (source,
-kept outside the repo). Scaled to 1.80 m, feet on y 0, centred, about 30k triangles with its own UVs and maps baked from the source (2k). Writes
+kept outside the repo). Scaled to 1.80 m, feet on y 0, centred, about 30k triangles with its own UVs and maps baked from the source (1k). Writes
 public/assets/models/aaron.glb (no rig yet) and art/characters/aaron/aaron_mixamo.fbx for Mixamo's auto-rigger.
 Run:
   "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b -P art/blender/characters/aaron_body.py
@@ -48,7 +48,7 @@ lo.data.uv_layers.new(name='UVMap')
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004); bpy.ops.object.mode_set(mode='OBJECT')
 bpy.ops.object.shade_smooth()
-RES = 2048
+RES = 1024
 mat = bpy.data.materials.new('Aaron'); mat.use_nodes = True; lo.data.materials.append(mat)
 nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
 imgs = {}
