@@ -67,10 +67,43 @@ def decimate(o, n):
     d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1.0, n / t)
     bpy.ops.object.modifier_apply(modifier='d')
     return t, sum(len(p.vertices) - 2 for p in o.data.polygons)
-tb = decimate(body, 30000); th = decimate(head, 15000)
-for im in bpy.data.images:
-    if im.size[0] > 1024: im.scale(1024, 1024); im.pack()
-print(f'[aaron] body {body.dimensions.z:.3f} m tall, tris {tb}; bust {head.dimensions.z:.3f} m tall, tris {th}')
+# the bust is not just decimated: Tripo's small UV islands crack under a plain decimate (dark seams on the face, found
+# 2026-12-21), so the cut-down bust gets its own UVs and the full-detail bust is baked onto it (colour, normal, rough)
+bpy.data.objects.remove(body)
+hi = head; hi.name = 'AaronHeadHigh'
+th0 = sum(len(p.vertices) - 2 for p in hi.data.polygons)
+lo = hi.copy(); lo.data = hi.data.copy(); bpy.context.collection.objects.link(lo); lo.name = 'AaronHead'
+lo.data.materials.clear()
+bpy.ops.object.select_all(action='DESELECT'); lo.select_set(True); bpy.context.view_layer.objects.active = lo
+d = lo.modifiers.new('d', 'DECIMATE'); d.ratio = min(1.0, 15000 / th0); bpy.ops.object.modifier_apply(modifier='d')
+while lo.data.uv_layers: lo.data.uv_layers.remove(lo.data.uv_layers[0])
+lo.data.uv_layers.new(name='UVMap')
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004); bpy.ops.object.mode_set(mode='OBJECT')
+bpy.ops.object.shade_smooth()
+RES = 1024
+mat = bpy.data.materials.new('AaronHead'); mat.use_nodes = True; lo.data.materials.append(mat)
+nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
+imgs = {}
+for k, cs in (('color', 'sRGB'), ('normal', 'Non-Color'), ('rough', 'Non-Color')):
+    im = bpy.data.images.new('aaronhead_' + k, RES, RES); im.colorspace_settings.name = cs; imgs[k] = im
+tex = nt.nodes.new('ShaderNodeTexImage')
+scn = bpy.context.scene; scn.render.engine = 'CYCLES'; scn.cycles.samples = 1; scn.cycles.device = 'CPU'
+bk = scn.render.bake; bk.use_selected_to_active = True; bk.cage_extrusion = 0.01; bk.margin = 8
+hi.select_set(True); lo.select_set(True); bpy.context.view_layer.objects.active = lo
+for k, typ in (('color', 'DIFFUSE'), ('normal', 'NORMAL'), ('rough', 'ROUGHNESS')):
+    tex.image = imgs[k]; nt.nodes.active = tex
+    if typ == 'DIFFUSE': bk.use_pass_direct = False; bk.use_pass_indirect = False; bk.use_pass_color = True
+    bpy.ops.object.bake(type=typ)
+tex.image = imgs['color']; nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+tr = nt.nodes.new('ShaderNodeTexImage'); tr.image = imgs['rough']; nt.links.new(tr.outputs['Color'], bsdf.inputs['Roughness'])
+tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = imgs['normal']
+nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+bsdf.inputs['Metallic'].default_value = 0.0
+for im in imgs.values(): im.pack()
+bpy.data.objects.remove(hi)
+head = lo
+print(f'[aaron] bust {head.dimensions.z:.3f} m tall, tris {th0} -> {sum(len(p.vertices) - 2 for p in head.data.polygons)}, baked {RES}')
 def only(o):
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
 os.makedirs(ART, exist_ok=True)
