@@ -18,6 +18,12 @@ export type DoorTable = Readonly<Record<string, DoorLock>>;
 /** Nothing open: every unit, stair door, fire door and staff door locked. */
 export const ALL_LOCKED: DoorTable = {};
 
+/**
+ * CHAPTER 02 ACT 04 (by day, with the caretaker Ray): 3F's stair door and its fire door stand open as well as 1F's
+ * stair door. For the ACT's building options (act01.ts: `doors: ACT04_DOORS`) once ACT 04 is written (2026-12-21).
+ */
+export const ACT04_DOORS: DoorTable = { '1F:stair': 'open', '3F:stair': 'open', '3F:fire': 'open' };
+
 /** The state of one door (a unit number or '<floor>:<door id>'). */
 export function doorState(table: DoorTable | undefined, key: string): DoorLock {
   return table?.[key] ?? 'locked';

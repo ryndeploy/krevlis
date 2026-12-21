@@ -1354,6 +1354,10 @@ function buildStation(
   L.colliders.push({ minX: -2.3, maxX: 0.06, minZ: 10.93, maxZ: ST.land, yMin: 0, yMax: MOUTH });
   L.box([2.23, 0, 10.93], [2.3, MOUTH, 11.0], wall, { shadow: false });
   L.box([-2.3, MOUTH, 11.0], [2.3, F2, ST.land], wall, { shadow: false });
+  // the opening's underside (2026-12-21, 룡: it read as a black band): a pale soffit plate, a little self-lit, since
+  // the corridor lamps above the lintel cannot reach a face that looks down
+  L.box([0.06, MOUTH - 0.004, 10.93], [2.23, MOUTH, ST.land],
+    L.mat({ color: 0xd8dcd2, emissive: 0xd8dcd2, emissiveIntensity: 0.22, roughness: 0.9 }), { shadow: false });
   L.colliders.push({ minX: -2.3, maxX: -0.06, minZ: ST.land, maxZ: ST.mid - 0.1, yMin: 0, yMax: 2.4 });
   // 2F: a rail across the open well over flight A
   L.box([0.06, F2, ST.land - 0.03], [2.23, F2 + 1.05, ST.land + 0.03], rail, { shadow: false });
@@ -1547,10 +1551,11 @@ function buildStation(
   makeDesk(5.5, 13.2, 1, true);
   makeDesk(8.7, 13.2, 1);
   makeDesk(11.9, 13.2, 1);
-  makeDesk(5.5, 16.0, -1); // north row 0.8 m south (2026-12-21): at 16.8 it ran up against the lieutenant's door (z 17..18)
-  makeDesk(8.7, 16.0, -1);
+  makeDesk(5.5, 14.0, -1); // north row pushed up against the south row, desk to desk (2026-12-21; at 16.8 it ran up against the lieutenant's door)
+  makeDesk(8.7, 14.0, -1);
+  makeDesk(11.9, 14.0, -1); // a sixth desk closes the pair with 11.9 (2026-12-21, 룡: the room read empty)
   anchors.mydesk = L.proxy([5.5, F2 + 0.95, 13.2], [1.8, 0.6, 0.8]);
-  anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 16.0], [1.8, 0.5, 0.8]);
+  anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 14.0], [1.8, 0.5, 0.8]);
   // the case board on the north wall, x 4.5..9.5
   const boardTex = canvasTex(L, 1024, 246, (c) => {
     c.fillStyle = '#a88a5c';
@@ -1737,7 +1742,7 @@ function buildStation(
     placeModel('desk_phone.glb', [{ x: 6.18, y: F2 + 0.76, z: 13.05, ry: 0 }]);
     for (const [x, z] of [
       [4.95, 13.3],
-      [6.0, 16.7],
+      [6.0, 14.2], // on Ellis's desk, moved with it (it was left floating at 16.7, 2026-12-21)
       [8.4, 13.3],
       [11.6, 13.1],
     ])
