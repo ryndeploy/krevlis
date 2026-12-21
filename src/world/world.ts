@@ -1553,7 +1553,7 @@ function buildStation(
   makeDesk(11.9, 13.2, 1);
   makeDesk(5.5, 14.0, -1); // north row pushed up against the south row, desk to desk (2026-12-21; at 16.8 it ran up against the lieutenant's door)
   makeDesk(8.7, 14.0, -1);
-  makeDesk(11.9, 14.0, -1); // a sixth desk closes the pair with 11.9 (2026-12-21, 룡: the room read empty)
+  makeDesk(5.5, 17.6, -1); // a sixth desk in the open floor between the desks and the case board (2026-12-21, 룡: it read empty)
   anchors.mydesk = L.proxy([5.5, F2 + 0.95, 13.2], [1.8, 0.6, 0.8]);
   anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 14.0], [1.8, 0.5, 0.8]);
   // the case board on the north wall, x 4.5..9.5
