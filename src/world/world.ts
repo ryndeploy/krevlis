@@ -1547,10 +1547,10 @@ function buildStation(
   makeDesk(5.5, 13.2, 1, true);
   makeDesk(8.7, 13.2, 1);
   makeDesk(11.9, 13.2, 1);
-  makeDesk(5.5, 16.8, -1);
-  makeDesk(8.7, 16.8, -1);
+  makeDesk(5.5, 16.0, -1); // north row 0.8 m south (2026-12-21): at 16.8 it ran up against the lieutenant's door (z 17..18)
+  makeDesk(8.7, 16.0, -1);
   anchors.mydesk = L.proxy([5.5, F2 + 0.95, 13.2], [1.8, 0.6, 0.8]);
-  anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 16.8], [1.8, 0.5, 0.8]);
+  anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 16.0], [1.8, 0.5, 0.8]);
   // the case board on the north wall, x 4.5..9.5
   const boardTex = canvasTex(L, 1024, 246, (c) => {
     c.fillStyle = '#a88a5c';

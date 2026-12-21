@@ -237,13 +237,16 @@ cyl((0, 0.08, 0), (0, 0.3, 0), 0.03, plast, 10)
 cyl((0, 0.3, 0), (0, 0.42, 0), 0.016, chrome, 10)
 box((-0.12, 0.42, -0.12), (0.12, 0.44, 0.12), plast)
 box((-0.25, 0.44, -0.24), (0.25, 0.48, 0.24), mesh_blk, 0.015)
-# back: a spine from under the seat up, then the padded back
-box((-0.03, 0.42, -0.26), (0.03, 0.62, -0.22), plast)
-back = box((-0.23, 0.6, -0.29), (0.23, 1.08, -0.25), mesh_blk, 0.015)
-back.rotation_euler = (math.radians(-8), 0, 0)
-# arms: post and pad each side
+# back (2026-12-21, 룡: it floated with nothing joining it to the seat): an L-shaped spine, a bar under the seat from
+# the mechanism plate out behind the seat, then up behind the back, and the padded back screwed to its face; no tilt
+# (a tilted back left a gap at its foot)
+box((-0.03, 0.4, -0.13), (0.03, 0.43, -0.3), plast)
+box((-0.03, 0.4, -0.33), (0.03, 0.86, -0.29), plast)
+box((-0.23, 0.56, -0.29), (0.23, 1.04, -0.25), mesh_blk, 0.015)
+# arms: a bracket under the seat out to each side, the post up from it, and the pad
 for sx in (-1, 1):
-    box((sx * 0.25 - 0.015, 0.44, -0.04), (sx * 0.25 + 0.015, 0.66, 0.0), plast)
+    box((sx * 0.11 if sx > 0 else -0.27, 0.41, -0.04), (0.27 if sx > 0 else -0.11, 0.43, 0.0), plast)
+    box((sx * 0.25 - 0.015, 0.41, -0.04), (sx * 0.25 + 0.015, 0.66, 0.0), plast)
     box((sx * 0.25 - 0.035, 0.66, -0.16), (sx * 0.25 + 0.035, 0.69, 0.1), plast, 0.01)
 export('chair_office.glb', 'CHAIR_OFFICE')
 
