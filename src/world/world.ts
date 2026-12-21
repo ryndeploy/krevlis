@@ -533,7 +533,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
         r.car.g.position.x = r.x;
         const d = Math.hypot(r.x - eye.x, r.car.g.position.z - eye.z);
         const near = Math.max(0, 1 - d / 40);
-        r.sound.set(r.rec ? 0 : near * near * (v / SPEED), 0);
+        r.sound.set(r.rec ? 0 : 0.6 * near * near * (v / SPEED), 0);
         if ((r.dir === 1 && r.x > FROM) || (r.dir === -1 && r.x < TO)) {
           r.sound.stop();
           r.car.g.visible = false;

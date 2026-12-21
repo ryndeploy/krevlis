@@ -2194,7 +2194,7 @@ class AudioEngine {
     src.buffer = buf;
     src.playbackRate.value = rand(0.96, 1.04);
     const g = ctx.createGain();
-    g.gain.value = 0.7 * gain;
+    g.gain.value = 0.4 * gain; // (2026-12-22, user request: too loud) was 0.7
     const p = ctx.createStereoPanner();
     p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
     src.connect(g).connect(p).connect(this.buses.ambience);
