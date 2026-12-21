@@ -77,7 +77,8 @@ LINES = {
     'aaron_14': "[tired] I'll put it together and send you the rest of the records.",
     'ellis_07': "[matter of fact] I'm talking with David right now. Send it over, I'll pass it on.",
     # CH.01 longer version, the lobby (src/chapters/ch01/approachData.ts APPROACH_LINES)
-    'guard_01': '[polite] [tired] Detective. Time, purpose, and your signature, please.',
+    'guard_01': "[polite] [tired] You're all set. Your signature, please.",  # 2026-12-22: after the ID check
+    'guard_07': '[polite] [tired] Detective. Can I see your ID?',
     'guard_02': "[matter of fact] 307's on three. Only unit twelve and Detective Ellis have been up, and they came back down.",
     'aaron_15': "[tired] Where's Ellis?",
     'guard_03': "[polite] With a witness. She'll radio you when you're up.",

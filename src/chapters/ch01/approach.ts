@@ -464,7 +464,13 @@ export class Approach implements Layer {
     const Z = this.world.zones.building;
     // the camera stays where it was when E was pressed: no turn up toward the guard (2026-12-16, user request)
     await this.run(async () => {
-      if (!this.guardAsked) await this.say(APPROACH_LINES.officerIn);
+      if (!this.guardAsked) {
+        await this.say(APPROACH_LINES.idAsk);
+        audio.paper();
+        const { showIdCard } = await import('../../game/idCard');
+        await showIdCard(this.stage);
+        await this.say(APPROACH_LINES.officerIn);
+      }
     });
     if (this.disposed) return;
     this.guardAsked = true;

@@ -4816,3 +4816,35 @@ html:lang(ko) .rec-rv-btn {
   font-size: 0.8em;
   line-height: 1.05;
 }
+
+/* Aaron's ID held up to the booth's glass (game/idCard.ts) */
+.idshow {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  background: rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.idshow.is-on {
+  opacity: 1;
+}
+.idshow-card {
+  transform: scale(1.8) translateY(14px);
+  transform-origin: center;
+  transition: transform 0.35s ease-out;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.idshow.is-on .idshow-card {
+  transform: scale(1.8) translateY(0);
+}
+.idshow-hint {
+  margin-top: 90px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: #c9cdd0;
+}
