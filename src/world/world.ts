@@ -1712,9 +1712,10 @@ function buildStation(
     L.colliders.push({ minX: 3.5, maxX: 3.93, minZ: 0.6, maxZ: 1.0, yMin: 0, yMax: 1.4 });
     const nb = sign(L, '', 1.2, 1.1, { bg: '#5b4a33', fg: '#d8d2bf', lines: ['MISSING', 'WANTED', 'NOTICES'] });
     nb.rotation.y = -Math.PI / 2;
-    nb.position.set(3.92, 1.6, 4.95); // 2026-12-21: 25 cm toward the door, and the rack 25 cm the other way (they touched)
+    nb.position.set(3.92, 1.6, 4.95);
     L.root.add(nb);
-    placeModel('leaflet_rack.glb', [{ x: 3.93, y: 1.3, z: 6.35, ry: -Math.PI / 2 }]);
+    // 2026-12-21 (룡): the leaflet rack hangs on the east wall over the waiting seats, between the two rows
+    placeModel('leaflet_rack.glb', [{ x: -3.93, y: 1.4, z: 4.2, ry: Math.PI / 2 }]);
     const sr = sign(L, 'STATEMENT ROOM', 1.0, 0.18);
     sr.rotation.y = -Math.PI / 2;
     sr.position.set(3.92, 2.3, 3.5);
