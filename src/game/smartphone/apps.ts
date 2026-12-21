@@ -71,7 +71,9 @@ function group(title: string | null, rows: HTMLElement[]): HTMLElement {
   return h('div', { class: 'sp-group' }, [title ? h('div', { class: 'sp-group-title', text: title }) : null, h('div', { class: 'sp-card' }, rows)]);
 }
 
-function avatar(name: string, hue = 0): HTMLElement {
+function avatar(name: string, hue = 0, photo?: string): HTMLElement {
+  // the owner's own picture where the phone has one (Aaron, 2026-12-21); otherwise the name's first letter
+  if (photo) return h('span', { class: 'sp-avatar', style: { backgroundImage: `url(${photo})`, backgroundSize: 'cover', backgroundPosition: 'center' } });
   return h('span', { class: 'sp-avatar', style: { filter: `hue-rotate(${hue}deg)` }, text: name.slice(0, 1) });
 }
 
@@ -215,7 +217,7 @@ function contactList(c: AppCtx): HTMLElement[] {
   const favs = list.filter((k) => k.fav);
   const out: HTMLElement[] = [
     h('div', { class: 'sp-count', text: x({ ko: `전화번호가 저장된 연락처 ${list.length}개`, en: `${list.length} contacts with numbers` }) }),
-    group(x(T('내 프로필', 'My profile')), [row(x(c.data.owner), c.data.device.number, null, null, { lead: avatar(x(c.data.owner), 180) })]),
+    group(x(T('내 프로필', 'My profile')), [row(x(c.data.owner), c.data.device.number, null, null, { lead: avatar(x(c.data.owner), 180, c.data.ownerPhoto) })]),
   ];
   if (favs.length) out.push(group(x(T('즐겨찾기', 'Favourites')), favs.map((k) => contactRow(c, k))));
   const groups = new Map<string, Contact[]>();
@@ -1157,7 +1159,7 @@ function settingsApp(c: AppCtx): HTMLElement {
   if (p === 'about') return page(c, x(T('휴대전화 정보', 'About phone')), [h('div', { class: 'sp-card' }, [row(x(T('이름', 'Name')), x(c.data.owner), null, null), row(x(T('전화번호', 'Number')), d.number, null, null), row(x(T('모델', 'Model')), d.model, null, null), row(x(T('소프트웨어', 'Software')), d.os, null, null), row(x(T('저장공간', 'Storage')), x(d.storage), null, null), row(x(T('통신사', 'Carrier')), d.carrier, null, null)])]);
   const item = (label: Tx, sub: string, to: string) => row(x(label), sub, '›', () => c.os.open('settings', to));
   return page(c, x(T('설정', 'Settings')), [
-    group(null, [row(x(c.data.owner), x(T('계정', 'Account')), null, () => c.os.open('settings', 'about'), { lead: avatar(x(c.data.owner), 180) })]),
+    group(null, [row(x(c.data.owner), x(T('계정', 'Account')), null, () => c.os.open('settings', 'about'), { lead: avatar(x(c.data.owner), 180, c.data.ownerPhoto) })]),
     h('div', { class: 'sp-card' }, [
       h('div', { class: 'sp-row' }, [h('div', { class: 'sp-row-main' }, [h('b', { text: x(T('비행기 탑승 모드', 'Airplane mode')) })]), toggle(!!st.airplane, (v) => set('airplane', v))]),
       item(T('Wi-Fi', 'Wi-Fi'), st.airplane || st.wifi === false ? x(T('꺼짐', 'Off')) : d.wifi.find((w) => w.connected)?.name ?? x(T('연결 안 됨', 'Not connected')), 'wifi'),

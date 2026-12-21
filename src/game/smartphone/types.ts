@@ -202,6 +202,8 @@ export interface DeviceInfo {
 
 export interface PhoneData {
   owner: Tx;
+  /** The owner's profile picture (an image URL); without it the profile shows the name's first letter. */
+  ownerPhoto?: string;
   device: DeviceInfo;
   /** The day it is on the phone. */
   today: string;

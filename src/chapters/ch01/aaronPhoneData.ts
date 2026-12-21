@@ -1,3 +1,4 @@
+import aaronAvatarUrl from '../../assets/characters/aaron_avatar.jpg';
 import type { Tx } from '../../game/text';
 import type { HomeLayout, PhoneData } from '../../game/smartphone/types';
 import picDesk from '../../assets/phone/aaron/desk.jpg';
@@ -40,6 +41,7 @@ const YDAY = '2026-02-13';
 
 export const AARON_PHONE: PhoneData = {
   owner: T('에런 밀러', 'Aaron Miller'),
+  ownerPhoto: aaronAvatarUrl,
   today: TODAY,
   device: {
     model: 'Galaxy S24',
