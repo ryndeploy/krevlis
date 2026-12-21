@@ -199,7 +199,9 @@ export class SignLog implements Layer {
         l.style.animationDuration = `${dur}ms`;
         this.timers.push(window.setTimeout(() => l.classList.add('is-writing'), at + i * PER));
       });
-      this.timers.push(window.setTimeout(() => audio.paper(), at));
+      // the pen on the paper while the cell is written (recorded, 2026-12-22)
+      const len = (letters.length * PER) / 1000;
+      this.timers.push(window.setTimeout(() => audio.pen(len), at));
       at += letters.length * PER + 650;
     }
   }

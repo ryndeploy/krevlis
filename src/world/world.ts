@@ -432,6 +432,8 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
     dir: 1 | -1;
     sound: { set(level: number, pan: number): void; stop(): void };
     seen: number;
+    /** the recorded pass-by is playing for this car (the synthesised one stays silent) */
+    rec: boolean;
   }
   const runs: Run[] = [];
   let wait = 6 + Math.random() * 10;
@@ -457,7 +459,12 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
           car.g.position.set(dir === 1 ? TO : FROM, 0, z);
           car.g.rotation.y = dir === 1 ? -Math.PI / 2 : Math.PI / 2;
           car.g.visible = true;
-          runs.push({ car, x: car.g.position.x, dir, sound: audio.passingCar(), seen: 0 });
+          // the recording, timed so that it is loudest as the car passes the player (about; the car slows at the crossing)
+          const x0 = car.g.position.x;
+          const tNear = ((eye.x - x0) * dir) / SPEED;
+          const across = Math.abs(z - eye.z);
+          const rec = tNear > 0.5 && across < 40 && audio.carPass(tNear, Math.max(0.15, 1 - across / 40), 0);
+          runs.push({ car, x: x0, dir, sound: audio.passingCar(), seen: 0, rec });
         }
       }
       for (let i = runs.length - 1; i >= 0; i--) {
@@ -470,7 +477,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
         r.car.g.position.x = r.x;
         const d = Math.hypot(r.x - eye.x, r.car.g.position.z - eye.z);
         const near = Math.max(0, 1 - d / 40);
-        r.sound.set(near * near * (v / SPEED), 0);
+        r.sound.set(r.rec ? 0 : near * near * (v / SPEED), 0);
         if ((r.dir === 1 && r.x > FROM) || (r.dir === -1 && r.x < TO)) {
           r.sound.stop();
           r.car.g.visible = false;

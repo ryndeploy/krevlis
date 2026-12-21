@@ -5,6 +5,7 @@
  * Buses: master <- music / sfx / ambience / voice, each tied to a settings slider.
  */
 import { settings, type Settings } from './settings';
+import { CLIPS, CAR_PASS_PEAK, type ClipSet } from './ambienceClips';
 
 type Bus = 'music' | 'sfx' | 'ambience' | 'voice';
 export type Surface = 'concrete' | 'wood' | 'tile';
@@ -481,6 +482,7 @@ class AudioEngine {
   /** Old pipes settling: a low, slowly sagging groan with no clear pitch. */
   private pipeGroan(): void {
     const ctx = this.ctx!;
+    if (Math.random() < 0.5 && this.playClip('pipeKnock', this.buses.ambience, 0.22, rand(0.85, 1.05), rand(-0.7, 0.7), 1500)) return;
     const t = ctx.currentTime + 0.1;
     const dur = rand(4, 7);
     const n = this.noiseSource();
@@ -1053,6 +1055,7 @@ class AudioEngine {
     if (withRoom) every(() => this.pipeGroan(), 40, 80);
     every(() => this.distantMurmur(), 55, 110);
     if (withRoom) every(() => this.creak(), 18, 40);
+    if (withRoom) every(() => this.upstairsSteps(), 50, 100);
 
     return {
       setTension: (v: number) => {
@@ -1240,6 +1243,37 @@ class AudioEngine {
       hum.start();
       nodes.push(n, f, g, hum, hf, hg);
     }
+    // recordings (2026-12-22): a neighbour's TV and water in the pipes under the room tone, someone upstairs now and then
+    this.preloadClips();
+    let place: AmbiencePlace = 'quiet';
+    for (const [set, gain, lp] of [
+      ['tv', 0.05, 900],
+      ['pipes', 0.035, 1800],
+    ] as [ClipSet, number, number][]) {
+      void this.loadClip(CLIPS[set][0] ?? '').then((buf) => {
+        if (!buf || !alive) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = lp;
+        const g = ctx.createGain();
+        g.gain.value = gain;
+        src.connect(f).connect(g).connect(room);
+        src.start(ctx.currentTime, Math.random() * buf.duration);
+        nodes.push(src, f, g);
+      });
+    }
+    const upstairs = () => {
+      const id = window.setTimeout(() => {
+        if (!alive) return;
+        if (place === 'building') this.upstairsSteps();
+        upstairs();
+      }, rand(45, 95) * 1000);
+      void id;
+    };
+    upstairs();
     const levels: Record<AmbiencePlace, [number, number, number, number]> = {
       building: [1, 0.12, 0, 0],
       street: [0, 1, 0, 0],
@@ -1260,6 +1294,7 @@ class AudioEngine {
       },
       setPlace: (p, sec = 1.2) => {
         if (!alive) return;
+        place = p;
         const now = ctx.currentTime;
         [room, street, car, office].forEach((g, i) => {
           g.gain.cancelScheduledValues(now);
@@ -1393,6 +1428,7 @@ class AudioEngine {
   paper(): void {
     if (!this.ctx || !this.cool('paper', 200)) return;
     const t = this.ctx.currentTime;
+    if (this.playClip('paper', this.buses.sfx, 0.6, rand(0.96, 1.04))) return;
     this.grain(t, 3800, 1.2, 0.16, 0.025, 0.03);
     this.grain(t + 0.12, 5200, 1.5, 0.1, 0.012, 0.02);
   }
@@ -1448,6 +1484,24 @@ class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || !this.cool('step', 150)) return;
     const t = ctx.currentTime;
+    // the recording when it is loaded: a little higher on tile, lower and duller on wood, never twice the same
+    const rec = this.clipPick(strength > 1 ? 'run' : 'walk');
+    if (rec) {
+      const src = ctx.createBufferSource();
+      src.buffer = rec;
+      src.playbackRate.value = rand(0.95, 1.05) * (surface === 'tile' ? 1.06 : surface === 'wood' ? 0.92 : 1);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = surface === 'wood' ? 2600 : surface === 'tile' ? 9000 : 6000;
+      const g = ctx.createGain();
+      g.gain.value = 0.55 * Math.min(1.2, strength) * rand(0.92, 1.05);
+      src.connect(f).connect(g).connect(this.buses.sfx);
+      const s0 = this.send(g, surface === 'tile' ? 0.2 : 0.12);
+      src.start(t);
+      this.cleanup(src, f, g, s0);
+      if (surface === 'wood' && Math.random() < 0.08) window.setTimeout(() => this.boardCreak(), 120);
+      return;
+    }
     const tone = { concrete: [88, 900, 1.4], wood: [70, 420, 2.2], tile: [120, 1900, 1.1] }[surface];
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(tone[0] * rand(0.92, 1.08), t);
@@ -1992,6 +2046,113 @@ class AudioEngine {
   private clips = new Map<string, Promise<AudioBuffer | null>>();
 
   /** Fetches and decodes a recorded line once (null when it cannot be had: the line then falls back to the murmur). */
+  /** Decoded recordings, by URL (filled as they load). */
+  private ready = new Map<string, AudioBuffer>();
+
+  /** One loaded variation of a recorded set, at random; starts loading the set and returns null until one is in. */
+  private clipPick(set: ClipSet): AudioBuffer | null {
+    if (!this.ctx) return null;
+    const got: AudioBuffer[] = [];
+    for (const u of CLIPS[set]) {
+      const b = this.ready.get(u);
+      if (b) got.push(b);
+      else if (!this.clips.has(u))
+        void this.loadClip(u).then((x) => {
+          if (x) this.ready.set(u, x);
+        });
+    }
+    return got.length ? got[Math.floor(Math.random() * got.length)] : null;
+  }
+
+  /** Start loading every recording (so the first footstep is already the recorded one). */
+  preloadClips(): void {
+    (Object.keys(CLIPS) as ClipSet[]).forEach((s) => this.clipPick(s));
+  }
+
+  /** Play one variation of a set once; false (and nothing plays) if none is loaded, so the caller synthesises. */
+  private playClip(set: ClipSet, dest: AudioNode, gain: number, rate = 1, pan = 0, lowpass = 0, reverb = 0.15): boolean {
+    const ctx = this.ctx;
+    const buf = this.clipPick(set);
+    if (!ctx || !buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = lowpass || 20000;
+    src.connect(f).connect(g).connect(p).connect(dest);
+    const s0 = this.send(p, reverb);
+    src.start();
+    this.cleanup(src, f, g, p, s0);
+    return true;
+  }
+
+  /** Someone walking about on the floor above (recorded; the synthesised far thud if it has not loaded). */
+  private upstairsSteps(): void {
+    if (!this.ctx || !this.ambienceRunningAny()) return;
+    if (!this.playClip('upstairs', this.buses.ambience, 0.3, rand(0.94, 1.02), rand(-0.4, 0.4), 700, 0.3)) this.distantThud();
+  }
+
+  private ambienceRunningAny(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  /**
+   * The recorded car going past (2026-12-22), started so that its loudest moment comes as the car is nearest.
+   * `delay` is when that is (s from now), `gain` 0..1 how near it comes, `pan` its side. False if not loaded.
+   */
+  carPass(delay: number, gain: number, pan: number): boolean {
+    const ctx = this.ctx;
+    const buf = this.clipPick('carPass');
+    if (!ctx || !buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rand(0.96, 1.04);
+    const g = ctx.createGain();
+    g.gain.value = 0.7 * gain;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
+    src.connect(g).connect(p).connect(this.buses.ambience);
+    const off = Math.max(0, CAR_PASS_PEAK - delay);
+    src.start(ctx.currentTime + Math.max(0, delay - CAR_PASS_PEAK), off);
+    this.cleanup(src, g, p);
+    return true;
+  }
+
+  /** The pen writing on the sign log for `dur` seconds (recorded; silent if not loaded). Returns a stop. */
+  pen(dur: number): () => void {
+    const ctx = this.ctx;
+    const buf = this.clipPick('pen');
+    if (!ctx || !buf) return () => {};
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.08);
+    g.gain.setValueAtTime(0.5, t + Math.max(0.1, dur - 0.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(g).connect(this.buses.sfx);
+    src.start(t, Math.random() * Math.max(0, buf.duration - dur));
+    src.stop(t + dur + 0.05);
+    this.cleanup(src, g);
+    return () => {
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setTargetAtTime(0.0001, now, 0.05);
+      try {
+        src.stop(now + 0.2);
+      } catch {
+        /* already stopped */
+      }
+    };
+  }
+
   loadClip(url: string): Promise<AudioBuffer | null> {
     const ctx = this.ctx;
     if (!ctx) return Promise.resolve(null);
