@@ -4,7 +4,7 @@ import type { Quality } from '../systems/settings';
 import { floorTexture } from '../render/textures';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
-import { stationMat } from './stationTex';
+import { stationMat, stationDoorMat } from './stationTex';
 import { buildSedan, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
 import { audio, type Weather } from '../systems/audio';
@@ -16,6 +16,10 @@ export interface StationDoor extends SwingDoor {
   id: string;
   name: Tx;
   locked: boolean;
+  /** The lever handles (one each side of every solid leaf); glass doors have none. */
+  levers: THREE.Group[];
+  /** Counts 1 -> 0 while the levers are pressed down and let go (0.45 s): set on every use, locked or not. */
+  press: number;
 }
 import { loadAssets } from '../game/assets';
 import { loadStationModel } from './stationModel';
@@ -709,7 +713,8 @@ function buildStation(
   const H2 = 4.5;
   const TOP = 10.9;
   const lino = stationMat(L, 'lino', { roughness: 0.7 });
-  const doorWood = L.mat({ color: 0x4a3d30, roughness: 0.7 });
+  // the solid doors: painted steel (2026-12-21, door.jpg, the station's own texture), laid on each leaf so it turns with it
+  const doorWood = stationDoorMat(L);
   const doorGlass = L.mat({ color: 0x1a232b, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.45 });
   const alu = L.mat({ color: 0x8c9092, roughness: 0.4, metalness: 0.7 });
 
@@ -1140,12 +1145,9 @@ function buildStation(
     // white line (2026-12-20). The 1F ceiling under it is drawn once, by the loop above (it was drawn twice here).
     L.plane(x0, z0, x1, z1, F2 + 0.003, lino);
   }
-  // the one ceiling piece the loop above leaves out: under the 2F stair landing (z 11..11.5)
-  L.plane(-2.3, 11, 2.3, 11.5, 4.5, ceil, true);
+  // under the 2F stair landing (z 11..11.5): filled solid from the lintel back to the landing's edge (2026-12-21, below)
   // the slab's edge round the lobby void
   L.box([-4, 4.5, 8.95], [4, F2, 9.0], wall, { shadow: false });
-  // and over the stair: the 2F landing's edge, seen from below as you climb
-  L.box([-2.3, 4.5, 11.45], [2.3, F2, 11.5], wall, { shadow: false });
   L.plane(-14, 0, 14, 20, 9.5, ceil, true);
 
   // ---------------- doors (shared swing from the tenement: tenement/build.ts setDoorOpen / swingDoors)
@@ -1163,6 +1165,7 @@ function buildStation(
     const y = o.y ?? 0;
     const w = b - a;
     const leaves: StationDoor['leaves'] = [];
+    const levers: THREE.Group[] = [];
     const turn = axis === 'x' ? 0 : -Math.PI / 2;
     const leaf = (hinge: number, len: number, flip: boolean, dir: number) => {
       const g = new THREE.Group();
@@ -1182,7 +1185,23 @@ function buildStation(
         pane.userData.noRay = true;
       } else {
         L.box([0, 0.005, -0.0225], [lw, h - 0.008, 0.0225], doorWood, { parent: g, shadow: true });
-        for (const zz of [0.06, -0.06]) L.box([lw - 0.17, 1.0, Math.min(zz, zz * 0.4)], [lw - 0.05, 1.03, Math.max(zz, zz * 0.4)], alu, { parent: g, shadow: false });
+        // a lever handle each side (2026-12-21): a round rose on the face and an arm reaching back toward the hinge;
+        // the arm turns about the rose's spindle (local z), so pressing it swings its free end down
+        // not on the lifts (sliding doors) or the 1 m counter gate (pushed, no handle)
+        if (h >= 1.5 && !id.startsWith('lift')) for (const sd of [1, -1]) {
+          const rose = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 16)), alu);
+          rose.rotation.x = Math.PI / 2;
+          rose.position.set(lw - 0.09, 1.0, sd * 0.0285);
+          rose.userData.noRay = true;
+          g.add(rose);
+          const lv = new THREE.Group();
+          lv.position.set(lw - 0.09, 1.0, sd * 0.0345);
+          L.box([-0.008, -0.008, sd > 0 ? 0 : -0.045], [0.008, 0.008, sd > 0 ? 0.045 : 0], alu, { parent: lv, shadow: false });
+          L.box([-0.125, -0.009, sd > 0 ? 0.037 : -0.055], [0.008, 0.009, sd > 0 ? 0.055 : -0.037], alu, { parent: lv, shadow: false });
+          lv.traverse((k) => (k.userData.noRay = true));
+          g.add(lv);
+          levers.push(lv);
+        }
       }
       L.root.add(g);
       leaves.push({ g, base, dir });
@@ -1192,6 +1211,9 @@ function buildStation(
       leaf(a, w / 2, false, d0);
       leaf(b, w / 2, true, -d0);
     } else leaf(a, w, false, d0);
+    // a low gate (under 1.5 m, the counter's) stands in the open, not in a wall: no stops, sill or hinge pins, which
+    // drew a frame round nothing (2026-12-21); its collider below still stops a body while it is shut
+    if (h >= 1.5) {
     // the frame (2026-12-20): a lining over the wall's thickness (both jambs and the head), a stop strip on the side the
     // leaves close against (they overlap it 2 cm, so no light passes round a shut door from any angle), a strip
     // where two leaves meet, a sill under the 8 mm gap, and three hinges on each leaf's turning axis
@@ -1224,12 +1246,13 @@ function buildStation(
           L.root.add(hg);
         }
     }
+    }
     const band = { yMin: y, yMax: y + h };
     const collider = axis === 'x' ? { minX: a, maxX: b, minZ: at - 0.08, maxZ: at + 0.08, ...band } : { minX: at - 0.08, maxX: at + 0.08, minZ: a, maxZ: b, ...band };
     L.colliders.push(collider);
     const c = (a + b) / 2;
     anchors[`door:${id}`] = L.proxy(axis === 'x' ? [c, y + 1.05, at] : [at, y + 1.05, c], axis === 'x' ? [w, 2.1, 0.24] : [0.24, 2.1, w]);
-    doors.push({ id, name, locked: !!o.locked, open: false, t: 0, leaves, collider });
+    doors.push({ id, name, locked: !!o.locked, open: false, t: 0, leaves, collider, levers, press: 0 });
   };
   const up = { y: F2 };
 
@@ -1262,7 +1285,12 @@ function buildStation(
   door('evidence', { ko: '증거 보관실', en: 'Evidence storage' }, 'x', 9, -11.5, -10.5, { locked: true });
   // north of the corridor: interview / observation 14..9, men 9..6.5, women 6.5..4, janitor 4..2.3, the stairwell
   // 2.3..-2.3 (open), the lift -2.3..-4.5 (doors only), holding -4.5..-14
-  W('x', 11, -14, 14, [[-9.2, -8], [-3.9, -2.9], [-2.3, 2.3], [2.65, 3.65], [4.7, 5.7], [7.2, 8.2], [10.5, 11.5]], 0, H1);
+  // the stair's mouth (x -2.3..2.3) is cut 2.6 m high, not a door's 2.1 (2026-12-21, 룡: room over his head), so the
+  // wall is two runs either side of it and its lintel is laid by hand
+  const MOUTH = 2.6;
+  W('x', 11, -14, -2.3, [[-9.2, -8], [-3.9, -2.9]], 0, H1);
+  W('x', 11, 2.3, 14, [[2.65, 3.65], [4.7, 5.7], [7.2, 8.2], [10.5, 11.5]], 0, H1);
+  L.box([-2.3, MOUTH, 10.93], [2.3, H1, 11.07], wall, { shadow: false });
   door('interview', { ko: '면담실', en: 'Interview 1' }, 'x', 11, 10.5, 11.5, { locked: true });
   door('men', { ko: '남자 화장실', en: "Men's room" }, 'x', 11, 7.2, 8.2, { locked: true });
   door('women', { ko: '여자 화장실', en: "Women's room" }, 'x', 11, 4.7, 5.7, { locked: true });
@@ -1303,8 +1331,15 @@ function buildStation(
   L.box([-2.23, ST.rise - 0.25, ST.mid], [2.23, ST.rise, ST.end - 0.07], stone, { shadow: false });
   // the core between the flights, full height: neither flight can be stepped off sideways
   L.box([-0.06, 0, ST.land], [0.06, F2 + 1.0, ST.mid], wall, { collide: true, shadow: false });
-  // under flight B on 1F: closed off (it rises over the 1F landing)
-  L.box([-2.23, 0, ST.land - 0.02], [-0.06, 4.6, ST.land + 0.02], wall, { shadow: false });
+  // 1F, the stair's mouth (2026-12-21, 룡: fill the recess and the gap above): under flight B the wall comes out to the
+  // corridor's face (no 0.5 m recess), and over the opening one solid block runs from the lintel back to the 2F
+  // landing's edge, so its face meets the landing in one plane (it starts inside the lintel: no two faces in one plane)
+  // its side runs to x 0.06, the core's face (it stopped at -0.06 and left a 12 cm step); on the other side a strip
+  // carries the corridor wall's end (x 2.3) in to the stairwell wall's face (2.23): both jambs run straight in
+  L.box([-2.3, 0, 10.93], [0.06, MOUTH, ST.land], wall, { shadow: false });
+  L.colliders.push({ minX: -2.3, maxX: 0.06, minZ: 10.93, maxZ: ST.land, yMin: 0, yMax: MOUTH });
+  L.box([2.23, 0, 10.93], [2.3, MOUTH, 11.0], wall, { shadow: false });
+  L.box([-2.3, MOUTH, 11.0], [2.3, F2, ST.land], wall, { shadow: false });
   L.colliders.push({ minX: -2.3, maxX: -0.06, minZ: ST.land, maxZ: ST.mid - 0.1, yMin: 0, yMax: 2.4 });
   // 2F: a rail across the open well over flight A
   L.box([0.06, F2, ST.land - 0.03], [2.23, F2 + 1.05, ST.land + 0.03], rail, { shadow: false });
@@ -1435,7 +1470,7 @@ function buildStation(
     L.root.add(line);
   }
   // the half door at the desk's west end (z 7, x 2.6..3.8): waist high, it swings north like any other door
-  door('gate', { ko: '반문', en: 'Counter gate' }, 'x', 7, 2.6, 3.8, { h: 1.0, dir: -1 });
+  door('gate', { ko: '반문', en: 'Counter gate' }, 'x', 7, 2.6, 3.8, { h: 1.0, dir: -1, double: true });
   const sarge = figure(L, { coat: 0x1a2232, pants: 0x161a24, hair: 0x5a5148, height: 1.8 });
   sarge.position.set(0.8, 0, 8.1);
   L.root.add(sarge);
@@ -1801,6 +1836,13 @@ function buildStation(
       }
       if (fl.points.visible) fl.update(dt, eye);
       swingDoors(doors, dt);
+      // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
+      for (const d of doors) {
+        if (d.press <= 0) continue;
+        d.press = Math.max(0, d.press - dt / 0.45);
+        const a = 0.56 * Math.sin(Math.PI * (1 - d.press));
+        for (const lv of d.levers) lv.rotation.z = a;
+      }
     },
   };
   // weather (ACT 02, C-03): what each one changes, the snow as it was being the default
@@ -1933,6 +1975,7 @@ function buildStation(
     },
     doors,
     useDoor: (d) => {
+      d.press = 1; // the hand on the lever either way: a locked door's lever goes down and comes back, the door stays
       if (d.locked) return false;
       setDoorOpen(L.colliders, d, !d.open);
       return true;

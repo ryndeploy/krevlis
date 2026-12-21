@@ -80,15 +80,85 @@ cyl((0.17, -0.45, 0.09), (0.12, -0.28, 0.07), 0.008, case, 6)
 export('payphone.glb', 'PAYPHONE')
 
 # ================================================================ water cooler
+# 2026-12-21 (룡: more detail and a real texture): an office floor cooler. A bevelled cabinet in worn off-white
+# plastic (tex/cooler_body.jpg, drawn with OpenAI's image model and made seamless), a dark recessed bay with a grille
+# drip tray, a red and a blue tap each with a push paddle, a collar the bottle sits in, a ribbed 5-gallon bottle
+# with its neck down in the collar, a cup tube on the right side, side vents, a darker plinth and a power cord.
 reset()
-white = mat('cooler_white', (0.78, 0.77, 0.72), 0.45, 0.0, (256, 0.04, 54))
-blue = mat('cooler_bottle', (0.35, 0.55, 0.75), 0.1)
-box((-0.16, 0.0, -0.16), (0.16, 1.0, 0.16), white, 0.01)
-cyl((0, 1.0, 0), (0, 1.35, 0), 0.13, blue, 14)
-cyl((0, 1.35, 0), (0, 1.42, 0), 0.05, blue, 10)
-box((-0.12, 0.72, 0.16), (0.12, 0.74, 0.22), mat('cooler_tray', (0.2, 0.2, 0.22), 0.4, 0.5))
-for x, col in ((-0.05, (0.7, 0.1, 0.08)), (0.05, (0.1, 0.25, 0.7))):
-    box((x - 0.015, 0.84, 0.16), (x + 0.015, 0.88, 0.2), mat(f'tap{x}', col, 0.4))
+
+
+def img_mat(name, path, rough, metal=0.0):
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = bpy.data.images.load(path)
+    t.image.pack()
+    nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+    MATS[name] = m
+    return m
+
+
+white = img_mat('cooler_body', os.path.join(HERE, 'tex', 'cooler_body.jpg'), 0.5)
+dark = mat('cooler_dark', (0.09, 0.09, 0.1), 0.55)
+grey = mat('cooler_grey', (0.32, 0.32, 0.33), 0.5, 0.2)
+blue = mat('cooler_bottle', (0.38, 0.6, 0.8), 0.08)
+cap = mat('cooler_cap', (0.15, 0.32, 0.62), 0.4)
+red = mat('cooler_red', (0.72, 0.1, 0.08), 0.4)
+tapb = mat('cooler_tapblue', (0.1, 0.28, 0.72), 0.4)
+paper = mat('cooler_cups', (0.92, 0.92, 0.9), 0.8)
+W, D = 0.16, 0.16
+# plinth and cabinet
+box((-W + 0.01, 0.0, -D + 0.01), (W - 0.01, 0.05, D - 0.01), dark)
+box((-W, 0.05, -D), (W, 0.98, D), white, 0.012)
+# the top: a slightly wider lid and the collar the bottle stands in
+box((-W - 0.005, 0.98, -D - 0.005), (W + 0.005, 1.0, D + 0.005), white, 0.006)
+cyl((0, 1.0, 0), (0, 1.03, 0), 0.115, grey, 20)
+# the recessed bay on the front (z = D): back panel set in 6 cm, a roof, side cheeks
+box((-0.12, 0.6, D - 0.06), (0.12, 0.88, D - 0.055), dark)
+box((-0.125, 0.875, D - 0.06), (0.125, 0.885, D + 0.002), white)
+box((-0.125, 0.6, D - 0.06), (-0.115, 0.885, D + 0.002), white)
+box((0.115, 0.6, D - 0.06), (0.125, 0.885, D + 0.002), white)
+# the drip tray: a shallow box with a grille of slats over it, sticking out a little
+box((-0.11, 0.6, D - 0.055), (0.11, 0.62, D + 0.035), grey)
+for k in range(7):
+    x = -0.09 + k * 0.03
+    box((x - 0.006, 0.62, D - 0.05), (x + 0.006, 0.626, D + 0.03), dark)
+# the taps under the roof: a spout and a paddle each
+for x, m in ((-0.05, red), (0.05, tapb)):
+    cyl((x, 0.875, D - 0.03), (x, 0.84, D - 0.03), 0.012, m, 10)
+    box((x - 0.02, 0.85, D - 0.012), (x + 0.02, 0.87, D + 0.004), m, 0.003)
+    box((x - 0.012, 0.89, D + 0.0), (x + 0.012, 0.91, D + 0.004), m)  # the hot / cold dot over each
+# a blank maker's plate on the lower front, and a vent grille under it
+box((-0.07, 0.48, D), (0.07, 0.52, D + 0.003), grey)
+for k in range(5):
+    y = 0.12 + k * 0.03
+    box((-0.1, y, D), (0.1, y + 0.012, D + 0.003), dark)
+# side vents on the left (x = -W)
+for k in range(6):
+    y = 0.2 + k * 0.035
+    box((-W - 0.003, y, -0.08), (-W, y + 0.014, 0.08), dark)
+# the bottle: neck down into the collar, a body with two ribs, the shoulder and the base on top
+cyl((0, 1.01, 0), (0, 1.08, 0), 0.03, cap, 12)
+cyl((0, 1.08, 0), (0, 1.12, 0), 0.07, blue, 16)
+cyl((0, 1.12, 0), (0, 1.17, 0), 0.115, blue, 20)
+cyl((0, 1.17, 0), (0, 1.43, 0), 0.13, blue, 22)
+for y in (1.24, 1.34):
+    cyl((0, y, 0), (0, y + 0.015, 0), 0.134, blue, 22)
+cyl((0, 1.43, 0), (0, 1.45, 0), 0.12, blue, 20)
+# the cup tube on the right side (x = +W), a cup showing at its foot, and two clips
+cyl((W + 0.04, 0.62, 0.02), (W + 0.04, 0.98, 0.02), 0.035, white, 14)
+cyl((W + 0.04, 0.58, 0.02), (W + 0.04, 0.62, 0.02), 0.03, paper, 14)
+for y in (0.7, 0.9):
+    box((W, y, 0.0), (W + 0.012, y + 0.02, 0.04), grey)
+# the power cord from the back to the floor
+cyl((0.08, 0.25, -D), (0.08, 0.25, -D - 0.04), 0.006, dark, 6)
+cyl((0.08, 0.25, -D - 0.04), (0.08, 0.005, -D - 0.06), 0.006, dark, 6)
 export('water_cooler.glb', 'WATER_COOLER')
 
 # ================================================================ leaflet rack (back at z 0)
