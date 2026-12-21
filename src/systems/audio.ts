@@ -1397,6 +1397,25 @@ class AudioEngine {
     this.grain(t + 0.12, 5200, 1.5, 0.1, 0.012, 0.02);
   }
 
+  /**
+   * A wallet out of the coat (2026-12-22): the coat's lining, the leather flap folding open, the card slid out of
+   * its slot. `back`: the other way, the card slid in and the wallet put away.
+   */
+  wallet(back = false): void {
+    if (!this.ctx || !this.cool('wallet', 300)) return;
+    const t = this.ctx.currentTime;
+    if (!back) {
+      // the hand into the coat: a few soft cloth rubs
+      for (let i = 0; i < 4; i++) this.grain(t + i * 0.09 + rand(0, 0.03), rand(900, 1500), 0.9, 0.12, 0.02, 0.03);
+      this.grain(t + 0.45, 320, 1.4, 0.09, 0.05, 0.004); // the flap falls open
+      this.grain(t + 0.62, 3200, 1.1, 0.22, 0.022, 0.06); // the card out of its slot
+    } else {
+      this.grain(t, 3000, 1.1, 0.2, 0.02, 0.05); // the card in
+      this.grain(t + 0.22, 300, 1.4, 0.08, 0.05, 0.004); // the flap shut
+      for (let i = 0; i < 3; i++) this.grain(t + 0.35 + i * 0.09, rand(900, 1500), 0.9, 0.12, 0.018, 0.03);
+    }
+  }
+
   /** Floorboards or the building settling somewhere out of sight. */
   private creak(): void {
     const ctx = this.ctx!;

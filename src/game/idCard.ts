@@ -1,6 +1,7 @@
 import aaronIdUrl from '../assets/characters/aaron_id.jpg';
 import { h } from '../core/stage';
 import { tr } from './text';
+import { audio } from '../systems/audio';
 
 /** Aaron's police ID (2026-12-22 redesign): a department credential, navy band with the star, photo, fields,
  * his signature, a strip of hologram foil. Used by the inventory's badge and the guard's check. */
@@ -28,7 +29,10 @@ export function idCardEl(cls = 'idc'): HTMLElement {
 }
 
 /**
- * The ID held up to the booth's glass (2026-12-22, user request): the card large on screen so the player can look
+ * The ID taken out and held up to the booth's glass (2026-12-22): a beat for the wallet coming out of the coat (its
+ * sound), the card rises to the middle of the screen, stays to be looked at, then goes down and back into the wallet.
+ *
+ * Earlier note: the ID held up to the booth's glass (2026-12-22, user request): the card large on screen so the player can look
  * at it, until a click or E / Enter / Space / ESC (or 6 s).
  */
 export function showIdCard(parent: HTMLElement): Promise<void> {
@@ -36,8 +40,10 @@ export function showIdCard(parent: HTMLElement): Promise<void> {
     idCardEl('idc idshow-card'),
     h('div', { class: 'idshow-hint', text: tr({ ko: '클릭 · E 넘기기', en: 'Click · E to continue' }) }),
   ]);
+  audio.wallet();
   parent.append(root);
-  requestAnimationFrame(() => root.classList.add('is-on'));
+  // the card comes up once the wallet is open
+  window.setTimeout(() => root.classList.add('is-on'), 750);
   return new Promise((res) => {
     let done = false;
     const end = () => {
@@ -46,13 +52,14 @@ export function showIdCard(parent: HTMLElement): Promise<void> {
       window.clearTimeout(t);
       window.removeEventListener('keydown', key, true);
       root.classList.remove('is-on');
-      window.setTimeout(() => root.remove(), 250);
-      res();
+      root.classList.add('is-down');
+      audio.wallet(true);
+      window.setTimeout(() => (root.remove(), res()), 750);
     };
     const key = (e: KeyboardEvent) => {
       if (['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) (e.stopPropagation(), e.preventDefault(), end());
     };
-    const t = window.setTimeout(end, 6000);
+    const t = window.setTimeout(end, 6750);
     window.addEventListener('keydown', key, true);
     root.addEventListener('mousedown', (e) => (e.stopPropagation(), end()));
   });

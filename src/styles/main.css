@@ -4834,13 +4834,26 @@ html:lang(ko) .rec-rv-btn {
   opacity: 1;
 }
 .idshow-card {
-  transform: scale(1.8) translateY(14px);
+  /* comes up from below the screen and goes back down there (out of the wallet, back into it) */
+  transform: scale(1.8) translateY(110vh) rotate(-6deg);
   transform-origin: center;
-  transition: transform 0.35s ease-out;
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.25, 1);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
 }
 .idshow.is-on .idshow-card {
-  transform: scale(1.8) translateY(0);
+  transform: scale(1.8) translateY(0) rotate(0);
+}
+.idshow.is-down .idshow-card {
+  transition: transform 0.45s cubic-bezier(0.5, 0, 0.8, 0.4);
+  transform: scale(1.8) translateY(110vh) rotate(5deg);
+}
+/* the dim stays while the card goes down, then fades */
+.idshow.is-down {
+  opacity: 0;
+  transition: opacity 0.3s 0.4s;
+}
+.idshow.is-down .idshow-hint {
+  visibility: hidden;
 }
 .idshow-hint {
   margin-top: 90px;
