@@ -278,6 +278,9 @@ export class OpeningScene implements Layer {
     await sleep(this.skipped ? 500 : 200);
     this.bg.stop();
     this.bg.setLightsOut(false);
+    // a black sheet stays behind until the briefing is over (2026-12-22, user request: skipping showed the title's
+    // corridor between the opening and the briefing); main.ts takes it away
+    this.stage.append(h('div', { class: 'op-cover' }));
     this.root.remove();
   }
 

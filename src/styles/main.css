@@ -4958,3 +4958,12 @@ html:lang(ko) .rec-rv-btn {
   background: linear-gradient(115deg, #c9d6e8, #e9c9de, #cfe9d4, #e8e1c2, #c9d6e8);
   opacity: 0.85;
 }
+
+/* black between the opening and the briefing (openingScene.finish puts it up, main.ts takes it down) */
+.op-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  background: #000;
+  pointer-events: none;
+}

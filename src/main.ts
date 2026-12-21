@@ -88,6 +88,7 @@ async function startGame(rec: SaveRecord, isNew: boolean): Promise<void> {
     await new BriefingScene(stage).play();
     // the briefing has faded into solid black; keep it black from here
     setFade(1);
+    stage.querySelectorAll('.op-cover').forEach((e) => e.remove());
   }
   await runChapter(rec);
 }
