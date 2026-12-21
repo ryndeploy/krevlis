@@ -7,6 +7,7 @@ import facadeUrl from '../../assets/street/facade.jpg';
 import walkUrl from '../../assets/street/walk.jpg';
 import walkNUrl from '../../assets/street/walk_n.jpg';
 import { sign } from '../kit';
+import { SnowCaps } from '../snowCap';
 import { FLOOR_IDS, LEVELS, MAIN_X, OUTLINE, PLAN, ROOF_Y, insideOutline, type Axis, type FloorId } from './plan';
 
 /**
@@ -39,6 +40,32 @@ const REVEAL = 0.2;
 const GLASS = 0.16;
 /** The back alley is this much lower than the yard and the street (3 steps of 1/6 m from the back door). */
 export const ALLEY_Y = -0.5;
+/**
+ * The main door stands this much above the yard (2026-12-22, user request): a stoop of three steps (1/6 m) and a
+ * landing 1.2 deep under the canopy, iron railings both sides. Only the outside is raised; the lobby stays at 0 (the
+ * door is a zone change, so the two are never seen together).
+ */
+export const STOOP = 0.5;
+const STOOP_RISE = STOOP / 3;
+const STOOP_TREAD = 0.3;
+const STOOP_LANDING = 1.2;
+const MAIN_DOOR = PLAN['1F'].doors.find((d) => d.kind === 'main')!;
+/** The stoop's footprint: x across the door with 0.6 either side, z from the bottom step to the wall. */
+const STOOP_X0 = MAIN_DOOR.a - 0.6;
+const STOOP_X1 = MAIN_DOOR.b + 0.6;
+const STOOP_Z1 = MAIN_DOOR.at;
+const STOOP_Z0 = STOOP_Z1 - STOOP_LANDING - 2 * STOOP_TREAD;
+
+/** Where the stoop is (the street's tape is tied to its railing posts). */
+export const STOOP_AREA = { x0: STOOP_X0, x1: STOOP_X1, z0: STOOP_Z0, zLanding: STOOP_Z1 - STOOP_LANDING } as const;
+
+/** The yard's ground height at (x, z): the stoop's landing and steps, 0 everywhere else (the street zone's floorAt). */
+export function yardFloor(x: number, z: number): number {
+  if (x < STOOP_X0 || x > STOOP_X1 || z < STOOP_Z0 || z > STOOP_Z1 + 0.5) return 0;
+  const landing = STOOP_Z1 - STOOP_LANDING;
+  if (z >= landing) return STOOP;
+  return z >= landing - STOOP_TREAD ? STOOP - STOOP_RISE : STOOP - 2 * STOOP_RISE;
+}
 
 type V3 = [number, number, number];
 
@@ -285,7 +312,7 @@ function openingsOn(f: Face): Opening[] {
     }
   }
   for (const d of PLAN['1F'].doors) {
-    if ((d.kind === 'main' || d.kind === 'rear') && on(d.o, d.at, d.a, d.b)) ops.push({ a: d.a, b: d.b, y0: 0, y1: d.kind === 'main' ? MAIN_H : DOOR_H, kind: 'door' });
+    if ((d.kind === 'main' || d.kind === 'rear') && on(d.o, d.at, d.a, d.b)) ops.push({ a: d.a, b: d.b, y0: d.kind === 'main' ? STOOP : 0, y1: d.kind === 'main' ? STOOP + MAIN_H : DOOR_H, kind: 'door' });
   }
   return ops;
 }
@@ -464,33 +491,159 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
     const b = main.b;
     const m = (a + b) / 2;
     const d0 = -0.14;
-    boxOn(frame, front, a, a + 0.08, 0, MAIN_H, d0 - 0.04, d0 + 0.04);
-    boxOn(frame, front, b - 0.08, b, 0, MAIN_H, d0 - 0.04, d0 + 0.04);
-    boxOn(frame, front, a, b, MAIN_H - 0.1, MAIN_H, d0 - 0.04, d0 + 0.04);
-    boxOn(frame, front, m - 0.03, m + 0.03, 0, MAIN_H - 0.1, d0 - 0.04, d0 + 0.04);
-    boxOn(frame, front, a, b, 0, 0.12, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, a, a + 0.08, STOOP, STOOP + MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, b - 0.08, b, STOOP, STOOP + MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, a, b, STOOP + MAIN_H - 0.1, STOOP + MAIN_H, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, m - 0.03, m + 0.03, STOOP, STOOP + MAIN_H - 0.1, d0 - 0.04, d0 + 0.04);
+    boxOn(frame, front, a, b, STOOP, STOOP + 0.12, d0 - 0.04, d0 + 0.04);
     // the photo's steel door, its whole piece on the opening (the frame stays round it)
     const ltrF = (front.o === 'z') === (front.out === -1);
-    doorPic.quad([at(front, a + 0.08, 0.12, d0), at(front, b - 0.08, 0.12, d0), at(front, b - 0.08, MAIN_H - 0.1, d0), at(front, a + 0.08, MAIN_H - 0.1, d0)], normal(front, 1), ltrF ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 1]]);
+    doorPic.quad([at(front, a + 0.08, STOOP + 0.12, d0), at(front, b - 0.08, STOOP + 0.12, d0), at(front, b - 0.08, STOOP + MAIN_H - 0.1, d0), at(front, a + 0.08, STOOP + MAIN_H - 0.1, d0)], normal(front, 1), ltrF ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 1]]);
   }
-  const canopy = { x: MAIN_X, y: 2.88, z: main.at - 1.22 };
+  const canopy = { x: MAIN_X, y: 2.88 + STOOP, z: main.at - 1.22 };
   {
     const x0 = main.a - 0.4;
     const x1 = main.b + 0.4;
     const z0 = main.at - 1.2;
-    concrete.box([x0, 2.72, z0], [x1, 2.96, main.at]);
+    concrete.box([x0, 2.72 + STOOP, z0], [x1, 2.96 + STOOP, main.at]);
     // its front edge: the photo's chipped concrete hood (seen from the yard, +x is on the left)
     const hood = new Acc();
-    hood.quad([[x1, 2.72, z0 - 0.004], [x0, 2.72, z0 - 0.004], [x0, 2.96, z0 - 0.004], [x1, 2.96, z0 - 0.004]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    hood.quad([[x1, 2.72 + STOOP, z0 - 0.004], [x0, 2.72 + STOOP, z0 - 0.004], [x0, 2.96 + STOOP, z0 - 0.004], [x1, 2.96 + STOOP, z0 - 0.004]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
     hood.mesh(L, hoodMat, false);
-    snow.box([x0 + 0.02, 2.96, z0 + 0.02], [x1 - 0.02, 3.02, main.at]);
+    snow.box([x0 + 0.02, 2.96 + STOOP, z0 + 0.02], [x1 - 0.02, 3.02 + STOOP, main.at]);
     // two slim posts at its front corners
-    for (const x of [x0 + 0.12, x1 - 0.12]) L.box([x - 0.04, 0, z0 + 0.08], [x + 0.04, 2.72, z0 + 0.16], steelMat, { collide: true });
+    for (const x of [x0 + 0.12, x1 - 0.12]) L.box([x - 0.04, STOOP, z0 + 0.08], [x + 0.04, 2.72 + STOOP, z0 + 0.16], steelMat, { collide: true });
     const name = sign(L, 'WEST TENEMENTS', 2.2, 0.22, { bg: '#1c1e1c', fg: '#bdb7a2' });
     name.rotation.y = Math.PI;
-    name.position.set(canopy.x, 2.84, z0 - 0.012);
+    name.position.set(canopy.x, 2.84 + STOOP, z0 - 0.012);
     name.userData.noRay = true;
     L.root.add(name);
+  }
+
+  // ---- the stoop (2026-12-22): landing and three steps of concrete, iron railings both sides, snow left on the edges
+  //      where nobody treads; the walked middle stays bare
+  const caps = new SnowCaps(11);
+  const railMat = L.mat({ color: 0x23272a, roughness: 0.5, metalness: 0.55 });
+  /** A round iron bar from p to q. */
+  const bar = (p: V3, q: V3, r = 0.02) => {
+    const a = new THREE.Vector3(...p);
+    const b = new THREE.Vector3(...q);
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(L.track(new THREE.CylinderGeometry(r, r, len, 6)), railMat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    m.castShadow = false;
+    L.root.add(m);
+  };
+  {
+    const xa = STOOP_X0;
+    const xb = STOOP_X1;
+    const zl = STOOP_Z1 - STOOP_LANDING;
+    concrete.box([xa, BASE, zl], [xb, STOOP, STOOP_Z1]);
+    for (let k = 1; k <= 2; k++) concrete.box([xa, BASE, zl - k * STOOP_TREAD], [xb, STOOP - k * STOOP_RISE, zl - (k - 1) * STOOP_TREAD]);
+    // snow on each nose and the landing's edge, only out at the sides; a rounded heap in the landing's corners
+    for (let k = 0; k <= 2; k++) {
+      const y = STOOP - k * STOOP_RISE;
+      const z = zl - k * STOOP_TREAD + 0.06;
+      caps.ridge([xa + 0.02, y, z], [xa + 0.62, y, z], 0.14, 0.05);
+      caps.ridge([xb - 0.62, y, z], [xb - 0.02, y, z], 0.14, 0.05);
+    }
+    caps.lump([xa + 0.25, STOOP, STOOP_Z1 - 0.2], 0.24, 0.18, 0.09);
+    caps.lump([xb - 0.25, STOOP, STOOP_Z1 - 0.2], 0.24, 0.18, 0.09);
+    // the railings: posts at the bottom step, the landing's edge and the wall; a rail down the steps and along the
+    // landing; snow along the top rails
+    const zb = STOOP_Z0 + 0.06;
+    for (const x of [xa + 0.04, xb - 0.04]) {
+      const yb = STOOP - 2 * STOOP_RISE;
+      bar([x, yb, zb], [x, yb + 0.9, zb], 0.022);
+      bar([x, STOOP, zl + 0.02], [x, STOOP + 0.9, zl + 0.02], 0.022);
+      bar([x, STOOP, STOOP_Z1 - 0.06], [x, STOOP + 0.9, STOOP_Z1 - 0.06], 0.022);
+      bar([x, yb + 0.9, zb], [x, STOOP + 0.9, zl + 0.02]);
+      bar([x, STOOP + 0.9, zl + 0.02], [x, STOOP + 0.9, STOOP_Z1 - 0.06]);
+      bar([x, yb + 0.45, zb], [x, STOOP + 0.45, zl + 0.02], 0.012);
+      bar([x, STOOP + 0.45, zl + 0.02], [x, STOOP + 0.45, STOOP_Z1 - 0.06], 0.012);
+      caps.ridge([x, yb + 0.92, zb], [x, STOOP + 0.92, zl + 0.02], 0.05, 0.035);
+      caps.ridge([x, STOOP + 0.92, zl + 0.02], [x, STOOP + 0.92, STOOP_Z1 - 0.06], 0.05, 0.035);
+      L.colliders.push({ minX: x - 0.05, maxX: x + 0.05, minZ: STOOP_Z0, maxZ: STOOP_Z1 });
+    }
+  }
+
+  // ---- the fire escape (2026-12-22) on the west wing's street end, down the 306 column of windows (2F-4F, x 3.6-5.2;
+  //      307's bedroom at x -7.2..-8.6 stays clear): a grated landing under each window, a steep stair between them,
+  //      a drop ladder from 2F ending 2.4 m over the pavement
+  {
+    const grate = (() => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 64;
+      const c = cv.getContext('2d')!;
+      c.strokeStyle = '#2a2e31';
+      c.lineWidth = 3;
+      for (let k = 0; k <= 64; k += 8) {
+        c.beginPath();
+        c.moveTo(k, 0);
+        c.lineTo(k, 64);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(0, k);
+        c.lineTo(64, k);
+        c.stroke();
+      }
+      const t = L.track(new THREE.CanvasTexture(cv));
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(2.8 / 0.12, 1 / 0.12);
+      return t;
+    })();
+    const grateMat = L.mat({ map: grate, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.5, color: 0x8a8f92 });
+    const X0 = 2.9;
+    const X1 = 5.9;
+    const ZW = -3.3;
+    const ZO = -4.3;
+    for (const f of [3, 6, 9]) {
+      const y = f + SILL - 0.08;
+      const g = new THREE.Mesh(L.track(new THREE.PlaneGeometry(X1 - X0, ZW - ZO)), grateMat);
+      g.rotation.x = -Math.PI / 2;
+      g.position.set((X0 + X1) / 2, y, (ZW + ZO) / 2);
+      g.userData.noRay = true;
+      L.root.add(g);
+      // the frame round it, brackets back to the wall, the railing (posts, top and middle rails)
+      bar([X0, y, ZO], [X1, y, ZO], 0.025);
+      bar([X0, y, ZO], [X0, y, ZW], 0.025);
+      bar([X1, y, ZO], [X1, y, ZW], 0.025);
+      for (const x of [X0 + 0.1, X1 - 0.1]) bar([x, y, ZO + 0.05], [x, y - 0.7, ZW], 0.02);
+      for (const x of [X0, (X0 + X1) / 2, X1]) bar([x, y, ZO], [x, y + 0.95, ZO], 0.018);
+      bar([X0, y + 0.95, ZO], [X1, y + 0.95, ZO]);
+      bar([X0, y + 0.5, ZO], [X1, y + 0.5, ZO], 0.012);
+      for (const x of [X0, X1]) {
+        bar([x, y, ZW], [x, y + 0.95, ZW], 0.018);
+        bar([x, y + 0.95, ZO], [x, y + 0.95, ZW]);
+      }
+      // snow: along the top rail, banked along the landing's outer edge and against the wall at the ends
+      caps.ridge([X0, y + 0.97, ZO], [X1, y + 0.97, ZO], 0.05, 0.035);
+      caps.ridge([X0 + 0.05, y, ZO + 0.1], [X1 - 0.05, y, ZO + 0.1], 0.2, 0.06);
+      caps.lump([X0 + 0.25, y, ZW - 0.2], 0.22, 0.16, 0.08);
+      caps.lump([X1 - 0.25, y, ZW - 0.2], 0.22, 0.16, 0.08);
+      // the stair up to the next landing: from this landing's east end up to the next one's west end, by the wall
+      if (f < 9) {
+        const za = ZW - 0.12;
+        const zc = ZW - 0.62;
+        const xs0 = X1 - 0.35;
+        const xs1 = X0 + 0.35;
+        const y1 = y + 3;
+        for (const z of [za, zc]) bar([xs0, y, z], [xs1, y1, z], 0.025);
+        const n = 14;
+        for (let k = 1; k < n; k++) {
+          const t = k / n;
+          const tx = xs0 + (xs1 - xs0) * t;
+          const ty = y + 3 * t;
+          bar([tx, ty, za], [tx, ty, zc], 0.018);
+        }
+        bar([xs0, y + 0.9, zc], [xs1, y1 + 0.9, zc], 0.016);
+      }
+    }
+    // the drop ladder under 2F
+    const yl = 3 + SILL - 0.08;
+    for (const x of [5.15, 5.55]) bar([x, 2.4, ZO + 0.08], [x, yl, ZO + 0.08], 0.018);
+    for (let y = 2.55; y < yl; y += 0.3) bar([5.15, y, ZO + 0.08], [5.55, y, ZO + 0.08], 0.012);
   }
 
   // ---- the back door: a steel leaf, EXIT over it, a bulb; the stoop and three steps down to the alley
@@ -545,6 +698,7 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
   brick.mesh(L, brickMat, true);
   concrete.mesh(L, concreteMat, true);
   snow.mesh(L, snowMat, false);
+  caps.mesh(L, L.mat({ color: 0xaeb3b2, roughness: 1, side: THREE.DoubleSide }));
   frame.mesh(L, frameMat, false);
   glass.dark.mesh(L, glassDark, false);
   glass.warm.mesh(L, glassWarm, false);

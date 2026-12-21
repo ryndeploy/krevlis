@@ -1,0 +1,165 @@
+/**
+ * The street's furniture in front of WEST TENEMENTS (2026-12-22, user request), shared by CHAPTER 01 and CHAPTER 02
+ * (one street): a fire hydrant at the kerb, two iron park benches on the pavement with snow on their seats, snow banked
+ * along the kerb and heaped at the roadside, soft ridges of snow along the pavement's edges. No logos or lettering.
+ * The stoop and the fire escape belong to the building (tenement/exterior.ts).
+ */
+import * as THREE from 'three';
+import type { LevelBuilder } from '../game/level';
+import { SnowCaps } from './snowCap';
+import { MAIN_X } from './tenement/plan';
+
+/** Kept clear of snow heaps: the zebra crossing, the path to the door, round Ellis's car door. */
+const CLEAR: [number, number][] = [
+  [-31.9, -28.9],
+  [MAIN_X - 1.2, MAIN_X + 1.2],
+  [-25.6, -22.4],
+  [-16.0, -15.0],
+];
+
+export function buildStreetProps(L: LevelBuilder, x0: number, x1: number): number {
+  const caps = new SnowCaps(23);
+  const snowMat = L.mat({ color: 0x9a9f9e, roughness: 1, side: THREE.DoubleSide });
+  const iron = L.mat({ color: 0x1e2224, roughness: 0.55, metalness: 0.5 });
+  const wood = L.mat({ color: 0x4a3a2c, roughness: 0.85 });
+  const red = L.mat({ color: 0x7e1d18, roughness: 0.55, metalness: 0.2 });
+  const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, x: number, y: number, z: number, seg = 12, rotZ = 0) => {
+    const m = new THREE.Mesh(L.track(new THREE.CylinderGeometry(r0, r1, h, seg)), mat);
+    m.position.set(x, y, z);
+    m.rotation.z = rotZ;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    L.root.add(m);
+    return m;
+  };
+
+  // ---- snow lying on the ground (user request, 2026-12-22): not moulded banks but drifts drawn into a texture and
+  //      scattered at random over the pavement and the yard, thicker towards the kerb and the walls, never the same twice
+  scatterSnow(L, x0, x1);
+
+  // ---- the fire hydrant at the kerb: base flange, body, bonnet, nut, two side outlets; snow on its head
+  {
+    const x = -15.5;
+    const z = -6.45;
+    cyl(0.15, 0.15, 0.06, red, x, 0.03, z);
+    cyl(0.11, 0.115, 0.5, red, x, 0.31, z);
+    cyl(0.125, 0.125, 0.05, red, x, 0.585, z);
+    const dome = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.105, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)), red);
+    dome.position.set(x, 0.61, z);
+    L.root.add(dome);
+    cyl(0.025, 0.025, 0.06, red, x, 0.74, z, 6);
+    for (const s of [-1, 1]) {
+      cyl(0.045, 0.045, 0.09, red, x + s * 0.15, 0.42, z, 10, Math.PI / 2);
+      cyl(0.05, 0.05, 0.02, red, x + s * 0.2, 0.42, z, 6, Math.PI / 2);
+      caps.lump([x + s * 0.17, 0.465, z], 0.05, 0.04, 0.025);
+    }
+    caps.lump([x, 0.66, z], 0.12, 0.12, 0.07);
+    L.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.18, maxZ: z + 0.18 });
+  }
+
+  // ---- two park benches on the pavement's yard side, facing the road (-z): cast-iron ends, five wooden slats
+  for (const bx of [-25.0, -39.0]) {
+    const bz = -3.95;
+    const H = 0.8;
+    for (const s of [-1, 1]) {
+      const ex = bx + s * 0.68;
+      // the end frame: front leg, back leg leaning back, the seat bearer, the arm
+      L.box([ex - 0.03, 0, bz - 0.24], [ex + 0.03, 0.44, bz - 0.19], iron, { shadow: true });
+      L.box([ex - 0.03, 0, bz + 0.17], [ex + 0.03, H + 0.05, bz + 0.23], iron, { shadow: true });
+      L.box([ex - 0.03, 0.4, bz - 0.24], [ex + 0.03, 0.44, bz + 0.2], iron, { shadow: true });
+      L.box([ex - 0.03, 0.62, bz - 0.25], [ex + 0.03, 0.66, bz + 0.2], iron, { shadow: true });
+      L.box([ex - 0.025, 0.44, bz - 0.24], [ex + 0.025, 0.62, bz - 0.2], iron, { shadow: true });
+      caps.ridge([ex, 0.66, bz - 0.24], [ex, 0.66, bz + 0.18], 0.06, 0.03);
+    }
+    // three seat slats, two back slats
+    for (const [z0, z1] of [
+      [-0.24, -0.12],
+      [-0.09, 0.03],
+      [0.06, 0.18],
+    ])
+      L.box([bx - 0.8, 0.44, bz + z0], [bx + 0.8, 0.47, bz + z1], wood, { shadow: true });
+    for (const y of [0.56, 0.72]) L.box([bx - 0.8, y, bz + 0.19], [bx + 0.8, y + 0.1, bz + 0.22], wood, { shadow: true });
+    // the snow: a soft cushion over the seat, thinner and lumpy, a thin ridge along the back's top slat
+    caps.bank([bx - 0.72, 0.465, bz - 0.04], [bx + 0.72, 0.465, bz - 0.04], 0.36, 0.06, 0.24);
+    caps.ridge([bx - 0.78, 0.82, bz + 0.205], [bx + 0.78, 0.82, bz + 0.205], 0.05, 0.03);
+    caps.lump([bx - 0.4, 0, bz - 0.38], 0.3, 0.16, 0.07);
+    L.colliders.push({ minX: bx - 0.82, maxX: bx + 0.82, minZ: bz - 0.28, maxZ: bz + 0.26 });
+  }
+
+  caps.mesh(L, snowMat);
+  return caps.tris;
+}
+
+/** A few snow-drift pictures (white, soft-edged, broken up), drawn once on canvases with alpha. */
+function driftTextures(L: LevelBuilder, rnd: () => number): THREE.Texture[] {
+  const out: THREE.Texture[] = [];
+  for (let v = 0; v < 4; v++) {
+    const S = 256;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const c = cv.getContext('2d')!;
+    // many soft blobs clustered round the middle, then grains knocked out so the edge is ragged
+    for (let k = 0; k < 70; k++) {
+      const a = rnd() * Math.PI * 2;
+      const d = Math.pow(rnd(), 0.7) * S * 0.34;
+      const x = S / 2 + Math.cos(a) * d * (v % 2 ? 1.3 : 1);
+      const y = S / 2 + Math.sin(a) * d * 0.7;
+      const r = S * (0.04 + rnd() * 0.1);
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      const al = 0.45 + rnd() * 0.4;
+      g.addColorStop(0, `rgba(235,238,238,${al})`);
+      g.addColorStop(1, 'rgba(235,238,238,0)');
+      c.fillStyle = g;
+      c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    c.globalCompositeOperation = 'destination-out';
+    for (let k = 0; k < 900; k++) {
+      c.fillStyle = `rgba(0,0,0,${0.2 + rnd() * 0.6})`;
+      const r = 1 + rnd() * 3;
+      c.fillRect(rnd() * S, rnd() * S, r, r);
+    }
+    const t = L.track(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    out.push(t);
+  }
+  return out;
+}
+
+/** Drift patches lying flat, scattered: along the kerb, along the yard's edge, a few loose on the pavement. */
+function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
+  let seed = 4242;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const mats = driftTextures(L, rnd).map((map) =>
+    L.mat({ map, transparent: true, depthWrite: false, roughness: 1, color: 0xd2d6d5, polygonOffset: true, polygonOffsetFactor: -2 }),
+  );
+  const geo = L.track(new THREE.PlaneGeometry(1, 1));
+  const clear = (x: number) => CLEAR.some(([a, b]) => x > a - 0.3 && x < b + 0.3);
+  let n = 0;
+  const put = (x: number, z: number, w: number, d: number) => {
+    if (clear(x)) return;
+    const m = new THREE.Mesh(geo, mats[Math.floor(rnd() * mats.length)]);
+    m.rotation.set(-Math.PI / 2, 0, (rnd() - 0.5) * 0.9 + (rnd() < 0.5 ? 0 : Math.PI));
+    m.scale.set(w, d, 1);
+    m.position.set(x, 0.012 + (n++ % 7) * 0.0008, z);
+    m.receiveShadow = true;
+    m.userData.noRay = true;
+    m.renderOrder = 1;
+    L.root.add(m);
+  };
+  // along the kerb: closer together, irregular gaps
+  for (let x = x0; x < x1; x += 0.6 + rnd() * 2.2) if (rnd() < 0.75) put(x, -6.6 - rnd() * 0.35, 1 + rnd() * 2.2, 0.6 + rnd() * 0.6);
+  // along the yard's edge
+  for (let x = x0; x < x1; x += 0.8 + rnd() * 2.6) if (rnd() < 0.7) put(x, -3.55 - rnd() * 0.3, 0.9 + rnd() * 2, 0.5 + rnd() * 0.6);
+  // thicker where the plough left it by the kerb: clusters of patches, larger
+  for (const [a, b] of [[-44.5, -42.0], [-37.0, -34.6], [-6.8, -4.6], [0.5, 3.0]])
+    for (let k = 0; k < 4; k++) put(a + rnd() * (b - a), -6.85 + rnd() * 0.4, 1.2 + rnd() * 1.5, 0.8 + rnd() * 0.6);
+  // loose on the pavement, kept off the trodden middle
+  for (let k = 0; k < 26; k++) {
+    const x = x0 + rnd() * (x1 - x0);
+    const z = rnd() < 0.5 ? -6.3 + rnd() * 0.5 : -4.4 + rnd() * 0.6;
+    put(x, z, 0.5 + rnd() * 1.4, 0.4 + rnd() * 0.9);
+  }
+}

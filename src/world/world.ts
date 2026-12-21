@@ -29,7 +29,8 @@ export interface StationDoor extends SwingDoor {
 import { loadAssets } from '../game/assets';
 import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
-import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
+import { buildExterior, buildRecycling, ALLEY_Y, STOOP, STOOP_AREA, yardFloor } from './tenement/exterior';
+import { buildStreetProps } from './streetProps';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
 
 /**
@@ -178,7 +179,13 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   ])
     L.box([a, ALLEY_Y - 0.1, 27.6], [b, 0.0, 27.75], curb, { shadow: false });
   // pavement, kerb, road, the far pavement (old street: 0..4, 4..12, 12..16)
-  L.plane(W1, -7.25, W0, -3.25, 0.0, ground.walk(WIDTH, 4));
+  // (2026-12-22) snowier, with the trodden strip down its middle: thin, grey snow where people walk
+  const pave = ground.walk(WIDTH, 4) as THREE.MeshStandardMaterial;
+  pave.color.set(0x8a8e8d);
+  L.plane(W1, -7.25, W0, -3.25, 0.0, pave);
+  const trod = ground.walk(WIDTH, 1.2) as THREE.MeshStandardMaterial;
+  trod.color.set(0x676b6a);
+  L.plane(W1, -5.75, W0, -4.55, 0.003, trod);
   L.box([W1, 0, -7.25], [W0, 0.12, -7.1], curb, { shadow: false });
   L.box([W1, 0, -7.1], [W0, 0.08, -6.75], snowMat, { shadow: false });
   L.plane(W1, -15.25, W0, -7.25, -0.02, ground.road(WIDTH, 8));
@@ -223,22 +230,22 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   }
   L.colliders.push({ minX: W1, maxX: W0, minZ: -20.05, maxZ: -19.45 });
   // the way in (used only by CHAPTER 01's walk in, see chapters/ch01/approach.ts): the main door's outside face
-  anchors.entrance = L.proxy([ENTRANCE.x, ENTRANCE.y, ENTRANCE.z - 0.02], [1.7, 2.3, 0.16]);
+  anchors.entrance = L.proxy([ENTRANCE.x, ENTRANCE.y + STOOP, ENTRANCE.z - 0.02], [1.7, 2.3, 0.16]);
   const entryLight = new THREE.PointLight(0xe6d6b2, 3.2, 6, 1.6);
-  entryLight.position.set(ext.canopy.x, 2.5, ext.canopy.z + 0.6);
+  entryLight.position.set(ext.canopy.x, 2.5 + STOOP, ext.canopy.z + 0.6);
   L.root.add(entryLight);
   // police tape from the door to two posts in the yard, and on along the yard: the same printed tape as 307's corridor
   const tapeMat = L.mat({ map: tapeTex(L), roughness: 0.45, metalness: 0, side: THREE.DoubleSide });
   const pole = L.mat({ color: 0x272828, roughness: 0.6 });
   const tz = 12.4 - 1.63;
   for (const x of [MAIN_X - 2.6, MAIN_X + 2.6]) L.box([x - 0.03, 0, tz - 0.03], [x + 0.03, 1.05, tz + 0.03], pole, { collide: true });
-  const tape = (x0: number, z0: number, x1: number, z1: number, y = 0.98) => {
+  const tape = (x0: number, z0: number, x1: number, z1: number, y = 0.98, y1 = y) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const sag = Math.min(0.22, len * 0.035);
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 6; i++) {
       const t = i / 6;
-      pts.push(new THREE.Vector3(x0 + (x1 - x0) * t, y - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t));
+      pts.push(new THREE.Vector3(x0 + (x1 - x0) * t, y + (y1 - y) * t - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t));
     }
     // the tape's flat side faces across its run
     const face = new THREE.Vector3(-(z1 - z0), 0, x1 - x0).normalize();
@@ -246,14 +253,18 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
     m.userData.noRay = true;
     L.root.add(m);
   };
-  tape(MAIN_X + 2.6, tz, MAIN_X + 1.0, 12.3);
-  tape(MAIN_X - 2.6, tz, MAIN_X - 1.0, 12.3);
+  // tied to the stoop's railing posts at the landing (the door is up the steps now)
+  tape(MAIN_X + 2.6, tz, STOOP_AREA.x1 - 0.04, STOOP_AREA.zLanding + 0.02, 0.98, STOOP + 0.86);
+  tape(MAIN_X - 2.6, tz, STOOP_AREA.x0 + 0.04, STOOP_AREA.zLanding + 0.02, 0.98, STOOP + 0.86);
   tape(MAIN_X + 2.6, tz, MAIN_X + 6.5, tz);
 
   // the recycling bays (design v2.6, 9): along the west wing's yard wall, no roof
   const r0 = L.root.children.length;
   buildRecycling(L);
   const recNodes = L.root.children.slice(r0);
+  // the hydrant, benches, snow banks (world/streetProps.ts)
+  // (only where the street is seen: the block's width and a little either side)
+  buildStreetProps(L, -52, 8);
 
   // Across the road, set back across a yard of its own: a second block built the same as ours, turned half round about
   // the road's middle, so its front faces ours over the street. It is a copy for looking at only: no colliders, nothing
@@ -270,7 +281,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   opath.color.set(0x6f7372);
   opposite.add(lookOnly(L.plane(MAIN_X - 0.9, -3.25, MAIN_X + 0.9, 12.4, 0.004, opath)));
   const oLight = new THREE.PointLight(0xe6d6b2, 2.4, 6, 1.6);
-  oLight.position.set(ext.canopy.x, 2.5, ext.canopy.z + 0.6);
+  oLight.position.set(ext.canopy.x, 2.5 + STOOP, ext.canopy.z + 0.6);
   opposite.add(oLight);
   L.root.add(opposite);
   L.root.userData.opposite = opposite;
@@ -326,7 +337,8 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   return {
     id: 'street',
     L,
-    floorAt: null,
+    // the yard is level but for the stoop up to the main door (tenement/exterior.ts)
+    floorAt: (x, z) => yardFloor(x, z),
     anchors,
     people,
     bg: 0x05070a,
@@ -420,7 +432,8 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   const SPEED = 7;
   const CROSS_X = -30.4;
   const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
-  const pool: Sedan[] = paints.slice(0, 2).map((paint, k) => {
+  // (2026-12-22, user request: more traffic) three cars about, one every 7-15 s
+  const pool: Sedan[] = paints.slice(0, 3).map((paint, k) => {
     const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
     car.g.visible = false;
     L.root.add(car.g);
@@ -436,7 +449,43 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
     rec: boolean;
   }
   const runs: Run[] = [];
-  let wait = 6 + Math.random() * 10;
+  // the moon (2026-12-22, user request): a pale disc with a faint halo, high over the road and the block across it (seen turning back from the door), behind the falling snow.
+  // The camera sees only 60 m, so it rides along with the eye at 50 m, always in the same part of the sky.
+  const MOON_DIR = new THREE.Vector3(0.35, 0.77, -0.53).normalize();
+  const moonTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const c = cv.getContext('2d')!;
+    const halo = c.createRadialGradient(128, 128, 20, 128, 128, 128);
+    halo.addColorStop(0, 'rgba(200,210,220,0.35)');
+    halo.addColorStop(1, 'rgba(200,210,220,0)');
+    c.fillStyle = halo;
+    c.fillRect(0, 0, 256, 256);
+    const disc = c.createRadialGradient(118, 118, 4, 128, 128, 30);
+    disc.addColorStop(0, '#eef1f2');
+    disc.addColorStop(0.85, '#c9cfd2');
+    disc.addColorStop(1, 'rgba(190,198,204,0)');
+    c.fillStyle = disc;
+    c.beginPath();
+    c.arc(128, 128, 30, 0, Math.PI * 2);
+    c.fill();
+    // a few darker seas
+    c.fillStyle = 'rgba(120,128,136,0.35)';
+    for (const [x, y, r] of [[118, 120, 8], [136, 132, 6], [124, 140, 5], [138, 116, 4]]) {
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    const t = L.track(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const moonSprite = new THREE.Sprite(L.track(new THREE.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true })));
+  moonSprite.scale.set(9, 9, 1);
+  moonSprite.renderOrder = -1;
+  moonSprite.userData.noRay = true;
+  L.root.add(moonSprite);
+  let wait = 2 + Math.random() * 4;
   // the sound stops if this zone stops being updated (the player went indoors)
   let lastSeen = 0;
   window.setInterval(() => {
@@ -445,9 +494,10 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   return {
     update(dt, eye) {
       lastSeen = performance.now();
+      moonSprite.position.copy(eye).addScaledVector(MOON_DIR, 50);
       wait -= dt;
       if (wait <= 0) {
-        wait = 20 + Math.random() * 20;
+        wait = 7 + Math.random() * 8;
         const car = pool.find((c) => !c.g.visible);
         if (car) {
           const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
