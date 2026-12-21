@@ -232,7 +232,12 @@ function tracks(L: LevelBuilder): void {
   }
 
   // ---- footprints: one boot print, drawn once; laid in pairs along a walk
-  const boot = (() => {
+  /**
+   * One print, in one of several states (user request, 2026-12-22: not all crisp): 0 crisp, 1 smeared (the foot
+   * slid on landing: dragged forward, the tread blurred), 2 half (only the toe or only the heel bit in), 3 old (filled
+   * with new snow, faint and soft), 4 scuffed (twisted, a sideways swipe). Grain is knocked out of all of them.
+   */
+  const bootTex = (variant: number) => {
     const cv = document.createElement('canvas');
     cv.width = 64;
     cv.height = 160;
@@ -283,11 +288,47 @@ function tracks(L: LevelBuilder): void {
     c.strokeStyle = 'rgba(205,209,210,0.35)';
     c.lineWidth = 2.5;
     c.stroke();
+    if (variant === 1 || variant === 4) {
+      // drag the whole print along itself (smear) or across (scuff), fading as it goes
+      const copy = document.createElement('canvas');
+      copy.width = cv.width;
+      copy.height = cv.height;
+      copy.getContext('2d')!.drawImage(cv, 0, 0);
+      for (let k = 1; k <= 6; k++) {
+        c.globalAlpha = 0.3 * (1 - k / 7);
+        if (variant === 1) c.drawImage(copy, (rnd() - 0.5) * 4, -k * 8);
+        else c.drawImage(copy, k * 6, (rnd() - 0.5) * 6);
+      }
+      c.globalAlpha = 1;
+    }
+    c.globalCompositeOperation = 'destination-out';
+    if (variant === 2) {
+      // only half bit in: wipe the heel or the toe away with a soft edge
+      const toe = rnd() < 0.5;
+      const g = c.createLinearGradient(0, toe ? 70 : 110, 0, toe ? 110 : 70);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,1)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 64, 160);
+    }
+    if (variant === 3) {
+      c.fillStyle = 'rgba(0,0,0,0.55)';
+      c.fillRect(0, 0, 64, 160);
+    }
+    // grain: fresh snow sifted into every print
+    for (let k = 0; k < 260; k++) {
+      c.fillStyle = `rgba(0,0,0,${0.2 + rnd() * 0.6})`;
+      const r = 1 + rnd() * 2.5;
+      c.fillRect(rnd() * 64, rnd() * 160, r, r);
+    }
+    c.globalCompositeOperation = 'source-over';
     const t = L.track(new THREE.CanvasTexture(cv));
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  })();
-  const bootMat = L.mat({ map: boot, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+  };
+  const bootMats = [0, 1, 1, 2, 2, 3, 3, 3, 4, 4].map((v) =>
+    L.mat({ map: bootTex(v), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0.35 + rnd() * 0.5 }),
+  );
   const bootGeo = L.track(new THREE.PlaneGeometry(0.13, 0.32));
   /** prints from a to b: a stride of 0.7 m, feet 0.16 m apart, the line drifting a little. */
   const walk = (ax: number, az: number, bx: number, bz: number) => {
@@ -298,13 +339,17 @@ function tracks(L: LevelBuilder): void {
     let drift = 0;
     for (let d = 0, k = 0; d < len; d += 0.35 + (rnd() - 0.5) * 0.05, k++) {
       drift += (rnd() - 0.5) * 0.04;
-      const side = (k % 2 ? 1 : -1) * 0.08 + drift;
-      const m = new THREE.Mesh(bootGeo, bootMat);
+      const side = (k % 2 ? 1 : -1) * (0.07 + rnd() * 0.04) + drift;
+      // now and then a step lost under drift or trodden over
+      if (rnd() < 0.1) continue;
+      const m = new THREE.Mesh(bootGeo, bootMats[Math.floor(rnd() * bootMats.length)]);
+      const sc = 0.92 + rnd() * 0.16;
+      m.scale.set(sc, sc * (0.95 + rnd() * 0.15), 1);
       m.rotation.order = 'YXZ';
-      m.rotation.set(-Math.PI / 2, yaw + (k % 2 ? -0.12 : 0.12) + (rnd() - 0.5) * 0.1, 0);
+      m.rotation.set(-Math.PI / 2, yaw + (k % 2 ? -0.14 : 0.14) + (rnd() - 0.5) * 0.35, 0);
       m.position.set(ax + dx * d - dz * side, 0.02, az + dz * d + dx * side);
       // left and right feet are mirror images (the arch on the inside)
-      if (k % 2 === 0) m.scale.x = -1;
+      if (k % 2 === 0) m.scale.x *= -1;
       m.userData.noRay = true;
       L.root.add(m);
     }
