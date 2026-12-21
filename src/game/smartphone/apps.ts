@@ -227,7 +227,7 @@ function contactList(c: AppCtx): HTMLElement[] {
 }
 
 function contactRow(c: AppCtx, k: Contact): HTMLElement {
-  return row(x(k.name), k.sub ? x(k.sub) : null, null, () => c.os.open('contacts', 'person', k.id), { lead: avatar(x(k.name), hueOf(k.id)) });
+  return row(x(k.name), k.sub ? x(k.sub) : null, null, () => c.os.open('contacts', 'person', k.id), { lead: avatar(x(k.name), hueOf(k.id), k.photo) });
 }
 
 function contactsApp(c: AppCtx): HTMLElement {
@@ -237,7 +237,7 @@ function contactsApp(c: AppCtx): HTMLElement {
     const sms = c.data.threads.find((t) => t.members.includes(k.id));
     const chat = c.data.chats.find((t) => t.members.length === 1 && t.members[0] === k.id);
     return page(c, '', [
-      h('div', { class: 'sp-person' }, [avatar(x(k.name), hueOf(k.id)), h('h3', { text: x(k.name) }), k.sub ? h('span', { class: 'sp-row-sub', text: x(k.sub) }) : null]),
+      h('div', { class: 'sp-person' }, [avatar(x(k.name), hueOf(k.id), k.photo), h('h3', { text: x(k.name) }), k.sub ? h('span', { class: 'sp-row-sub', text: x(k.sub) }) : null]),
       h('div', { class: 'sp-person-acts' }, [
         h('button', { class: 'sp-pill', type: 'button', text: x(T('전화', 'Call')), onclick: () => c.os.dial(k.number, k.id) }),
         sms ? h('button', { class: 'sp-pill', type: 'button', text: x(T('문자', 'Text')), onclick: () => c.os.open('messages', 'thread', sms.id) }) : null,

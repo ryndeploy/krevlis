@@ -39,6 +39,8 @@ export interface Contact {
   sub?: Tx;
   fav?: boolean;
   email?: string;
+  /** Their picture (an image URL); without it the first letter of the name. */
+  photo?: string;
 }
 
 export interface CallRec extends Clue {

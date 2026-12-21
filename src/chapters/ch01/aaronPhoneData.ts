@@ -1,3 +1,8 @@
+import ellisPhoto from '../../assets/characters/ellis_id.jpg';
+import helenaPhoto from '../../assets/characters/helena_id.jpg';
+import davidPhoto from '../../assets/characters/david_id.jpg';
+import tomPhoto from '../../assets/characters/tom_id.jpg';
+import benPhoto from '../../assets/characters/ben_id.jpg';
 import aaronAvatarUrl from '../../assets/characters/aaron_avatar.jpg';
 import type { Tx } from '../../game/text';
 import type { HomeLayout, PhoneData } from '../../game/smartphone/types';
@@ -58,14 +63,14 @@ export const AARON_PHONE: PhoneData = {
     ],
   },
   contacts: [
-    { id: 'ellis', name: T('엘리스 모건', 'Ellis Morgan'), number: '(427) 555-0111', sub: T('강력계 · 형사', 'Homicide · detective'), fav: true },
-    { id: 'helena', name: T('헬레나 워드 경위', 'Lt. Helena Ward'), number: '(427) 555-0112', sub: T('강력계 책임자', 'Homicide, unit commander'), fav: true },
-    { id: 'david', name: T('데이비드 로웰', 'David Lowell'), number: '(427) 555-0113', sub: T('법의학자', 'Forensic pathologist') },
+    { id: 'ellis', photo: ellisPhoto, name: T('엘리스 모건', 'Ellis Morgan'), number: '(427) 555-0111', sub: T('강력계 · 형사', 'Homicide · detective'), fav: true },
+    { id: 'helena', photo: helenaPhoto, name: T('헬레나 워드 경위', 'Lt. Helena Ward'), number: '(427) 555-0112', sub: T('강력계 책임자', 'Homicide, unit commander'), fav: true },
+    { id: 'david', photo: davidPhoto, name: T('데이비드 로웰', 'David Lowell'), number: '(427) 555-0113', sub: T('법의학자', 'Forensic pathologist') },
     { id: 'maya', name: T('마야 첸', 'Maya Chen'), number: '(427) 555-0114', sub: T('디지털 증거 분석', 'Digital forensics') },
     { id: 'mira', name: T('미라 베넷', 'Mira Bennett'), number: '(427) 555-0115', sub: T('외부 자문', 'Outside consultant') },
     { id: 'dispatch', name: T('911 상황실', '911 Dispatch'), number: '(427) 555-0116' },
-    { id: 'tom', name: T('톰 레예스', 'Tom Reyes'), number: '(427) 555-0117', sub: T('강력계 · 형사', 'Homicide · detective') },
-    { id: 'ben', name: T('벤 카터', 'Ben Carter'), number: '(427) 555-0118', sub: T('강력계 · 신참 형사', 'Homicide · rookie detective') },
+    { id: 'tom', photo: tomPhoto, name: T('톰 레예스', 'Tom Reyes'), number: '(427) 555-0117', sub: T('강력계 · 형사', 'Homicide · detective') },
+    { id: 'ben', photo: benPhoto, name: T('벤 카터', 'Ben Carter'), number: '(427) 555-0118', sub: T('강력계 · 신참 형사', 'Homicide · rookie detective') },
     { id: 'garage', name: T('리버사이드 정비소', 'Riverside Auto Repair'), number: '(427) 555-0119' },
     { id: 'gukbap', name: T('루비스 다이너 (24시간)', "Ruby's Diner (24h)"), number: '(427) 555-0120' },
     { id: 'jin', name: T('마커스 (경찰학교 동기)', 'Marcus (academy)'), number: '(427) 555-0121' },
