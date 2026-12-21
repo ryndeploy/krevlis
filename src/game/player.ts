@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FRAME_LEAVE } from '../core/stage';
 import { settings, type GameAction } from '../systems/settings';
-import type { Surface } from '../systems/audio';
+import { audio, type Surface } from '../systems/audio';
 import type { Collider, SurfaceZone } from './types';
 
 const CROUCH_ALT = ['ControlLeft', 'KeyC'];
@@ -285,6 +285,8 @@ export class Player {
       const fy = this.floorAt(this.pos.x, this.pos.y, this.floorY);
       if (fy !== null) this.floorY += (fy - this.floorY) * Math.min(1, dt * 14);
     }
+    // where the sounds are heard from (positional sounds such as the neighbour's TV)
+    audio.listen(this.pos.x, this.pos.y, this.floorY, this.yaw);
 
     // footsteps every ~0.68 m (longer strides when running)
     if (moved > 0) {

@@ -1247,7 +1247,7 @@ class AudioEngine {
     this.preloadClips();
     let place: AmbiencePlace = 'quiet';
     for (const [set, gain, lp] of [
-      ['tv', 0.05, 900],
+      // (the TV is not here: it is behind 306's door, heard near it — see listen())
       ['pipes', 0.035, 1800],
     ] as [ClipSet, number, number][]) {
       void this.loadClip(CLIPS[set][0] ?? '').then((buf) => {
@@ -2046,6 +2046,79 @@ class AudioEngine {
   private clips = new Map<string, Promise<AudioBuffer | null>>();
 
   /** Fetches and decodes a recorded line once (null when it cannot be had: the line then falls back to the murmur). */
+  /**
+   * Where the player hears from (2026-12-22): the Web Audio listener follows the head (called by Player.update each
+   * frame; x/z and the floor, yaw 0 = facing -z). The neighbour's TV behind 306's door (and the same flat on 1F) sits
+   * at its door, so it is heard only near it, from its side, and only on its own floor.
+   */
+  listen(x: number, z: number, floorY: number, yaw: number): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const L = ctx.listener;
+    const t = ctx.currentTime;
+    const y = floorY + 1.6;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    if (L.positionX) {
+      L.positionX.setTargetAtTime(x, t, 0.03);
+      L.positionY.setTargetAtTime(y, t, 0.03);
+      L.positionZ.setTargetAtTime(z, t, 0.03);
+      L.forwardX.setTargetAtTime(fx, t, 0.03);
+      L.forwardY.setTargetAtTime(0, t, 0.03);
+      L.forwardZ.setTargetAtTime(fz, t, 0.03);
+      L.upX.value = 0;
+      L.upY.value = 1;
+      L.upZ.value = 0;
+    } else {
+      L.setPosition(x, y, z);
+      L.setOrientation(fx, 0, fz, 0, 1, 0);
+    }
+    if (!this.tvStarted) this.startTvs();
+    for (const tv of this.tvs) {
+      const d = Math.hypot(x - tv.x, z - tv.z);
+      const k = Math.abs(floorY - tv.y) < 1.5 ? Math.max(0, Math.min(1, 1 - (d - 1) / 6)) : 0;
+      tv.g.gain.setTargetAtTime(0.0001 + 0.4 * k * k, t, 0.3);
+    }
+  }
+
+  private tvs: { g: GainNode; x: number; z: number; y: number }[] = [];
+  private tvStarted = false;
+
+  private startTvs(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.tvStarted = true;
+    // just inside 306's door (east wall of the west corridor, x 1.1, z 2.5..3.5); y 0 is CHAPTER 01's 3F scene and 1F,
+    // y 6 the shared building's 3F in CHAPTER 02
+    for (const y of [0, 6]) {
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      const tv = { g, x: 1.5, z: 3.0, y };
+      this.tvs.push(tv);
+      void this.loadClip(CLIPS.tv[0] ?? '').then((buf) => {
+        if (!buf) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 1300;
+        const p = ctx.createPanner();
+        p.panningModel = 'HRTF';
+        p.distanceModel = 'inverse';
+        p.refDistance = 1;
+        p.rolloffFactor = 1;
+        p.maxDistance = 10;
+        p.positionX.value = tv.x;
+        p.positionY.value = y + 1.2;
+        p.positionZ.value = tv.z;
+        src.connect(f).connect(g).connect(p).connect(this.buses.ambience);
+        this.send(p, 0.2);
+        src.start(ctx.currentTime, Math.random() * buf.duration);
+      });
+    }
+  }
+
   /** Decoded recordings, by URL (filled as they load). */
   private ready = new Map<string, AudioBuffer>();
 
