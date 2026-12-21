@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import aaronIdUrl from '../assets/characters/aaron_id.jpg';
+import helenaIdUrl from '../assets/characters/helena_id.jpg';
+import ellisIdUrl from '../assets/characters/ellis_id.jpg';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
 import { floorTexture } from '../render/textures';
@@ -1574,18 +1576,18 @@ function buildStation(
   placeModel('caseboard.glb', [{ x: 7, y: F2 + 1.6, z: 19.945, ry: Math.PI }]); // its back 1.5 cm off the wall
   anchors.board = L.proxy([7, F2 + 1.6, 19.88], [5, 1.2, 0.12]);
   // the squad roster on the south wall, Homicide's side, east of its door (2026-12-21, 룡): a card per detective, the
-  // lieutenant first. Only Aaron has a photo yet (aaron_id.jpg, from his head model); the others show a blank
-  // silhouette until their faces are made. The photo comes in after the board is up (the canvas is redrawn).
+  // lieutenant first. Photos: Aaron (from his head model), Helena and Ellis (the user's pictures, 2026-12-21); Tom and
+  // Ben show a blank silhouette until their faces are made. The photos come in after the board is up (redrawn).
   {
     const CREW = [
-      { name: 'LT. HELENA WARD', role: 'UNIT COMMANDER' },
-      { name: 'ELLIS MORGAN', role: 'DETECTIVE' },
-      { name: 'AARON MILLER', role: 'DETECTIVE', photo: true },
+      { name: 'LT. HELENA WARD', role: 'UNIT COMMANDER', photo: helenaIdUrl },
+      { name: 'ELLIS MORGAN', role: 'DETECTIVE', photo: ellisIdUrl },
+      { name: 'AARON MILLER', role: 'DETECTIVE', photo: aaronIdUrl },
       { name: 'TOM REYES', role: 'DETECTIVE' },
       { name: 'BEN CARTER', role: 'DETECTIVE' },
     ];
     const RW = 1024, RH = 640;
-    let face: HTMLImageElement | null = null;
+    const faces = new Map<string, HTMLImageElement>();
     const draw = (c: CanvasRenderingContext2D) => {
       c.fillStyle = '#2c3a36';
       c.fillRect(0, 0, RW, RH);
@@ -1598,7 +1600,8 @@ function buildStation(
         c.fillStyle = '#ebe8de';
         c.fillRect(x, y, 186, 500);
         const px = x + 13, py = y + 13, pw = 160, ph = 200;
-        if (m.photo && face) c.drawImage(face, px, py, pw, ph);
+        const face = m.photo ? faces.get(m.photo) : undefined;
+        if (face) c.drawImage(face, px, py, pw, ph);
         else {
           c.fillStyle = '#9aa29f';
           c.fillRect(px, py, pw, ph);
@@ -1622,13 +1625,17 @@ function buildStation(
     roster.position.set(10.75, F2 + 1.55, 11.085); // faces +z, into Homicide; the wall's face is at 11.07
     L.root.add(roster);
     L.box([9.93, F2 + 1.03, 11.07], [11.57, F2 + 2.07, 11.08], dark, { shadow: false }); // a thin frame behind it
-    const img = new Image();
-    img.onload = () => {
-      face = img;
-      draw(rosterTex.image.getContext('2d')!);
-      rosterTex.needsUpdate = true;
-    };
-    img.src = aaronIdUrl;
+    for (const m of CREW) {
+      if (!m.photo) continue;
+      const url = m.photo;
+      const img = new Image();
+      img.onload = () => {
+        faces.set(url, img);
+        draw(rosterTex.image.getContext('2d')!);
+        rosterTex.needsUpdate = true;
+      };
+      img.src = url;
+    }
   }
   // windows: Homicide's west wall and the north wall east of the board (step ⑤ / ⑥ make them real windows)
   const nightWin = L.track(new THREE.MeshBasicMaterial({ color: 0x0e1520 }));
