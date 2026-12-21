@@ -1211,8 +1211,22 @@ function buildStation(
       leaf(a, w / 2, false, d0);
       leaf(b, w / 2, true, -d0);
     } else leaf(a, w, false, d0);
-    // a low gate (under 1.5 m, the counter's) stands in the open, not in a wall: no stops, sill or hinge pins, which
-    // drew a frame round nothing (2026-12-21); its collider below still stops a body while it is shut
+    // a low gate (under 1.5 m, the counter's) stands in the open, not in a wall: no stops or sill, which drew a frame
+    // round nothing (2026-12-21); instead a steel post at each side, floor to just over the gate, carrying the leaf's
+    // two hinges (룡: it floated with nothing holding it). Its collider below still stops a body while it is shut.
+    if (h < 1.5) {
+      const postM = L.mat({ color: 0x2c2f31, roughness: 0.5, metalness: 0.6 });
+      for (const [u0, u1, hx] of [[a - 0.045, a - 0.005, a], [b + 0.005, b + 0.045, b]] as const) {
+        L.box(axis === 'x' ? [u0, y, at - 0.02] : [at - 0.02, y, u0], axis === 'x' ? [u1, y + h + 0.06, at + 0.02] : [at + 0.02, y + h + 0.06, u1], postM, { collide: true, shadow: true });
+        if (!o.double && hx === b) continue;
+        for (const hy of [0.15, h - 0.15]) {
+          const hg = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.018, 0.018, 0.09, 10)), hingeM);
+          hg.position.set(axis === 'x' ? hx : at, y + hy, axis === 'x' ? at : hx);
+          hg.userData.noRay = true;
+          L.root.add(hg);
+        }
+      }
+    }
     if (h >= 1.5) {
     // the frame (2026-12-20): a lining over the wall's thickness (both jambs and the head), a stop strip on the side the
     // leaves close against (they overlap it 2 cm, so no light passes round a shut door from any angle), a strip
@@ -1698,9 +1712,9 @@ function buildStation(
     L.colliders.push({ minX: 3.5, maxX: 3.93, minZ: 0.6, maxZ: 1.0, yMin: 0, yMax: 1.4 });
     const nb = sign(L, '', 1.2, 1.1, { bg: '#5b4a33', fg: '#d8d2bf', lines: ['MISSING', 'WANTED', 'NOTICES'] });
     nb.rotation.y = -Math.PI / 2;
-    nb.position.set(3.92, 1.6, 5.2);
+    nb.position.set(3.92, 1.6, 4.95); // 2026-12-21: 25 cm toward the door, and the rack 25 cm the other way (they touched)
     L.root.add(nb);
-    placeModel('leaflet_rack.glb', [{ x: 3.93, y: 1.3, z: 6.1, ry: -Math.PI / 2 }]);
+    placeModel('leaflet_rack.glb', [{ x: 3.93, y: 1.3, z: 6.35, ry: -Math.PI / 2 }]);
     const sr = sign(L, 'STATEMENT ROOM', 1.0, 0.18);
     sr.rotation.y = -Math.PI / 2;
     sr.position.set(3.92, 2.3, 3.5);
