@@ -1,0 +1,797 @@
+import * as THREE from 'three';
+import { h, input, type Layer } from '../../core/stage';
+import { t } from '../../i18n';
+import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
+import { audio, type AmbiencePlace, type PlaceAmbience, type Weather } from '../../systems/audio';
+import { normalizeState, putSave, savesArePersistent, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
+import { settings } from '../../systems/settings';
+import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
+import { Inventory } from '../../game/inventory';
+import { GEAR, batteryPct, batteryStage, beamLevel } from '../../game/gear';
+import type { Panel } from '../../ui/panel';
+import { Dialogue, type Line } from '../../game/dialogue';
+import { Choice } from '../../game/choice';
+import { Hud } from '../../game/hud';
+import { PauseMenu } from '../../game/pauseMenu';
+import { Player } from '../../game/player';
+import { tr, type Tx } from '../../game/text';
+import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
+import { SettingsPanel } from '../../scenes/title/settingsPanel';
+import { hideProgress, showProgress } from '../../game/loadProgress';
+import { warmUp } from '../../game/warmUp';
+import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS } from '../ch01/data';
+import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
+import { buildTenementZone, type TenementZoneOpts } from '../../world/tenement/zone';
+
+/**
+ * CHAPTER 02 — THE MONSTER: what every ACT of the chapter shares (2026-12-19, 룡 approved structure).
+ *
+ * The chapter is the unit of saving and of the title's chapter names; an ACT is a stretch of the chapter's story.
+ * This file builds the shared things once — the world (building, street, car, station), the player, the HUD, the
+ * subtitles, the flashlight, the case file, the inventory, the pause menu and its save slots — and hands the story to
+ * the ACT the save is at (`state.ch02.act`). An ACT (act01/act01.ts, ...) only says where its steps start, what can be
+ * used, and what happens.
+ *
+ * Saving keeps format v3 as it is: `chapter: 'ch02'`, `scene: 'a<act>.<step>'`, the ACT's place in `ch02.act` /
+ * `ch02.step` / `ch02.flags`; evidence, the log, the inventory and the flashlight are the game's own, shared with
+ * CHAPTER 01. A loaded game restarts at the start of its step (design: 단계와 저장).
+ *
+ * The older CHAPTER 02 (chapter02.ts and its files) is kept as it was and is not used here.
+ */
+
+export type ChMode = 'play' | 'panel' | 'pause' | 'event' | 'done';
+
+/** Where a step starts: a zone and a spot in it (y: the floor height, for the stairwell). */
+export interface Spawn {
+  zone: ZoneId;
+  x: number;
+  z: number;
+  yaw: number;
+  y?: number;
+}
+
+/** What the chapter gives an ACT to work with. */
+export interface ChapterHost {
+  readonly stage: HTMLElement;
+  readonly world: World;
+  readonly player: Player;
+  readonly hud: Hud;
+  readonly dialogue: Dialogue;
+  readonly st: GameState;
+  readonly mode: ChMode;
+  readonly zoneId: ZoneId;
+  enter(at: Spawn): void;
+  /** A usable thing: the anchor's object in that zone, as the ray target. */
+  add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean): void;
+  say(lines: Line[]): Promise<boolean>;
+  /** A spoken choice (game/choice.ts): waits for an answer, no timer, not skippable. Resolves with the option id. */
+  ask(options: { id: string; text: Tx }[]): Promise<string>;
+  /** Feet and view held while fn runs (someone speaking, a beat playing). */
+  run(fn: () => Promise<void>): Promise<void>;
+  wait(ms: number): Promise<void>;
+  queue(fn: () => Promise<void>): void;
+  addLog(id: string, notify?: boolean): void;
+  setObjective(): void;
+  setPlace(place: AmbiencePlace): void;
+  /** Something on screen over the picture (a paper, a form): the pointer is freed, play waits until it resolves. */
+  overlay<T>(fn: () => Promise<T>): Promise<T>;
+  /** Opens a panel (the case record) like the case file; resolves when it closes. */
+  showPanel(p: Panel): Promise<void>;
+  /** The car's engine and road: 0 idling .. 1 cruising. */
+  drive(v: number): void;
+  /** The station's weather and its sound (ACT 02, C-03). */
+  setWeather(w: Weather): void;
+  /** Secures a piece of evidence (once), at a game clock time. */
+  addEvidence(id: string, at: string): void;
+  /** The ACT's own closing: play stops ('done') or comes back ('play'). */
+  setDone(done: boolean): void;
+  /** Hands the chapter to the next ACT in place: same world, the new ACT's things and its first step. */
+  nextAct(n: number): Promise<void>;
+}
+
+/** One ACT of CHAPTER 02. */
+export interface Act {
+  /** The building as this ACT finds it. */
+  readonly building: TenementZoneOpts;
+  /** The ACT's own evidence (the case file lists it after CHAPTER 01's). */
+  readonly evidence: EvidenceDef[];
+  /** After the world is built, before the first frame: things to use, the world set as the ACT has it. */
+  setup(host: ChapterHost): void;
+  /** Where the current step starts. */
+  spawn(): Spawn;
+  /** The picture has started to fade in. `fresh`: the step starts now for the first time in this run. */
+  begin(): void;
+  objective(): Tx | null;
+  completed(): Tx[];
+  /** False while the ACT is in a talk, a ride, a form or a cut scene (saving is then refused; loading and settings stay). */
+  canSave(): boolean;
+  /** The checkpoint for a save made now ('a01.stairs'). */
+  scene(): string;
+  update?(dt: number, t: number): void;
+  /** The filed case record, read only, for the case file's tab (null while none is filed). */
+  recordSheet?(): HTMLElement | null;
+}
+
+type ActFactory = (st: GameState) => Promise<Act>;
+
+/** The ACTs built so far, by number. */
+const ACTS: Record<number, ActFactory> = {
+  1: async (st) => new (await import('./act01/act01')).Act01(st),
+  2: async (st) => new (await import('./act02/act02')).Act02(st),
+};
+
+const RAY_FAR = 2.4;
+const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station' };
+
+interface Placed extends Interactable {
+  zone: ZoneId;
+}
+
+export class Chapter02Shell implements Layer, ChapterHost {
+  world!: World;
+  player!: Player;
+  hud!: Hud;
+  dialogue!: Dialogue;
+  st: GameState;
+  mode: ChMode = 'play';
+  zoneId: ZoneId = 'building';
+  private zone!: Zone;
+  private act!: Act;
+  private ambience: PlaceAmbience | null = null;
+  private interactables: Placed[] = [];
+  private byHit = new Map<THREE.Object3D, Placed>();
+  private rayTargets: Partial<Record<ZoneId, THREE.Object3D[]>> = {};
+  private raycaster = new THREE.Raycaster();
+  private focused: Placed | null = null;
+  private gameTime = 0;
+  private waiters: { at: number; done: () => void }[] = [];
+  private pending: (() => Promise<void>)[] = [];
+  private runningEvent = false;
+  private playTime: number;
+  private pause: PauseMenu | null = null;
+  private panel: { close(sound?: boolean): void } | null = null;
+  private afterPanel: (() => void) | null = null;
+  private expectUnlock = false;
+  private disposed = false;
+  private weather: Weather | null = null;
+  private choice: Choice | null = null;
+  private dockState = -1;
+  private unsubSettings: () => void = () => {};
+  private readonly onLockChange = () => this.lockChanged();
+  private readonly onStageDown = (e: MouseEvent) => {
+    if ((this.mode === 'play' || this.mode === 'event') && !this.player.locked && !(e.target as HTMLElement).closest('button, .panel, .pause, .choice'))
+      void this.player.lock();
+  };
+
+  constructor(
+    readonly stage: HTMLElement,
+    private cctv: CctvView,
+    private save: SaveRecord,
+    private onQuit: () => void,
+  ) {
+    this.st = normalizeState(save.state);
+    this.playTime = save.playTimeSec;
+  }
+
+  // ================================================================ lifecycle
+
+  async start(): Promise<void> {
+    showProgress('merge');
+    const make = ACTS[this.st.ch02.act] ?? ACTS[1];
+    if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
+    this.act = await make(this.st);
+    const quality = this.cctv.getQuality();
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone);
+
+    const r = this.cctv.renderer;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    this.player = new Player(document.getElementById('app')!);
+    this.player.onStep = (s, k) => audio.step(s, k);
+    this.cctv.attachCamera(this.player.camera);
+    this.world.scene.add(this.player.camera);
+    const fl = this.world.flashlight;
+    fl.position.set(0.16, 0.1, 0.0);
+    fl.target.position.set(0.0, 0.0, -2.5);
+    this.player.camera.add(fl, fl.target);
+
+    this.hud = new Hud(this.stage);
+    this.hud.onInventory = () => this.mode === 'play' && this.openInventory();
+    this.hud.onCaseFile = () => this.mode === 'play' && this.openCase('objectives');
+    this.hud.onPhone = () => this.hud.notice(tr({ ko: '이 장면에서는 휴대폰을 쓸 수 없다.', en: "The phone isn't used in this scene." }), 'log');
+    this.dialogue = new Dialogue(this.hud);
+    this.act.setup(this);
+    this.addDoors();
+    this.collectRayTargets();
+
+    // every zone shown once for the GPU warm-up, then only the one in use
+    for (const z of Object.values(this.world.zones)) z.L.root.visible = true;
+    await warmUp(this.world.scene, r, this.player.camera);
+    hideProgress();
+    this.enter(this.act.spawn());
+
+    document.getElementById('app')!.classList.add('is-playing');
+    this.unsubSettings = settings.subscribe(() => (this.cctv.renderer.shadowMap.enabled = true));
+    document.addEventListener('pointerlockchange', this.onLockChange);
+    this.stage.addEventListener('mousedown', this.onStageDown);
+    input.push(this);
+    this.cctv.setProfile(PLAY_PROFILE);
+    this.cctv.setDimNow(0);
+    this.cctv.setDim(1);
+    this.cctv.start((dt) => this.frame(dt));
+    this.ambience = audio.startPlaceAmbience();
+    if (this.weather) this.ambience.setWeather(this.weather);
+    this.ambience.setTension(0.3);
+    this.ambience.setPlace(PLACE[this.zoneId], 0.1);
+  }
+
+  begin(): void {
+    if (this.disposed) return;
+    this.hud.retireLookHint();
+    this.setObjective();
+    this.act.begin();
+    void this.relock();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.choice?.cancel();
+    this.cctv.stop();
+    this.cctv.setShake(0, 0);
+    this.dialogue.cancel();
+    this.ambience?.stop(0.8);
+    this.pause?.close(false, false);
+    this.panel?.close(false);
+    this.hud.dispose();
+    this.player.dispose();
+    this.cctv.detachCamera(this.player.camera);
+    this.world.dispose();
+    this.cctv.renderer.shadowMap.enabled = false;
+    document.getElementById('app')!.classList.remove('is-playing');
+    this.unsubSettings();
+    document.removeEventListener('pointerlockchange', this.onLockChange);
+    this.stage.removeEventListener('mousedown', this.onStageDown);
+    input.remove(this);
+  }
+
+  // ================================================================ host
+
+  enter(at: Spawn): void {
+    this.zoneId = at.zone;
+    this.zone = this.world.show(at.zone);
+    this.player.colliders = this.zone.L.colliders;
+    this.player.surfaces = this.zone.L.surfaces;
+    this.player.floorAt = this.zone.floorAt;
+    this.player.place(at.x, at.z, at.yaw, 0, at.y ?? 0);
+    this.player.canMove = true;
+    this.player.canLook = true;
+    this.focused = null;
+    this.hud?.setPrompt(null);
+    this.setObjective();
+  }
+
+  add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean): void {
+    const hit = this.world.zones[zone].anchors[anchor];
+    if (!hit) {
+      console.error(`[ch02] no anchor "${anchor}" in ${zone}`);
+      return;
+    }
+    const it: Placed = { zone, id: anchor, name, kind, hit, onUse, enabled };
+    this.interactables.push(it);
+    this.byHit.set(hit, it);
+  }
+
+  /**
+   * The station's doors, the same in every ACT: an open one swings open or shut; a locked one only answers as a
+   * locked door does in CHAPTER 01 (the sound), with its state. Not saved: a loaded game finds them shut.
+   */
+  private addDoors(): void {
+    // the tenement's units (2026-12-20): every unit door the building put up answers as CHAPTER 01's locked doors
+    // do, the same words (no new line); a unit an ACT opens (units.ts) has no anchor left to answer from
+    for (const key of Object.keys(this.world.zones.building.anchors)) {
+      const m = /^unit:(\d{3})$/.exec(key);
+      if (!m || this.act.building.doors?.[m[1]] === 'open') continue;
+      this.add('building', key, { ko: `${m[1]}호 문`, en: `Door ${m[1]}` }, 'check', () => {
+        audio.locked();
+        this.hud.notice(tr(OBSERVATIONS.door305.body));
+      });
+    }
+    for (const d of this.world.stationDoors)
+      this.add('station', `door:${d.id}`, d.name, 'use', () => {
+        // the staff door is the desk sergeant's: it opens on his buzzer (설계안: 경사가 버저로 엶), no line
+        if (d.id === 'staff' && !d.open && !d.locked) audio.doorBuzzer();
+        if (this.world.useStationDoor(d)) audio.door();
+        else {
+          audio.locked();
+          this.hud.notice(tr({ ko: '잠김', en: 'Locked' }));
+        }
+      });
+  }
+
+  setWeather(w: Weather): void {
+    this.weather = w;
+    this.world.setStationWeather(w);
+    this.ambience?.setWeather(w);
+  }
+
+  async nextAct(n: number): Promise<void> {
+    const make = ACTS[n];
+    if (!make) {
+      console.error(`[ch02] no ACT ${n}`);
+      return;
+    }
+    this.st.ch02.act = n;
+    this.st.ch02.step = '';
+    this.interactables = [];
+    this.byHit.clear();
+    this.focused = null;
+    this.hud.setPrompt(null);
+    this.act = await make(this.st);
+    this.act.setup(this);
+    this.addDoors();
+    this.collectRayTargets();
+    // no cut between ACTs (룡 2026-12-20: an ACT is a planning unit): the player stays where he is when the
+    // next ACT starts in the same place; only a different zone moves him
+    const at = this.act.spawn();
+    if (at.zone !== this.zoneId) this.enter(at);
+    this.ambience?.setPlace(PLACE[this.zoneId]);
+    this.setObjective();
+    this.act.begin();
+  }
+
+  setPlace(place: AmbiencePlace): void {
+    this.ambience?.setPlace(place);
+  }
+
+  async overlay<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.mode;
+    this.mode = 'panel';
+    this.hud.setCrosshair(false);
+    this.hud.setPrompt(null);
+    this.focused = null;
+    this.player.releaseKeys();
+    this.release();
+    audio.inspectOpen();
+    try {
+      return await fn();
+    } finally {
+      if (!this.disposed) {
+        this.mode = prev === 'event' ? 'event' : 'play';
+        this.hud.setCrosshair(true);
+        void this.relock();
+      }
+    }
+  }
+
+  drive(v: number): void {
+    this.ambience?.setDrive(v);
+  }
+
+  showPanel(p: Panel): Promise<void> {
+    return new Promise((done) => {
+      this.openPanel(p);
+      const close = p.onClose;
+      p.onClose = () => {
+        close();
+        done();
+      };
+    });
+  }
+
+  addEvidence(id: string, at: string): void {
+    if (this.st.evidence.includes(id)) return;
+    this.st.evidence.push(id);
+    this.st.evidenceAt[id] = at;
+    this.hud.notice(t('game.evidenceAdded'), 'evidence');
+  }
+
+  setDone(done: boolean): void {
+    this.mode = done ? 'done' : 'play';
+    this.hud.setCrosshair(!done);
+    this.hud.setPrompt(null);
+    this.focused = null;
+    this.player.releaseKeys();
+    if (done) this.release();
+    else void this.relock();
+  }
+
+  async run(fn: () => Promise<void>): Promise<void> {
+    const prev = this.mode;
+    const prevLook = this.player.canLook;
+    this.mode = 'event';
+    this.player.canMove = false;
+    this.player.canLook = false;
+    this.player.releaseKeys();
+    try {
+      await fn();
+    } finally {
+      if (!this.disposed) this.player.canLook = prevLook;
+      if (!this.disposed && this.mode === 'event') {
+        this.mode = prev === 'event' ? 'play' : prev;
+        this.player.canMove = true;
+      }
+    }
+  }
+
+  say(lines: Line[]): Promise<boolean> {
+    return this.dialogue.play(lines);
+  }
+
+  async ask(options: { id: string; text: Tx }[]): Promise<string> {
+    // the mouse is needed to pick: free it, and give the look back after
+    this.release();
+    this.hud.setCrosshair(false);
+    this.choice = new Choice(this.stage, options);
+    const id = await this.choice.run();
+    this.choice = null;
+    if (!this.disposed) {
+      this.hud.setCrosshair(true);
+      void this.relock();
+    }
+    return id;
+  }
+
+  wait(ms: number): Promise<void> {
+    return new Promise((done) => this.waiters.push({ at: this.gameTime + ms / 1000, done }));
+  }
+
+  queue(fn: () => Promise<void>): void {
+    this.pending.push(fn);
+  }
+
+  addLog(id: string, notify = true): void {
+    if (this.st.log.includes(id)) return;
+    this.st.log.push(id);
+    if (notify) this.hud.notice(t('game.logAdded'), 'log');
+  }
+
+  setObjective(): void {
+    const o = this.act?.objective();
+    if (!this.hud) return;
+    if (o) this.hud.setObjective(tr(o));
+    else this.hud.clearObjective();
+  }
+
+  // ================================================================ frame
+
+  private frame(dt: number): void {
+    if (this.mode === 'pause') {
+      this.player.suspend();
+      this.cctv.renderStill(this.world.scene, this.player.camera, this.gameTime);
+      return;
+    }
+    this.gameTime += dt;
+    const tt = this.gameTime;
+    if (this.waiters.length) {
+      const due = this.waiters.filter((w) => w.at <= tt);
+      this.waiters = this.waiters.filter((w) => w.at > tt);
+      due.forEach((w) => w.done());
+    }
+    if (this.mode !== 'done') this.playTime += dt;
+    this.player.enabled = this.mode === 'play' || this.mode === 'event';
+    const dock = this.mode !== 'done' ? 1 : 0;
+    if (dock !== this.dockState) {
+      this.dockState = dock;
+      this.hud.setDock(dock > 0, false);
+    }
+    this.player.update(dt);
+    this.updateGear(dt);
+    this.zone.update(dt, tt, this.player.camera.position);
+    this.act.update?.(dt, tt);
+    this.updateFocus();
+    this.runQueue();
+    this.cctv.setShake(Math.sin(tt * 0.7) * 0.0006, Math.cos(tt * 0.53) * 0.0006);
+    this.cctv.render(this.world.scene, this.player.camera, tt, dt);
+  }
+
+  private runQueue(): void {
+    if (this.runningEvent || !this.pending.length || this.mode !== 'play' || this.dialogue.busy) return;
+    const fn = this.pending.shift()!;
+    this.runningEvent = true;
+    void fn().finally(() => {
+      this.runningEvent = false;
+    });
+  }
+
+  private updateGear(dt: number): void {
+    const f = this.st.gear.flashlight;
+    const has = this.hasItem('flashlight');
+    if (has && f.on && this.mode !== 'done') {
+      const before = f.battery;
+      f.battery = Math.max(0, f.battery - dt * GEAR.drainPerSec);
+      if (before >= GEAR.low && f.battery < GEAR.low) this.hud.notice(t('gear.low'), 'log');
+      if (f.battery <= 0) {
+        f.on = false;
+        audio.flashDie();
+      }
+    }
+    const fl = this.world.flashlight;
+    fl.intensity = has && f.on ? 22 * beamLevel(f.battery) : 0;
+    fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
+    const k = settings.get().controls.keys;
+    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });
+  }
+
+  private toggleFlashlight(): void {
+    if (!this.hasItem('flashlight')) return;
+    const f = this.st.gear.flashlight;
+    if (f.on) {
+      f.on = false;
+      audio.flashOff();
+    } else if (f.battery <= 0) audio.flashDead();
+    else {
+      f.on = true;
+      audio.flashOn();
+    }
+  }
+
+  private hasItem(id: string): boolean {
+    return this.st.inventory.some((e) => e.id === id);
+  }
+
+  // ================================================================ interaction
+
+  private collectRayTargets(): void {
+    for (const z of Object.values(this.world.zones)) {
+      const list: THREE.Object3D[] = [];
+      z.L.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = m.material as THREE.Material;
+        if (this.byHit.has(m) || (!mat.transparent && !m.userData.noRay)) list.push(m);
+      });
+      this.rayTargets[z.id] = list;
+    }
+  }
+
+  private updateFocus(): void {
+    let found: Placed | null = null;
+    if (this.mode === 'play' && !this.dialogue.talking) {
+      this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.player.camera);
+      this.raycaster.far = RAY_FAR;
+      const hits = this.raycaster.intersectObjects(this.rayTargets[this.zoneId] ?? [], false);
+      for (const hit of hits) {
+        const it = this.byHit.get(hit.object);
+        if (!shownChain(it ? hit.object.parent : hit.object)) continue;
+        if (it && it.enabled && !it.enabled()) continue;
+        if (it) found = it;
+        break;
+      }
+    }
+    if (found !== this.focused) {
+      this.focused = found;
+      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '');
+    }
+  }
+
+  // ================================================================ input and menus
+
+  onKey(e: KeyboardEvent): boolean {
+    const k = settings.get().controls.keys;
+    if (this.mode === 'done') return true;
+    if (e.code === 'Escape') {
+      if (this.mode === 'play' || this.mode === 'event') this.openPause();
+      return true;
+    }
+    if (this.mode !== 'play' && this.mode !== 'event') return true;
+    if (e.repeat) return e.code === k.interact;
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      this.dialogue.skip();
+      return true;
+    }
+    if (e.code === k.flashlight) {
+      this.toggleFlashlight();
+      return true;
+    }
+    if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
+    if (e.code === k.interact) {
+      this.focused?.onUse();
+      return true;
+    }
+    if (e.code === k.caseBoard) {
+      this.openCase('objectives');
+      return true;
+    }
+    if (e.code === k.notebook) {
+      this.openCase('log');
+      return true;
+    }
+    if (e.code === k.inventory) {
+      this.openInventory();
+      return true;
+    }
+    if (e.code === 'KeyO') {
+      this.hud.peekObjective();
+      return true;
+    }
+    return false;
+  }
+
+  private lockChanged(): void {
+    if (this.disposed) return;
+    const locked = this.player.locked;
+    if (!locked && !this.expectUnlock && this.player.lockDroppedAtOnce()) {
+      this.player.lockUnreliable = true;
+      this.expectUnlock = false;
+      return;
+    }
+    if (!locked && !this.expectUnlock && (this.mode === 'play' || this.mode === 'event')) this.openPause();
+    this.expectUnlock = false;
+  }
+
+  private release(): void {
+    if (this.player.locked) {
+      this.expectUnlock = true;
+      this.player.unlock();
+    }
+  }
+
+  private async relock(): Promise<void> {
+    this.player.regain();
+  }
+
+  private caseSource(): CaseSource {
+    const all = [...EVIDENCE, ...this.act.evidence];
+    const byId = new Map(all.map((e) => [e.id, e]));
+    return {
+      evidence: () => {
+        const defs = [...new Set(this.st.evidence)].map((id) => byId.get(id)).filter((d): d is EvidenceDef => !!d);
+        return [...defs.filter((d) => d.required), ...defs.filter((d) => !d.required)];
+      },
+      allEvidence: () => all,
+      evidenceTotal: all.length,
+      photo: (id) => this.st.photos[id],
+      evidenceAt: (id) => this.st.evidenceAt[id] ?? LOG[id]?.time,
+      related: () => [],
+      log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
+      radio: () => [],
+      objective: () => this.act.objective(),
+      completed: () => this.act.completed(),
+      record: () => this.act.recordSheet?.() ?? null,
+    };
+  }
+
+  private openCase(tab: CaseTab): void {
+    this.openPanel(new CaseFile(this.stage, this.caseSource(), tab));
+  }
+
+  private openInventory(): void {
+    this.openPanel(new Inventory(this.stage, { items: () => this.inventoryItems(), useItem: (id) => this.useItem(id) }));
+  }
+
+  private inventoryItems(): InventoryItem[] {
+    return this.st.inventory
+      .filter((e) => e.id !== 'my_phone')
+      .map((e) => {
+        const d = ITEMS_BY_ID.get(e.id);
+        if (!d) return null;
+        const it: InventoryItem = { id: d.id, name: d.name, summary: d.summary, detail: d.detail, place: d.place, at: e.at, used: e.used, usable: d.use === 'flashlight' || d.use === 'notebook' };
+        if (d.use === 'flashlight') {
+          const g = this.st.gear.flashlight;
+          const pct = batteryPct(g.battery);
+          it.state = g.on ? { ko: `켜짐 · ${pct}%`, en: `On · ${pct}%` } : { ko: `꺼짐 · ${pct}%`, en: `Off · ${pct}%` };
+          it.useLabel = g.on ? { ko: '끄기', en: 'Turn off' } : { ko: '켜기', en: 'Turn on' };
+          it.meter = pct;
+        } else if (d.use === 'notebook') it.useLabel = { ko: '수사 기록 펼치기', en: 'Open the case log' };
+        return it;
+      })
+      .filter((x): x is InventoryItem => x !== null)
+      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id));
+  }
+
+  private useItem(id: string): boolean {
+    const d = ITEMS_BY_ID.get(id);
+    const e = this.st.inventory.find((x) => x.id === id);
+    if (!d || !e) return false;
+    e.used++;
+    if (d.use === 'flashlight') {
+      this.toggleFlashlight();
+      return false;
+    }
+    if (d.use === 'notebook') {
+      this.afterPanel = () => this.openCase('log');
+      return true;
+    }
+    return false;
+  }
+
+  private openPanel(p: Panel): void {
+    const prev = this.mode;
+    this.mode = 'panel';
+    this.hud.setCrosshair(false);
+    this.release();
+    audio.inspectOpen();
+    this.panel = p;
+    p.onClose = () => {
+      this.panel = null;
+      this.mode = prev === 'event' ? 'event' : 'play';
+      this.hud.setCrosshair(true);
+      const next = this.afterPanel;
+      this.afterPanel = null;
+      if (next) next();
+      else void this.relock();
+    };
+    p.open();
+  }
+
+  /** Saving is refused in a talk, a beat, a panel, or whatever the ACT holds closed (C-09); loading and settings stay. */
+  private canSave(prev: ChMode): boolean {
+    return prev === 'play' && !this.dialogue.busy && !this.runningEvent && this.act.canSave();
+  }
+
+  private openPause(): void {
+    if (this.pause && !this.pause.isClosed) return;
+    const prev = this.mode;
+    const saveOk = this.canSave(prev);
+    this.mode = 'pause';
+    this.hud.setCrosshair(false);
+    this.release();
+    this.player.releaseKeys();
+    this.dialogue.pause();
+    this.ambience?.duck(0.25, 0.3);
+    audio.select();
+    this.pause = new PauseMenu(this.stage, {
+      resume: () => {
+        this.pause = null;
+        this.ambience?.duck(1, 0.4);
+        this.dialogue.resume();
+        this.mode = prev === 'event' ? 'event' : 'play';
+        this.hud.setCrosshair(true);
+        void this.relock();
+      },
+      save: (slot) => this.writeSave(slot),
+      canSave: () => saveOk,
+      openCase: () => new CaseFile(this.stage, this.caseSource(), 'objectives'),
+      openSettings: () => new SettingsPanel(this.stage, (s) => this.cctv.renderSizeFor(s)),
+      toTitle: () => {
+        this.pause = null;
+        this.dialogue.cancel();
+        this.onQuit();
+      },
+    });
+    this.pause.open();
+  }
+
+  // ================================================================ saving
+
+  /** CHAPTER 02's save, v3 as it is: the ACT's step and flags; it loads back to the start of that step. */
+  private async writeSave(slot: SlotId): Promise<boolean> {
+    const now = Date.now();
+    const state: GameState = {
+      ...this.st,
+      evidence: [...this.st.evidence],
+      examined: [...this.st.examined],
+      log: [...this.st.log],
+      inventory: this.st.inventory.map((e) => ({ ...e })),
+      evidenceAt: { ...this.st.evidenceAt },
+      flags: { ...this.st.flags },
+      choices: { ...this.st.choices },
+      ch02: { ...this.st.ch02, flags: { ...this.st.ch02.flags }, record: { ...this.st.ch02.record, fields: { ...this.st.ch02.record.fields }, checks: [...this.st.ch02.record.checks] } },
+      chapter: 'ch02',
+      scene: this.act.scene(),
+      player: null,
+    };
+    const existing = slot === this.save.slot ? this.save : null;
+    const rec: SaveRecord = { version: 3, slot, createdAt: existing?.createdAt ?? now, updatedAt: now, playTimeSec: this.playTime, state };
+    await putSave(rec);
+    this.save = rec;
+    return savesArePersistent();
+  }
+}
+
+/** A plain card over the picture (the chapter's name, the ACT's, the time and place) for a few seconds. */
+export async function titleCard(host: ChapterHost, lines: { cls: string; text: string }[], holdMs = 3200): Promise<void> {
+  const el = h('div', { class: 'c2-title' }, lines.map((l) => h('div', { class: l.cls, text: l.text })));
+  host.stage.append(el);
+  host.player.canMove = false;
+  host.player.canLook = false;
+  host.player.releaseKeys();
+  requestAnimationFrame(() => el.classList.add('is-on'));
+  await host.wait(holdMs);
+  el.classList.remove('is-on');
+  await host.wait(1200);
+  el.remove();
+  host.player.canMove = true;
+  host.player.canLook = true;
+}

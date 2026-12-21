@@ -6,7 +6,7 @@ import { Panel } from '../ui/panel';
 import { tr, type Tx } from './text';
 import type { EvidenceDef, LogDef } from './types';
 
-export type CaseTab = 'evidence' | 'log' | 'radio' | 'objectives';
+export type CaseTab = 'evidence' | 'log' | 'radio' | 'objectives' | 'record';
 
 /** One radio transmission as it was heard: when, and its lines with who spoke. */
 export interface RadioEntry {
@@ -39,6 +39,8 @@ export interface CaseSource {
   radio(): RadioEntry[];
   objective(): Tx | null;
   completed(): Tx[];
+  /** CHAPTER 02 on: the filed case record, read only, or null while there is none (no tab then). */
+  record?(): HTMLElement | null;
 }
 
 // the objective comes first: opening the file answers "what am I doing now" before "what have I found"
@@ -80,13 +82,18 @@ export class CaseFile extends Panel {
 
   private renderTabs(): void {
     this.tabsEl.replaceChildren(
-      ...TABS.map((tb) => {
+      ...this.tabs().map((tb) => {
         const el = h('button', { class: `tab${tb.id === this.tab ? ' is-active' : ''}`, type: 'button', role: 'tab', i18n: tb.label });
         el.addEventListener('click', () => this.setTab(tb.id));
         return el;
       }),
     );
     applyI18n(this.tabsEl);
+  }
+
+  /** The tabs this file has: the case record's only once one is filed. */
+  private tabs(): { id: CaseTab; label: StringKey }[] {
+    return this.src.record?.() ? [...TABS, { id: 'record', label: 'case.tab.record' }] : TABS;
   }
 
   private setTab(tab: CaseTab, index = 0): void {
@@ -104,6 +111,7 @@ export class CaseFile extends Panel {
     if (this.tab === 'evidence') this.renderEvidence();
     else if (this.tab === 'log') this.renderLog();
     else if (this.tab === 'radio') this.renderRadio();
+    else if (this.tab === 'record') this.content.replaceChildren(this.src.record?.() ?? h('div'));
     else this.renderObjectives();
   }
 
@@ -334,7 +342,7 @@ export class CaseFile extends Panel {
       return true;
     }
     const n = this.items.length;
-    const order = TABS.map((x) => x.id);
+    const order = this.tabs().map((x) => x.id);
     const cur = order.indexOf(this.tab);
     switch (e.code) {
       case 'ArrowUp':

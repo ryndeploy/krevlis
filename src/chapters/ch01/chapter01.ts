@@ -5,7 +5,7 @@ import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
 import { formatPlayTime, normalizeState, putSave, SLOT_IDS, savesArePersistent, type CallStatus, type GameState, type SaveRecord, type SlotId } from '../../systems/save';
-import { settings } from '../../systems/settings';
+import { keyLabel, settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
 import { GEAR, batteryPct, batteryStage, beamLevel, cannotCharge, chargeStep } from '../../game/gear';
@@ -43,6 +43,10 @@ const RAY_FAR = 2.3;
 const STAIR_DOOR = { x: 0, y: 1.3, z: 12.3 };
 /** Play seconds with the photo objective up and nothing sent before David texts to ask (updatePhotoNudge). */
 const PHOTO_NUDGE_S = 75;
+/** The photo guide (2026-12-20): Aaron's line at this many scene photos (fewer if David needs fewer: the body). */
+const PHOTO_LINE_AT = 3;
+/** Game seconds after that line, unsent, before the second reminder (or stepping out of 307, whichever first). */
+const PHOTO_REMIND_S = 90;
 /** How far small props are turned toward the camera when picked up. */
 const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, photo: 0.05 };
 /**
@@ -98,6 +102,8 @@ export class Chapter01 implements Layer {
   private lastT = 0;
   /** Game time in seconds: it stands still while the game is paused (events, lights and timers run on it). */
   private gameTime = 0;
+  /** Game time at which Ellis's radio plays: set on stepping out of 307 with the scene done (checkTriggers). */
+  private reportAt: number | null = null;
   /** Waits on game time (see wait()); resolved in frame(). */
   private waiters: { at: number; done: () => void }[] = [];
   /** Stops the phone's buzz while it rings; held so a pause can silence it. */
@@ -392,6 +398,7 @@ export class Chapter01 implements Layer {
     this.world.fridge.update(dt);
     this.updateGear(dt);
     this.updatePhotoNudge(dt);
+    this.updatePhotoGuide();
     this.updateLights(dt, t);
     this.dust?.update(dt, this.player.camera, this.world.flashlight, this.world.flashlight.intensity / 22, this.cctv.renderer);
     for (const f of this.world.animate) f(dt);
@@ -538,6 +545,8 @@ export class Chapter01 implements Layer {
   onKey(e: KeyboardEvent): boolean {
     const k = settings.get().controls.keys;
     if (this.mode === 'end') {
+      // with CHAPTER 02 to go on to, ENTER is the card's continue (its own key listener); the rest still leave to the title
+      if (this.onNext && (e.code === 'Enter' || e.code === 'NumpadEnter')) return true;
       if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) void this.finishChapter();
       return true;
     }
@@ -864,6 +873,8 @@ export class Chapter01 implements Layer {
   /** Game time drains the battery while the beam is on (never when off, never while paused: frame() stops first). */
   /** Play seconds since "send the photos to David" became the objective (not saved: a reload starts it over). */
   private photoWait = 0;
+  /** Game time of the second photo reminder; not saved (a load counts the 90 s again). */
+  private photoRemindAt: number | null = null;
 
   /**
    * David's nudge (2026-12-16, user request): the player may not know the photos are meant to be sent. Once the
@@ -875,6 +886,41 @@ export class Chapter01 implements Layer {
     if (!f.photoHint || f.photosSent || f.photoNudge) return;
     this.photoWait += dt;
     if (this.photoWait >= PHOTO_NUDGE_S) f.photoNudge = true;
+  }
+
+  /**
+   * The photo guide (2026-12-20, user request). At the third scene photo (or the body's, if David needs fewer)
+   * Aaron says once that he should send them; then, still unsent after PHOTO_REMIND_S of game time or on stepping
+   * out of 307, the phone buzzes once and the bottom of the screen says which key opens it. Sending cancels both.
+   * Flags: photoLine, photoRemind (ch01 flags, saved). The 90 s count is not saved.
+   */
+  private checkPhotoLine(): void {
+    const f = this.st.flags;
+    if (f.photoLine || f.photosSent) return;
+    // the third photo (proposal approved 2026-12-20: David's 04:22 text is on the phone from the start, so the
+    // line never waits for a text; David strictly needs the body's photo only, but the line keeps to the third)
+    if (Object.keys(this.st.photos).length < PHOTO_LINE_AT) return;
+    f.photoLine = true;
+    this.queue(async () => {
+      if (this.st.flags.photosSent) return;
+      await this.say([{ who: 'self', text: { ko: '증거는 모았으니까, 데이비드한테 보내자.', en: "I've got the evidence. Send it to David." } }]);
+    });
+  }
+
+  private updatePhotoGuide(): void {
+    const f = this.st.flags;
+    if (f.photosSent || f.photoRemind || !f.photoLine) {
+      this.photoRemindAt = null;
+      return;
+    }
+    if (this.photoRemindAt === null) this.photoRemindAt = this.gameTime + PHOTO_REMIND_S;
+    const out = this.player.pos.x > -0.9;
+    if (this.mode !== 'play' || this.runningEvent || this.dialogue.busy) return;
+    if (this.gameTime < this.photoRemindAt && !out) return;
+    f.photoRemind = true;
+    this.photoRemindAt = null;
+    if (vibrate()) audio.phoneBuzz(BUZZ_PATTERNS.message);
+    this.hud.keyHint(`${t('hud.phone')} ${tr({ ko: '열기', en: 'open' })} [${keyLabel(settings.get().controls.keys.phone)}]`, 4000);
   }
 
   private updateGear(dt: number): void {
@@ -1109,16 +1155,16 @@ export class Chapter01 implements Layer {
    * Incoming texts and messenger messages on Aaron's phone, each with its notification key. Only his phone:
    * the victim's phone is evidence and never notifies. Story flags open messages the same way the phone shows them.
    */
-  private inboxKeys(): { key: string; kind: BuzzKind; from: string }[] {
+  private inboxKeys(): { key: string; kind: BuzzKind; from: string; text?: Tx }[] {
     const has = (n: string) => !!this.st.flags[n] || this.st.evidence.includes(n);
-    const out: { key: string; kind: BuzzKind; from: string }[] = [];
+    const out: { key: string; kind: BuzzKind; from: string; text?: Tx }[] = [];
     const lists: [typeof AARON_PHONE.threads, BuzzKind][] = [
       [AARON_PHONE.threads, 'message'],
       [AARON_PHONE.chats, 'chat'],
     ];
     for (const [list, kind] of lists)
       for (const th of list)
-        for (const m of th.msgs) if (m.from !== 'me' && !m.deleted && (!m.flag || has(m.flag))) out.push({ key: `${kind}:${th.id}:${m.day}${m.time}`, kind, from: m.from });
+        for (const m of th.msgs) if (m.from !== 'me' && !m.deleted && (!m.flag || has(m.flag))) out.push({ key: `${kind}:${th.id}:${m.day}${m.time}`, kind, from: m.from, text: m.text });
     return out;
   }
 
@@ -1142,10 +1188,15 @@ export class Chapter01 implements Layer {
     const buzzed = vibrate();
     if (buzzed) audio.phoneBuzz(BUZZ_PATTERNS[last.kind]);
     // in the pocket: a notice says who it is from (with vibration off it comes silently)
-    if (!this.myPhone) {
+    if (!this.myPhone && !(last.from === 'david' && last.text && buzzed)) {
       const who = AARON_PHONE.contacts.find((k) => k.id === last.from);
       const what = t(last.kind === 'chat' ? 'phone.new.chat' : 'phone.new.message');
       this.hud.notice(`${buzzed ? t('phone.buzzing') + ' — ' : ''}${what}${who ? ' · ' + tr(who.name) : ''}`, 'phone');
+    }
+    // David's text: a preview in the corner, his name and its first line (about 3 s, as every notice)
+    else if (!this.myPhone && last.from === 'david' && last.text && buzzed) {
+      const who = AARON_PHONE.contacts.find((k) => k.id === 'david');
+      this.hud.notice(`${who ? tr(who.name) : 'David'}: ${tr(last.text).split('\n')[0]}`, 'phone');
     }
   }
 
@@ -1393,6 +1444,7 @@ export class Chapter01 implements Layer {
     this.st.evidence.push(id);
     this.st.evidenceAt[id] = LOG[id]?.time ?? this.clock();
     this.capturePhoto(id);
+    this.checkPhotoLine();
     audio.pickup();
     this.inspect.markCollected();
     if (LOG[id]) this.addLog(id);
@@ -1647,8 +1699,14 @@ export class Chapter01 implements Layer {
       this.setObjective();
       void this.say(LINES.enter);
     }
-    // out of 307 into the corridor with the scene done, Ellis radios (once)
-    if (!this.st.flags.reported && !this.reportQueued && this.mode === 'play' && !this.runningEvent && !this.dialogue.busy && p.x > -0.9 && this.canLeave()) {
+    // out of 307 into the corridor with the scene done, Ellis radios (once), 2 s of game time after stepping out
+    // (2026-12-20). Back inside 307 before then cancels it; out again counts from 0. Game time stands still while
+    // paused, so the pause menu holds the count. Not saved: a load before the radio counts again on the next exit.
+    const outside = p.x > -0.9;
+    if (!outside || this.st.flags.reported || !this.canLeave()) this.reportAt = null;
+    else if (this.reportAt === null) this.reportAt = this.gameTime + 2;
+    if (this.reportAt !== null && this.gameTime >= this.reportAt && !this.st.flags.reported && !this.reportQueued && this.mode === 'play' && !this.runningEvent && !this.dialogue.busy) {
+      this.reportAt = null;
       this.reportQueued = true;
       this.queue(async () => {
         await this.reportToEllis();

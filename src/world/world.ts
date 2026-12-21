@@ -1,13 +1,24 @@
 import * as THREE from 'three';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
-import { concreteTexture, floorTexture, tileTexture } from '../render/textures';
-import { makeTape, plainPaint, tapeTex } from '../chapters/ch01/props';
+import { floorTexture } from '../render/textures';
+import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
+import { stationMat } from './stationTex';
 import { buildSedan, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
-import { audio } from '../systems/audio';
+import { audio, type Weather } from '../systems/audio';
+import type { Tx } from '../game/text';
+import { setDoorOpen, swingDoors, type SwingDoor } from './tenement/build';
+
+/** A door of the station: its anchor is `door:<id>` in the station's anchors. */
+export interface StationDoor extends SwingDoor {
+  id: string;
+  name: Tx;
+  locked: boolean;
+}
 import { loadAssets } from '../game/assets';
+import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y } from './tenement/exterior';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
@@ -59,6 +70,14 @@ export interface World {
   ride: CarRide;
   /** Opens the briefing-room door (and takes it out of the floor plan). */
   openBriefDoor(): void;
+  /** CHAPTER 02 ACT 02's weather (C-03), at the station only: the car park's fall, the Homicide windows, the sky. Snow is how the station always was. */
+  setStationWeather(w: Weather): void;
+  /** The station's dawn by the story's clock, minutes after midnight (05:15 = 315 .. 07:00 = 420). */
+  setStationTime(minutes: number): void;
+  /** The station's doors (설계안 경찰서): open ones swing about their hinge; locked ones stay shut. Not saved. */
+  stationDoors: StationDoor[];
+  /** Opens or shuts a door; false (nothing happens) when it is locked. */
+  useStationDoor(d: StationDoor): boolean;
   show(id: ZoneId): Zone;
   dispose(): void;
 }
@@ -70,50 +89,6 @@ export const YARD = PLAN_YARD;
 /** Where Ellis stands on the pavement by her car (CHAPTER 02 talks to her there; CHAPTER 01 has her upstairs). */
 export const STREET_ELLIS = { x: MAIN_X - 6.6, z: -3.25 - 3.3 } as const;
 
-
-/** A parked or driven sedan, 4.8 m long along the group's local -Z (its front). */
-function sedan(L: LevelBuilder, color: number, lightbar = false): { g: THREE.Group; bar: THREE.PointLight[] } {
-  const g = new THREE.Group();
-  const body = L.mat({ color, roughness: 0.35, metalness: 0.5 });
-  const glass = L.mat({ color: 0x0b0f12, roughness: 0.1, metalness: 0.6 });
-  const tyre = L.mat({ color: 0x0b0b0b, roughness: 0.9 });
-  const snowMat = L.mat({ color: 0xbfc4c3, roughness: 1 });
-  L.box([-0.92, 0.3, -2.4], [0.92, 0.85, 2.4], body, { parent: g });
-  L.box([-0.82, 0.85, -0.9], [0.82, 1.4, 1.25], glass, { parent: g });
-  L.box([-0.84, 1.4, -0.85], [0.84, 1.46, 1.2], body, { parent: g });
-  L.box([-0.8, 1.46, -0.6], [0.8, 1.5, 1.0], snowMat, { parent: g, shadow: false });
-  L.box([-0.9, 0.85, -2.35], [0.9, 0.88, -1.0], snowMat, { parent: g, shadow: false });
-  for (const [x, z] of [
-    [-0.85, -1.5],
-    [0.85, -1.5],
-    [-0.85, 1.5],
-    [0.85, 1.5],
-  ]) {
-    const w = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 18)), tyre);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(x, 0.33, z);
-    g.add(w);
-  }
-  const tail = L.track(new THREE.MeshBasicMaterial({ color: 0x5a0d0b }));
-  for (const x of [-0.7, 0.7]) L.box([x - 0.16, 0.62, 2.39], [x + 0.16, 0.72, 2.42], tail, { parent: g, shadow: false });
-  const bar: THREE.PointLight[] = [];
-  if (lightbar) {
-    const red = L.track(new THREE.MeshBasicMaterial({ color: 0xff2a20 }));
-    const blue = L.track(new THREE.MeshBasicMaterial({ color: 0x2a55ff }));
-    L.box([-0.6, 1.5, 0.05], [-0.02, 1.62, 0.25], red, { parent: g, shadow: false });
-    L.box([0.02, 1.5, 0.05], [0.6, 1.62, 0.25], blue, { parent: g, shadow: false });
-    for (const [c, x] of [
-      [0xff2a20, -0.4],
-      [0x2a55ff, 0.4],
-    ] as const) {
-      const p = new THREE.PointLight(c, 0, 16, 1.6);
-      p.position.set(x, 1.9, 0.15);
-      g.add(p);
-      bar.push(p);
-    }
-  }
-  return { g, bar };
-}
 
 function lampPost(L: LevelBuilder, parent: THREE.Object3D, x: number, z: number, light: boolean, arm = 1, power = 7): THREE.PointLight | null {
   const pole = L.mat({ color: 0x2a2c2c, roughness: 0.6, metalness: 0.4 });
@@ -299,7 +274,8 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   L.root.add(patrol.g);
   L.colliders.push({ minX: px - 2.5, maxX: px + 2.5, minZ: pz - 1.0, maxZ: pz + 1.0 });
   anchors.patrol = L.proxy([px, 0.9, pz], [4.8, 1.6, 1.9]);
-  const car = sedan(L, 0x2b2f33);
+  // Ellis's unmarked car: the same detailed saloon as the patrol car (2026-12-20: the old box car had no textures)
+  const car = buildSedan(L, { paint: 0x2b2f33, plate: 'GH 4471', snowy: true });
   const [cx, cz] = R(5.2, 5.2);
   car.g.position.set(cx, 0, cz);
   car.g.rotation.y = -Math.PI / 2;
@@ -702,242 +678,879 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
 
 // ------------------------------------------------------------------ Gravehill PD
 
-function buildStation(scene: THREE.Scene, quality: Quality): { zone: Zone; openDoor: () => void } {
+function buildStation(
+  scene: THREE.Scene,
+  quality: Quality,
+): { zone: Zone; openDoor: () => void; setWeather: (w: Weather) => void; setTime: (minutes: number) => void; doors: StationDoor[]; useDoor: (d: StationDoor) => boolean } {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
   const anchors: Record<string, THREE.Object3D> = {};
   const people: Record<string, THREE.Group> = {};
 
-  const lot = L.mat({ map: floorTexture(8, 8, 15), roughness: 0.85, color: 0x7a7d7b });
+  const lot = stationMat(L, 'asphalt', { roughness: 0.9 });
   const snowMat = L.mat({ color: 0xa9aeac, roughness: 1 });
-  const facade = L.mat({ map: concreteTexture(6, 2, 55), roughness: 0.95, color: 0x9a9890 });
-  const wall = L.mat({ map: plainPaint(L, '#8a8c82', 21, 4, 1), roughness: 0.92 });
-  const wall2 = L.mat({ map: plainPaint(L, '#6e7468', 22, 4, 1), roughness: 0.92 });
-  const floor = L.mat({ map: tileTexture(8, 6, 61), roughness: 0.55, color: 0xa7a7a0 });
-  const carpet = L.mat({ map: floorTexture(10, 8, 71), roughness: 0.95, color: 0x5b6266 });
-  const ceil = L.mat({ map: plainPaint(L, '#7d7f78', 23, 4, 4), roughness: 1 });
+  const facade = stationMat(L, 'facade', { roughness: 0.95 });
+  // walls: ivory paint over block, the lower metre light green (설계안 6. 재질)
+  const wall = stationMat(L, 'paint', { low: 0xb4cba8 });
+  const floor = stationMat(L, 'lobby', { roughness: 0.6 });
+  const ceil = stationMat(L, 'ceil', { roughness: 1 });
   const desk = L.mat({ color: 0x4a3c2e, roughness: 0.7 });
   const metal = L.mat({ color: 0x5b5f60, roughness: 0.5, metalness: 0.5 });
   const dark = L.mat({ color: 0x151617, roughness: 0.6 });
   const glass = L.mat({ color: 0x111820, roughness: 0.15, metalness: 0.4 });
-  const H = 3.2;
+  // 2026-12-20 (룡 approved the two-storey design, step ②): the station's own coordinates. The origin is the middle of
+  // the front door's outer sill, +z north (into the building), -x east, y up, metres. Floor x 14..-14, z 0..20.
+  // 1F floor 0 (ceiling 4.5), 2F floor 5.0 (ceiling 9.5), the parapet top 10.9. The lobby (x 4..-4, z 0..9) is open to
+  // 9.5. Locked rooms are empty shells behind locked doors. Walls and doors carry a height band (Collider.yMin/yMax),
+  // so a 1F wall never stops someone upstairs and the other way round.
+  const F2 = 5.0;
+  const H1 = 5.0; // 1F walls run up to the slab (the ceiling hides the top 0.5)
+  const H2 = 4.5;
+  const TOP = 10.9;
+  const lino = stationMat(L, 'lino', { roughness: 0.7 });
+  const doorWood = L.mat({ color: 0x4a3d30, roughness: 0.7 });
+  const doorGlass = L.mat({ color: 0x1a232b, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.45 });
+  const alu = L.mat({ color: 0x8c9092, roughness: 0.4, metalness: 0.7 });
 
-  // ---------------- car park (z 0..22)
-  L.plane(-13, 0, 13, 22, 0, lot);
-  L.surface(-13, 13, 0, 22, 'concrete');
+  // ---------------- the car park and the front yard (설계안 7, 9; step ⑥). The ground outside lies 0.45 m under the
+  // building's floor: three steps of 0.15 and a ramp climb to the wide landing at the front door (floor 0), so
+  // nothing inside the building moves. The lot is z -2..-22 (the snowbank at -24).
+  const G = -0.45;
+  const yard = new THREE.Group();
+  yard.position.y = G;
+  L.root.add(yard);
+  L.plane(-18, -24, 16, 0, G, lot);
+  L.surface(-18, 16, -24, 0, 'concrete');
   const paint = L.track(new THREE.MeshBasicMaterial({ color: 0x6f7270 }));
-  for (let i = -3; i <= 3; i++) {
-    const m = L.box([i * 3 - 0.05, 0.005, 13], [i * 3 + 0.05, 0.01, 18.5], paint, { shadow: false });
+  for (let i = 0; i <= 9; i++) {
+    const x = -14.6 + i * 2.8;
+    if (x > -4 && x < 4) continue; // the drive up to the steps
+    const m = L.box([x - 0.05, 0.005, -15], [x + 0.05, 0.01, -9], paint, { parent: yard, shadow: false });
     m.userData.noRay = true;
   }
-  L.box([-13, 0, 21.4], [13, 0.4, 22], snowMat, { collide: true });
-  L.box([-13, 0, 0.1], [-2.2, 0.12, 0.6], snowMat, { shadow: false });
-  L.box([2.2, 0, 0.1], [13, 0.12, 0.6], snowMat, { shadow: false });
-  L.colliders.push({ minX: -13.4, maxX: -13, minZ: 0, maxZ: 22 }, { minX: 13, maxX: 13.4, minZ: 0, maxZ: 22 });
-  lampPost(L, L.root, -7, 10, true, 1);
-  lampPost(L, L.root, 7, 10, true, 1);
-  const car = sedan(L, 0x2b2f33);
-  car.g.position.set(3, 0, 16.4);
-  L.root.add(car.g);
-  L.colliders.push({ minX: 2.05, maxX: 3.95, minZ: 14.0, maxZ: 18.8 });
-  const parked = sedan(L, 0x1d2126);
-  parked.g.position.set(-6, 0, 15.8);
-  L.root.add(parked.g);
-  L.colliders.push({ minX: -6.95, maxX: -5.05, minZ: 13.4, maxZ: 18.2 });
+  L.box([-18, 0, -24], [16, 0.4, -23.4], snowMat, { parent: yard, collide: true });
+  // the lot's edges: west and east, and from there to the building's corners
+  L.colliders.push(
+    { minX: 16, maxX: 16.4, minZ: -24, maxZ: 0.4 },
+    { minX: -18.4, maxX: -18, minZ: -24, maxZ: 0.4 },
+    { minX: 14.3, maxX: 16, minZ: 0, maxZ: 0.4 },
+    { minX: -18, maxX: -14.3, minZ: 0, maxZ: 0.4 },
+  );
+  for (const [x0, x1] of [
+    [14.3, 16],
+    [-18, -14.3],
+  ])
+    L.box([x0, 0, 0], [x1, 0.5, 0.4], snowMat, { parent: yard, shadow: false });
+  // sodium lamps (12,-5) (-5,-19) (-13,-5); the far one throws the car park's one shadow
+  lampPost(L, yard, 12, -5, true, -1);
+  const farLamp = lampPost(L, yard, -5, -19, true, 1);
+  if (farLamp && L.castShadows) {
+    farLamp.castShadow = true;
+    farLamp.shadow.mapSize.set(512, 512);
+    farLamp.shadow.bias = -0.002;
+  }
+  lampPost(L, yard, -13, -5, true, -1);
+  // Ellis's car (ACT 01 arrives in it) x -6..-8.2, z -14..-9.5; the pool car (ACT 02 leaves in it) x 8..10.2, z -11..-6.5
+  const parked = buildSedan(L, { paint: 0x2b2f33, plate: 'GH 4471', snowy: true });
+  parked.g.position.set(-7.1, 0, -11.75);
+  yard.add(parked.g);
+  L.colliders.push({ minX: -8.2, maxX: -6.0, minZ: -14.15, maxZ: -9.35 });
+  const pool = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12', snowy: true });
+  pool.g.position.set(9.1, 0, -8.75);
+  yard.add(pool.g);
+  L.colliders.push({ minX: 8.0, maxX: 10.2, minZ: -11.15, maxZ: -6.35 });
+  // two patrol cars, their light bars dark (no light of their own)
+  for (const x of [-11.3, -14.1]) {
+    const pc = buildSedan(L, { paint: 0x111214, police: true, plate: x < -12 ? 'GPD 31' : 'GPD 19', snowy: true });
+    pc.g.position.set(x, 0, -11.75);
+    for (const p of pc.bar) p.removeFromParent();
+    yard.add(pc.g);
+    L.colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: -14.15, maxZ: -9.35 });
+  }
   const ellisLot = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, long: true, longHair: true });
-  ellisLot.position.set(1.6, 0, 14.6);
-  ellisLot.rotation.y = Math.atan2(-(4.6 - 1.6), -(15.2 - 14.6));
-  L.root.add(ellisLot);
+  ellisLot.position.set(-5.5, 0, -13.0);
+  ellisLot.rotation.y = Math.PI;
+  yard.add(ellisLot);
   people.ellisLot = ellisLot;
   const sky = new THREE.HemisphereLight(0x2e3a4c, 0x0c0d0e, 0.4);
   L.root.add(sky);
 
-  // ---------------- building shell: front wall at z 0 with the entrance (x -1.1 .. 1.1)
-  L.wallWithGaps('x', 0, -12, 12, [[-1.1, 1.1]], 8, 2.6, facade);
-  const pd = sign(L, 'GRAVEHILL POLICE DEPARTMENT', 6, 0.5, { bg: '#1a1b1a', fg: '#d2cdb8' });
-  pd.position.set(0, 3.4, 0.09);
-  L.root.add(pd);
-  const porch = new THREE.PointLight(0xe9dfc6, 5, 9, 1.4);
-  porch.position.set(0, 2.9, 1.2);
-  L.root.add(porch);
-  // windows along the front, a few lit
-  const lit = L.track(new THREE.MeshBasicMaterial({ color: 0xbdb59a }));
-  for (const x of [-9, -6, -3.5, 3.5, 6, 9]) {
-    const on = x === -6 || x === 6;
-    const m = L.box([x - 0.8, 1.0, 0.07], [x + 0.8, 2.3, 0.09], on ? lit : glass, { shadow: false });
-    m.userData.noRay = true;
-    const m2 = L.box([x - 0.8, 4.4, 0.07], [x + 0.8, 5.6, 0.09], x === 3.5 ? lit : glass, { shadow: false });
-    m2.userData.noRay = true;
+  // the landing (x -4..4, z -2..0, floor 0), three steps down to the ground, the ramp on the west side (x 4..5.5,
+  // 1:12, z -0.2 down to -5.6); blue-grey steel rails
+  const steps = L.mat({ color: 0xa7a296, roughness: 0.9 });
+  const railMat = L.mat({ color: 0x55697a, roughness: 0.4, metalness: 0.6 });
+  L.box([-4, G, -2], [4, 0, -0.29], steps); // its back runs 2 cm into the brick, never in the brick's face
+  L.box([-4, G, -2.3], [4, -0.15, -2], steps);
+  L.box([-4, G, -2.6], [4, -0.3, -2.3], steps);
+  // snow along each step's nose
+  for (const [z, y] of [
+    [-2.0, 0],
+    [-2.3, -0.15],
+    [-2.6, -0.3],
+  ])
+    L.box([-4, y - 0.005, z], [4, y + 0.012, z + 0.06], snowMat, { shadow: false });
+  {
+    const len = Math.hypot(5.4, 0.45);
+    const ramp = new THREE.Mesh(L.track(new THREE.BoxGeometry(1.5, 0.1, len)), steps);
+    ramp.position.set(4.78, -0.225 - 0.05, -2.9);
+    ramp.rotation.x = -Math.atan2(0.45, 5.4);
+    ramp.receiveShadow = true;
+    L.root.add(ramp);
+  }
+  const railLine = (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number) => {
+    const a = new THREE.Vector3(x0, y0 + 0.95, z0);
+    const b = new THREE.Vector3(x1, y1 + 0.95, z1);
+    const bar = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 8)), railMat);
+    bar.position.copy(a).add(b).multiplyScalar(0.5);
+    bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    L.root.add(bar);
+    const n = Math.max(2, Math.round(a.distanceTo(b) / 1.2) + 1);
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const x = x0 + (x1 - x0) * t;
+      const z = z0 + (z1 - z0) * t;
+      const y = y0 + (y1 - y0) * t;
+      L.box([x - 0.02, y, z - 0.02], [x + 0.02, y + 0.95, z + 0.02], railMat, { shadow: false });
+    }
+  };
+  // the steps' two hand rails, the landing's east edge, the ramp's two sides
+  railLine(-2.6, -0.6, 0, -2.6, -2.6, -0.3);
+  railLine(2.6, -0.6, 0, 2.6, -2.6, -0.3);
+  railLine(-3.95, -0.4, 0, -3.95, -2.6, -0.3);
+  railLine(5.52, -0.3, 0, 5.52, -5.6, G);
+  // between the landing and the ramp: open from z -1.5 to the piers (-0.62), the way on to the ramp
+  railLine(4.02, -1.5, G * (1.3 / 5.4), 4.02, -5.6, G);
+  L.colliders.push(
+    { minX: -4.05, maxX: -3.85, minZ: -2.65, maxZ: -0.31 },
+    { minX: 5.47, maxX: 5.6, minZ: -5.6, maxZ: -0.31 },
+    { minX: 3.95, maxX: 4.08, minZ: -5.6, maxZ: -1.5 },
+    // the entrance tower's two piers
+    { minX: 2.6, maxX: 4.05, minZ: -0.62, maxZ: -0.31 },
+    { minX: -4.05, maxX: -2.6, minZ: -0.62, maxZ: -0.31 },
+  );
+  /** Height of the ground outside at (x, z): the landing, the steps, the ramp, else the yard. */
+  const yardY = (x: number, z: number): number => {
+    if (x > -4 && x < 4 && z > -2.0) return 0;
+    if (x > -4 && x < 4 && z > -2.3) return -0.15;
+    if (x > -4 && x < 4 && z > -2.6) return -0.3;
+    if (x >= 3.95 && x <= 5.6 && z > -5.6) return G * Math.min(1, Math.max(0, (-0.2 - z) / 5.4));
+    return G;
+  };
+  // planting beds under snow either side of the steps (the flag poles stand in the west one), bare trees in the east
+  const bed = L.mat({ color: 0xb9bebd, roughness: 1 });
+  L.box([5.6, G, -3.2], [13.8, G + 0.3, -0.29], bed, { collide: true });
+  L.box([-13.8, G, -3.2], [-4.05, G + 0.3, -0.29], bed, { collide: true });
+  const bark = L.mat({ color: 0x2d2723, roughness: 1 });
+  for (const [tx, tz, s] of [
+    [-7, -1.8, 1],
+    [-11, -1.6, 0.85],
+  ]) {
+    const trunk = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.08 * s, 0.13 * s, 3.2 * s, 7)), bark);
+    trunk.position.set(tx, G + 0.3 + 1.6 * s, tz);
+    L.root.add(trunk);
+    const r = rng(Math.round(tx * 10));
+    for (let i = 0; i < 9; i++) {
+      const len = (0.8 + r() * 1.0) * s;
+      const br = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.015, 0.045, len, 5)), bark);
+      const a = r() * Math.PI * 2;
+      const tilt = 0.5 + r() * 0.6;
+      const y = G + 0.3 + (1.8 + r() * 1.3) * s;
+      br.position.set(tx + Math.cos(a) * Math.sin(tilt) * len * 0.5, y + Math.cos(tilt) * len * 0.5, tz + Math.sin(a) * Math.sin(tilt) * len * 0.5);
+      br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt)));
+      L.root.add(br);
+    }
+  }
+  // the yard's own street lamp, east of the steps
+  lampPost(L, yard, -3.4, -4.2, true, 1, 5);
+  // flag poles (x 11, 9): the US flag and the city's own (made up: a white hill and a lamp on dark green, GRAVEHILL)
+  const flagTex = (us: boolean) =>
+    canvasTex(L, 256, 160, (c) => {
+      if (us) {
+        for (let i = 0; i < 13; i++) {
+          c.fillStyle = i % 2 ? '#e8e4dc' : '#9b2a2a';
+          c.fillRect(0, (i * 160) / 13, 256, 160 / 13 + 1);
+        }
+        c.fillStyle = '#22305a';
+        c.fillRect(0, 0, 104, 86);
+        c.fillStyle = '#e8e4dc';
+        for (let y = 0; y < 9; y++) for (let x = 0; x < (y % 2 ? 5 : 6); x++) c.fillRect(8 + x * 17 + (y % 2) * 8, 6 + y * 9, 3, 3);
+      } else {
+        c.fillStyle = '#23402f';
+        c.fillRect(0, 0, 256, 160);
+        c.fillStyle = '#e6e2d6';
+        c.beginPath();
+        c.moveTo(30, 120);
+        c.quadraticCurveTo(128, 30, 226, 120);
+        c.closePath();
+        c.fill();
+        c.fillStyle = '#d9b55a';
+        c.fillRect(124, 52, 8, 26);
+        c.fillStyle = '#e6e2d6';
+        c.font = '700 20px "IBM Plex Mono", monospace';
+        c.textAlign = 'center';
+        c.fillText('GRAVEHILL', 128, 148);
+      }
+    });
+  const poleMat = L.mat({ color: 0xb8bcbc, roughness: 0.4, metalness: 0.7 });
+  for (const [px, us] of [
+    [11, true],
+    [9, false],
+  ] as const) {
+    const pole = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.04, 0.06, 8, 8)), poleMat);
+    pole.position.set(px, G + 0.3 + 4, -1.8);
+    L.root.add(pole);
+    const f = new THREE.Mesh(L.track(new THREE.PlaneGeometry(1.6, 1.0, 8, 1)), L.mat({ map: flagTex(us), roughness: 0.9, side: THREE.DoubleSide }));
+    // hanging slack in the still dawn: a little sag
+    const pos = f.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) - ((pos.getX(i) + 0.8) / 1.6) ** 2 * 0.25);
+    f.geometry.computeVertexNormals();
+    f.position.set(px - 0.82, G + 0.3 + 7.4, -1.8);
+    f.rotation.y = Math.PI;
+    L.root.add(f);
   }
 
-  // ---------------- lobby (x -6..6, z -7..0)
-  L.plane(-6, -7, 6, 0, 0, floor);
-  L.plane(-6, -7, 6, 0, H, ceil, true);
-  L.surface(-6, 6, -7, 0, 'tile');
-  L.wall(-6, -7, -6, 0, H, wall);
-  L.wall(6, -7, 6, 0, H, wall);
-  L.wallWithGaps('x', -7, -6, 6, [[-1.1, 1.1]], H, 2.5, wall);
-  // front desk and the sergeant
-  L.box([0.9, 0, -4.4], [5.2, 1.1, -3.8], desk, { collide: true });
-  L.box([0.9, 1.1, -4.5], [5.2, 1.16, -3.7], metal, { shadow: false });
+  /**
+   * A wall on a storey: along x at z = at ('x') or along z at x = at ('z'), from a to b, openings `gaps` (doorH high,
+   * a lintel above), from `base` up `h`. Its collider only blocks a body on that storey.
+   */
+  const W = (axis: 'x' | 'z', at: number, a: number, b: number, gaps: [number, number][], base: number, h: number, mat: THREE.Material = wall, t = 0.14, doorH = 2.1) => {
+    const seg = (p: number, q: number, y0: number, hh: number, col: boolean) => {
+      if (q - p < 0.01 || hh < 0.01) return;
+      const min: [number, number, number] = axis === 'x' ? [p, y0, at - t / 2] : [at - t / 2, y0, p];
+      const max: [number, number, number] = axis === 'x' ? [q, y0 + hh, at + t / 2] : [at + t / 2, y0 + hh, q];
+      const m = L.box(min, max, mat, { shadow: false });
+      m.castShadow = true;
+      // a 1F wall's band ends at the 1F ceiling (4.5), not the slab (5.0): the player's floor height eases toward 5.0
+      // and may sit a hair under it upstairs, where a band to 5.0 would still stop him
+      if (col) L.colliders.push({ minX: min[0], maxX: max[0], minZ: min[2], maxZ: max[2], yMin: y0, yMax: y0 + hh === H1 ? 4.5 : y0 + hh });
+    };
+    let cur = a;
+    for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) {
+      seg(cur, g0, base, h, true);
+      seg(g0, g1, base + doorH, h - doorH, false);
+      cur = g1;
+    }
+    seg(cur, b, base, h, true);
+  };
+
+  // ---------------- the outer walls: brick outside, full height to the parapet (step ⑥ dresses the facade), painted inside
+  // the front: the glass wall's opening x -2.6..2.6 up to 9.5 (the tower's glass fills it)
+  W('x', -0.16, -14.3, 14.3, [[-2.6, 2.6]], 0, TOP, facade, 0.3, 9.5);
+  W('x', 20.16, -14.3, 14.3, [[-1.6, -0.4]], 0, TOP, facade, 0.3);
+  W('z', 14.16, 0, 20, [], 0, TOP, facade, 0.3);
+  W('z', -14.16, 0, 20, [], 0, TOP, facade, 0.3);
+  // the paint inside (no collider of its own: the brick stops the body)
+  const lining = (axis: 'x' | 'z', at: number, a: number, b: number, gaps: [number, number][], base: number, h: number, doorH = 2.1) => {
+    const n = L.colliders.length;
+    W(axis, at, a, b, gaps, base, h, wall, 0.02, doorH);
+    L.colliders.length = n;
+  };
+  lining('x', 0.02, 4, 14, [], 0, H1);
+  lining('x', 0.02, -14, -4, [], 0, H1);
+  lining('x', 0.02, 4, 14, [], F2, H2);
+  lining('x', 0.02, -14, -4, [], F2, H2);
+  lining('x', 0.02, -4, 4, [[-2.6, 2.6]], 0, 9.5, 9.5);
+  lining('x', 19.98, -14, 14, [[-1.6, -0.4]], 0, H1);
+  lining('x', 19.98, -14, 14, [], F2, H2);
+  for (const x of [13.98, -13.98]) {
+    lining('z', x, 0, 20, [], 0, H1);
+    lining('z', x, 0, 20, [], F2, H2);
+  }
+  // ---------------- the facade (설계안 7, step ⑥): dark brick, a light stone base to 0.8, beige stone bands under and
+  // over each floor's windows, a 0.9 parapet to 10.9 capped by stone that stands out 0.15 with snow on it, tall
+  // windows with white frames and a cross bar; the entrance tower of stone over the lobby (x 4..-4, to 13.3) with
+  // its glass wall. Boxes and textures for now: a Blender GLB may replace them (station's own origin and names).
+  {
+    const stone = stationMat(L, 'stone', { roughness: 0.9 });
+    const OUT = 0.31; // the brick's outer face, off each wall line
+    const P = 0.05; // how far a band stands out of the brick
+    /** A band round the building from y0 to y1, standing out `d`; the front leaves out the tower (x -4..4). */
+    const band = (y0: number, y1: number, d: number, m: THREE.Material = stone, tower = true) => {
+      const o = OUT + d;
+      // each band's back runs 2 cm into the brick (I): its back face is never in the brick's face (2026-12-20)
+      const I = 0.02;
+      for (const [a, b] of tower ? [[4, 14.31 + d], [-14.31 - d, -4]] : [[-14.31 - d, 14.31 + d]]) L.box([a, y0, -o], [b, y1, -OUT + I], m, { shadow: false });
+      L.box([-14.31 - d, y0, 20 + OUT - I], [14.31 + d, y1, 20 + o], m, { shadow: false });
+      L.box([14 + OUT - I, y0, -OUT], [14 + o, y1, 20 + OUT], m, { shadow: false });
+      L.box([-14 - o, y0, -OUT], [-14 - OUT + I, y1, 20 + OUT], m, { shadow: false });
+    };
+    band(-0.45, 0.8, 0.03);
+    for (const y of [0.8, 3.35, F2 + 0.8, F2 + 3.35]) band(y, y + 0.18, P);
+    // the parapet's stone coping (out 0.15) and the snow lying on it
+    band(TOP, TOP + 0.14, 0.15, stone, false);
+    band(TOP + 0.14, TOP + 0.2, 0.12, snowMat, false);
+    // windows: 1.2 x 2.35 at x ±6.5, ±9.5, ±12.5 on each floor, the glass by what is inside (dark, lit, the lab's blue)
+    const frame = L.mat({ color: 0xe4e2da, roughness: 0.6 });
+    const dark = L.track(new THREE.MeshBasicMaterial({ color: 0x0e1318 }));
+    const litCool = L.track(new THREE.MeshBasicMaterial({ color: 0x6f7268 }));
+    const litWarm = L.track(new THREE.MeshBasicMaterial({ color: 0x7a6040 }));
+    const lab = L.track(new THREE.MeshBasicMaterial({ color: 0x1c2a34 }));
+    const glassFor = (x: number, up: boolean) => {
+      if (!up) return x < -5 && x > -8 ? lab : dark; // 1F: patrol, the lab, evidence storage (all shut)
+      if (x === 12.5) return litWarm; // the evidence intake's bulb
+      if (x === 6.5 || x === 9.5) return litCool; // the briefing room
+      if (x < -8) return litCool; // the kitchen
+      return dark; // records
+    };
+    for (const fy of [0, F2])
+      for (const x of [6.5, 9.5, 12.5, -6.5, -9.5, -12.5]) {
+        const y0 = fy + 0.98;
+        const y1 = y0 + 2.35;
+        const z = -OUT;
+        const g = L.box([x - 0.6, y0, z - 0.012], [x + 0.6, y1, z - 0.002], glassFor(x, fy > 0), { shadow: false });
+        g.userData.noRay = true;
+        for (const [a, b, c, d] of [
+          [x - 0.66, y0 - 0.04, x - 0.58, y1 + 0.04],
+          [x + 0.58, y0 - 0.04, x + 0.66, y1 + 0.04],
+          [x - 0.66, y0 - 0.04, x + 0.66, y0 + 0.04],
+          [x - 0.66, y1 - 0.04, x + 0.66, y1 + 0.04],
+          [x - 0.03, y0, x + 0.03, y1],
+          [x - 0.6, y0 + 1.45, x + 0.6, y0 + 1.51],
+        ])
+          L.box([a, b, z - 0.05], [c, d, z - 0.01], frame, { shadow: false });
+      }
+    // the entrance tower: two stone piers either side of the glass, stone over it to 13.3, and its own coping
+    const TZ = -0.62;
+    L.box([2.6, -0.45, TZ], [4.05, 13.3, -OUT], stone);
+    L.box([-4.05, -0.45, TZ], [-2.6, 13.3, -OUT], stone);
+    L.box([-2.6, 9.5, TZ], [2.6, 13.3, -OUT], stone);
+    L.box([-4.05, TOP, -OUT], [4.05, 13.3, 9.2], stone);
+    L.box([-4.2, 13.3, TZ - 0.15], [4.2, 13.45, 9.35], stone, { shadow: false });
+    L.box([-4.15, 13.45, TZ - 0.1], [4.15, 13.51, 9.3], snowMat, { shadow: false });
+    // the recess's sides and head (the glass sits back at the door line, z 0)
+    L.box([2.55, 0, TZ], [2.6, 9.5, 0], stone, { shadow: false });
+    L.box([-2.6, 0, TZ], [-2.55, 9.5, 0], stone, { shadow: false });
+    L.box([-2.6, 9.45, TZ], [2.6, 9.5, 0], stone, { shadow: false });
+    // the glass wall: blue-grey steel in a grid, the doors in its foot (the lobby's light shows through)
+    const grid = L.mat({ color: 0x4e6274, roughness: 0.4, metalness: 0.6 });
+    const pane = L.mat({ color: 0x223040, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.28 });
+    for (const [a, b] of [
+      [-2.6, -1],
+      [1, 2.6],
+    ]) {
+      const p = L.box([a, 0, -0.01], [b, 2.4, 0.01], pane, { shadow: false });
+      p.userData.noRay = true;
+      L.colliders.push({ minX: a, maxX: b, minZ: -0.08, maxZ: 0.08, yMin: 0, yMax: 3 });
+    }
+    const up = L.box([-2.6, 2.4, -0.01], [2.6, 9.45, 0.01], pane, { shadow: false });
+    up.userData.noRay = true;
+    for (const x of [-2.6, -1.0, 1.0, 2.6]) L.box([x - 0.04, 0, -0.06], [x + 0.04, 9.45, 0.02], grid, { shadow: false });
+    for (const x of [-1.8, 0, 1.8]) L.box([x - 0.03, 2.4, -0.05], [x + 0.03, 9.45, 0.02], grid, { shadow: false });
+    for (const y of [2.4, 3.9, 5.0, 6.5, 8.0]) L.box([-2.6, y - 0.04, -0.06], [2.6, y + 0.04, 0.02], grid, { shadow: false });
+    // GRAVEHILL / POLICE DEPARTMENT, two lines on the tower's stone (measured to fit: kit.ts sign)
+    // drawn self-lit and dim (as if a floodlight below caught it): unlit at 11 m it sank into the night
+    const pd = sign(L, '', 6.6, 1.5, { bg: '#4f4a3e', fg: '#ddd6c2', lines: ['GRAVEHILL', 'POLICE DEPARTMENT'], glow: true });
+    pd.position.set(0, 11.4, TZ - 0.01);
+    pd.rotation.y = Math.PI;
+    L.root.add(pd);
+    // the tall wall lights either side of the doors, on, warm white
+    const sconce = L.track(new THREE.MeshBasicMaterial({ color: 0xf2e3c4 }));
+    for (const x of [3.3, -3.3]) {
+      L.box([x - 0.1, 1.9, TZ - 0.1], [x + 0.1, 3.3, TZ], L.mat({ color: 0x202224, roughness: 0.5 }), { shadow: false });
+      const s = L.box([x - 0.06, 2.0, TZ - 0.11], [x + 0.06, 3.2, TZ - 0.09], sconce, { shadow: false });
+      s.userData.noRay = true;
+      const p = new THREE.PointLight(0xf2e3c4, 3.5, 7, 1.6);
+      p.position.set(x, 2.6, TZ - 0.5);
+      L.root.add(p);
+    }
+    // the badge on the front wall (x -8): a round seal made for Gravehill, not any real force's
+    const badgeTex = canvasTex(L, 256, 256, (c) => {
+      c.fillStyle = '#1d2128';
+      c.beginPath();
+      c.arc(128, 128, 126, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#b89a55';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(128, 128, 116, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(128, 128, 78, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = '#b89a55';
+      c.font = '700 22px "IBM Plex Mono", monospace';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const ring = (text: string, start: number, dir: number) => {
+        const step = 0.165;
+        [...text].forEach((ch, i) => {
+          const a = start + dir * (i - (text.length - 1) / 2) * step;
+          c.save();
+          c.translate(128 + Math.cos(a) * 97, 128 + Math.sin(a) * 97);
+          c.rotate(a + (dir > 0 ? Math.PI / 2 : -Math.PI / 2));
+          c.fillText(ch, 0, 0);
+          c.restore();
+        });
+      };
+      ring('GRAVEHILL', -Math.PI / 2, 1);
+      ring('POLICE', Math.PI / 2, -1);
+      // a hill and a lamp in the middle
+      c.beginPath();
+      c.moveTo(70, 150);
+      c.quadraticCurveTo(128, 80, 186, 150);
+      c.closePath();
+      c.fill();
+      c.fillRect(124, 92, 8, 40);
+      c.fillRect(116, 86, 24, 8);
+    });
+    const badge = new THREE.Mesh(L.track(new THREE.CircleGeometry(0.75, 40)), L.mat({ map: badgeTex, roughness: 0.5, metalness: 0.3 }));
+    badge.position.set(-8, 2.2, -OUT - 0.04);
+    badge.rotation.y = Math.PI;
+    L.root.add(badge);
+    // small cameras high on the front corners
+    const cam = L.mat({ color: 0xd9d9d4, roughness: 0.5 });
+    for (const x of [14.1, -14.1]) {
+      L.box([x - 0.06, 9.9, -OUT - 0.25], [x + 0.06, 10.0, -OUT], cam, { shadow: false });
+      L.box([x - 0.08, 9.78, -OUT - 0.42], [x + 0.08, 9.92, -OUT - 0.18], cam, { shadow: false });
+    }
+  }
+
+  // ---------------- floors and ceilings
+  L.plane(-4, 0, 4, 9, 0, floor);
+  L.surface(-4, 4, 0, 9, 'tile');
+  for (const [x0, z0, x1, z1] of [
+    [4, 0, 14, 9],
+    [-14, 0, -4, 9],
+    [-14, 9, 14, 20],
+  ]) {
+    L.plane(x0, z0, x1, z1, 0, lino);
+    L.surface(x0, x1, z0, z1, 'tile');
+  }
+  // 1F ceiling (4.5): not over the lobby (open to 9.5) nor the stairwell
+  for (const [x0, z0, x1, z1] of [
+    [4, 0, 14, 11],
+    [-14, 0, -4, 11],
+    [-4, 9, 4, 11],
+    [2.3, 11, 14, 20],
+    [-14, 11, -2.3, 20],
+    [-2.3, 17, 2.3, 20],
+  ])
+    L.plane(x0, z0, x1, z1, 4.5, ceil, true);
+  // 2F floor (5.0): not over the lobby nor the stairwell's flights (the strip z 11..11.5 is the 2F stair landing)
+  for (const [x0, z0, x1, z1] of [
+    [4, 0, 14, 9],
+    [-14, 0, -4, 9],
+    [-14, 9, 14, 11.5],
+    [2.3, 11.5, 14, 20],
+    [-14, 11.5, -2.3, 20],
+    [-2.3, 17, 2.3, 20],
+  ]) {
+    // 3 mm over the slab line: the 1F walls run up to 5.0 exactly, and their tops flickered through the floor as a
+    // white line (2026-12-20). The 1F ceiling under it is drawn once, by the loop above (it was drawn twice here).
+    L.plane(x0, z0, x1, z1, F2 + 0.003, lino);
+  }
+  // the one ceiling piece the loop above leaves out: under the 2F stair landing (z 11..11.5)
+  L.plane(-2.3, 11, 2.3, 11.5, 4.5, ceil, true);
+  // the slab's edge round the lobby void
+  L.box([-4, 4.5, 8.95], [4, F2, 9.0], wall, { shadow: false });
+  // and over the stair: the 2F landing's edge, seen from below as you climb
+  L.box([-2.3, 4.5, 11.45], [2.3, F2, 11.5], wall, { shadow: false });
+  L.plane(-14, 0, 14, 20, 9.5, ceil, true);
+
+  // ---------------- doors (shared swing from the tenement: tenement/build.ts setDoorOpen / swingDoors)
+  // which way each leaf opens (step ④): an 'x' wall's dir -1 swings north (+z), +1 south; a 'z' wall's +1 swings
+  // west (+x), -1 east. Room doors open into the room; the two front pairs open outward (toward the car park).
+  const doors: StationDoor[] = [];
+  /**
+   * A door in a wall: `axis` the wall's run ('x': along x at z = at; 'z': along z at x = at), the opening a..b
+   * (a < b), standing on floor `y`. `dir` is the way the leaf turns (+1 / -1). Double doors hang a leaf at each jamb.
+   */
+  const doorFrame = L.mat({ color: 0x3b4044, roughness: 0.6, metalness: 0.3 });
+  const hingeM = L.mat({ color: 0x8a8c88, roughness: 0.35, metalness: 0.8 });
+  const door = (id: string, name: Tx, axis: 'x' | 'z', at: number, a: number, b: number, o: { locked?: boolean; double?: boolean; glass?: boolean; dir?: 1 | -1; h?: number; y?: number } = {}) => {
+    const h = o.h ?? 2.1;
+    const y = o.y ?? 0;
+    const w = b - a;
+    const leaves: StationDoor['leaves'] = [];
+    const turn = axis === 'x' ? 0 : -Math.PI / 2;
+    const leaf = (hinge: number, len: number, flip: boolean, dir: number) => {
+      const g = new THREE.Group();
+      g.position.set(axis === 'x' ? hinge : at, y, axis === 'x' ? at : hinge);
+      const base = turn + (flip ? Math.PI : 0);
+      g.rotation.y = base;
+      // the leaf fills its opening (a few mm of play): the stops on the frame cover what is left (2026-12-20, light
+      // showed through a 1-2 cm gap and the bare wall end)
+      // a pair meets in the middle with 1 mm between (0.5 mm each), no strip over it: the leaves never overlap
+      const lw = o.double ? len - 0.0005 : len - 0.004;
+      if (o.glass) {
+        L.box([0, 0, -0.025], [0.07, h - 0.01, 0.025], alu, { parent: g, shadow: false });
+        L.box([lw - 0.07, 0, -0.025], [lw, h - 0.01, 0.025], alu, { parent: g, shadow: false });
+        L.box([0.07, 0, -0.025], [lw - 0.07, 0.2, 0.025], alu, { parent: g, shadow: false });
+        L.box([0.07, h - 0.09, -0.025], [lw - 0.07, h - 0.01, 0.025], alu, { parent: g, shadow: false });
+        const pane = L.box([0.07, 0.2, -0.006], [lw - 0.07, h - 0.09, 0.006], doorGlass, { parent: g, shadow: false });
+        pane.userData.noRay = true;
+      } else {
+        L.box([0, 0.005, -0.0225], [lw, h - 0.008, 0.0225], doorWood, { parent: g, shadow: true });
+        for (const zz of [0.06, -0.06]) L.box([lw - 0.17, 1.0, Math.min(zz, zz * 0.4)], [lw - 0.05, 1.03, Math.max(zz, zz * 0.4)], alu, { parent: g, shadow: false });
+      }
+      L.root.add(g);
+      leaves.push({ g, base, dir });
+    };
+    const d0 = o.dir ?? 1;
+    if (o.double) {
+      leaf(a, w / 2, false, d0);
+      leaf(b, w / 2, true, -d0);
+    } else leaf(a, w, false, d0);
+    // the frame (2026-12-20): a lining over the wall's thickness (both jambs and the head), a stop strip on the side the
+    // leaves close against (they overlap it 2 cm, so no light passes round a shut door from any angle), a strip
+    // where two leaves meet, a sill under the 8 mm gap, and three hinges on each leaf's turning axis
+    {
+      const T = 0.15; // a touch over the wall (0.14), so the lining covers its ends
+      const s = axis === 'x' ? d0 : -d0; // the side (along the wall's normal) the leaves close against
+      const P = (u0: number, u1: number, y0: number, y1: number, n0: number, n1: number, m: THREE.Material) =>
+        L.box(axis === 'x' ? [u0, y0, at + n0] : [at + n0, y0, u0], axis === 'x' ? [u1, y1, at + n1] : [at + n1, y1, u1], m, { shadow: false });
+      const frameM = o.glass ? alu : doorFrame;
+      // the lining lies over the wall's end faces and 3 mm proud of them (never in the same plane as the wall)
+      const k = 0.02, e = 0.003;
+      if (h >= 1.5) {
+        P(a - k, a + e, y, y + h + k, -T / 2, T / 2, frameM);
+        P(b - e, b + k, y, y + h + k, -T / 2, T / 2, frameM);
+        P(a - k, b + k, y + h - e, y + h + k, -T / 2, T / 2, frameM);
+      }
+      // stops: 2.5 cm into the opening, between the leaf's face and 4 cm out
+      const n0 = s > 0 ? 0.0235 : -0.045, n1 = s > 0 ? 0.045 : -0.0235;
+      P(a, a + 0.025, y, y + h, n0, n1, frameM);
+      P(b - 0.025, b, y, y + h, n0, n1, frameM);
+      P(a, b, y + h - 0.025, y + h, n0, n1, frameM);
+      // the sill: the 8 mm under the leaves shows a threshold, not the room behind
+      P(a, b, y, y + 0.006, -T / 2, T / 2, frameM);
+      // hinges on the axis each leaf turns about (x = a, and x = b for the second leaf)
+      for (const hx of o.double ? [a, b] : [a])
+        for (const hy of [0.22, h / 2, h - 0.22]) {
+          const hg = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 10)), hingeM);
+          hg.position.set(axis === 'x' ? hx : at, y + hy, axis === 'x' ? at : hx);
+          hg.userData.noRay = true;
+          L.root.add(hg);
+        }
+    }
+    const band = { yMin: y, yMax: y + h };
+    const collider = axis === 'x' ? { minX: a, maxX: b, minZ: at - 0.08, maxZ: at + 0.08, ...band } : { minX: at - 0.08, maxX: at + 0.08, minZ: a, maxZ: b, ...band };
+    L.colliders.push(collider);
+    const c = (a + b) / 2;
+    anchors[`door:${id}`] = L.proxy(axis === 'x' ? [c, y + 1.05, at] : [at, y + 1.05, c], axis === 'x' ? [w, 2.1, 0.24] : [0.24, 2.1, w]);
+    doors.push({ id, name, locked: !!o.locked, open: false, t: 0, leaves, collider });
+  };
+  const up = { y: F2 };
+
+  // ================================================================ 1F
+  // the front: two pairs of glass doors, the outer in the front wall, the inner 2.4 m in (a vestibule between)
+  door('front_out', { ko: '정문', en: 'Front door' }, 'x', 0, -1, 1, { double: true, glass: true, h: 2.4, dir: 1 });
+  // the vestibule, x 2..-2 (설계안 lobby addition 2026-12-20), a rubber mat on its floor
+  W('x', 2.4, -2, 2, [[-1, 1]], 0, 2.4, alu, 0.14, 2.4);
+  W('z', -2, 0, 2.4, [], 0, 2.4, glass, 0.06);
+  W('z', 2, 0, 2.4, [], 0, 2.4, glass, 0.06);
+  L.box([-1.7, 0, 0.15], [1.7, 0.012, 2.3], L.mat({ color: 0x161718, roughness: 0.95 }), { shadow: false });
+  door('front_in', { ko: '정문 안쪽 문', en: 'Inner front door' }, 'x', 2.4, -1, 1, { double: true, glass: true, h: 2.4, dir: 1 });
+  door('back', { ko: '뒷문', en: 'Back door' }, 'x', 20, -1.6, -0.4, { locked: true });
+  // behind the back door: a strip of yard and a block wall, so nothing past the door is empty (2026-12-20)
+  L.plane(-15, 20, 15, 24, 0, lot);
+  L.box([-15, 0, 24], [15, 2.2, 24.25], L.mat({ color: 0x55585a, roughness: 0.95 }), { shadow: false });
+  L.box([-2.4, 0, 20.07], [0.4, 0.12, 21.2], L.mat({ color: 0x6b6d6b, roughness: 0.95 }), { shadow: false });
+  // south of the corridor: patrol 14..4, the lobby 4..-4, analysis -4..-9, evidence storage -9..-14
+  // the lobby's west wall (x 4) has the statement room's door at z 3..4
+  W('z', 4, 0, 9, [[3, 4]], 0, H1);
+  for (const x of [-4, -9]) W('z', x, 0, 9, [], 0, H1);
+  // the statement room, x 4..7, z 0..5, cut from the front of the patrol room
+  W('x', 5, 4, 7, [], 0, H1);
+  W('z', 7, 0, 5, [], 0, H1);
+  door('statement', { ko: '진술실', en: 'Statement room' }, 'z', 4, 3, 4, { dir: 1 });
+  W('x', 9, -14, 14, [[-11.5, -10.5], [-7, -6], [2.6, 3.6], [6, 7]], 0, H1);
+  door('patrol', { ko: '순찰팀', en: 'Patrol' }, 'x', 9, 6, 7, { locked: true });
+  door('staff', { ko: '직원 문', en: 'Staff door' }, 'x', 9, 2.6, 3.6, { dir: 1 });
+  door('analysis', { ko: '분석실', en: 'Lab' }, 'x', 9, -7, -6, { locked: true });
+  door('evidence', { ko: '증거 보관실', en: 'Evidence storage' }, 'x', 9, -11.5, -10.5, { locked: true });
+  // north of the corridor: interview / observation 14..9, men 9..6.5, women 6.5..4, janitor 4..2.3, the stairwell
+  // 2.3..-2.3 (open), the lift -2.3..-4.5 (doors only), holding -4.5..-14
+  W('x', 11, -14, 14, [[-9.2, -8], [-3.9, -2.9], [-2.3, 2.3], [2.65, 3.65], [4.7, 5.7], [7.2, 8.2], [10.5, 11.5]], 0, H1);
+  door('interview', { ko: '면담실', en: 'Interview 1' }, 'x', 11, 10.5, 11.5, { locked: true });
+  door('men', { ko: '남자 화장실', en: "Men's room" }, 'x', 11, 7.2, 8.2, { locked: true });
+  door('women', { ko: '여자 화장실', en: "Women's room" }, 'x', 11, 4.7, 5.7, { locked: true });
+  door('janitor', { ko: '청소함', en: 'Janitor' }, 'x', 11, 2.65, 3.65, { locked: true });
+  door('lift1', { ko: '엘리베이터', en: 'Lift' }, 'x', 11, -3.9, -2.9, { locked: true, double: true });
+  door('holding', { ko: '유치장', en: 'Holding' }, 'x', 11, -9.2, -8, { locked: true });
+  for (const x of [9, 6.5, 4]) W('z', x, 11, 20, [], 0, H1);
+  // interview | observation: a wall with the one-way glass
+  W('x', 16, 9, 14, [[9.6, 12.6], [13, 13.9]], 0, H1, wall, 0.14, 2.1);
+  L.box([9.6, 0, 15.93], [12.6, 1.0, 16.07], wall, { collide: true });
+  const mirror = L.box([9.6, 1.0, 15.99], [12.6, 2.1, 16.01], L.mat({ color: 0x1b2026, roughness: 0.05, metalness: 0.9 }), { collide: true, shadow: false });
+  mirror.userData.noRay = true;
+  door('observation', { ko: '관찰실', en: 'Observation' }, 'x', 16, 13, 13.9, { locked: true });
+  // the lift shaft and the back hall behind the stair (2.3..-4.5, 17..20), holding beyond (its door to the hall locked)
+  W('z', -4.5, 11, 20, [[18, 19]], 0, H1);
+  door('holding_back', { ko: '유치장 문', en: 'Holding door' }, 'z', -4.5, 18, 19, { locked: true });
+  W('x', 13.5, -4.5, -2.3, [], 0, H1);
+  W('z', 2.3, 17, 20, [], 0, H1);
+
+  // ---------------- the stairwell (x 2.3..-2.3, z 11..17): a U stair, 32 risers of 0.156, a mid landing at 2.5.
+  // Flight A (west half) climbs north from 1F's landing, flight B (east half) climbs south to 2F's landing (z 11..11.5).
+  const ST = { land: 11.5, mid: 15.98, end: 17, rise: 2.5, n: 16 };
+  const tread = (ST.mid - ST.land) / ST.n;
+  const stone = L.mat({ color: 0x8d8b84, roughness: 0.85 });
+  const rail = L.mat({ color: 0x4b5a64, roughness: 0.4, metalness: 0.6 });
+  for (const lvl of [0, F2]) {
+    W('z', 2.3, 11, 17, [], lvl, lvl ? H2 : H1);
+    W('z', -2.3, 11, 17, [], lvl, lvl ? H2 : H1);
+  }
+  W('x', 17, -2.3, 2.3, [], 0, H1);
+  W('x', 17, -2.3, 2.3, [], F2, H2);
+  for (let i = 0; i < ST.n; i++) {
+    const top = ((i + 1) * ST.rise) / ST.n;
+    L.box([0.06, top - 0.3, ST.land + i * tread], [2.23, top, ST.land + (i + 1) * tread], stone, { shadow: false });
+    const topB = ST.rise + ((i + 1) * ST.rise) / ST.n;
+    L.box([-2.23, topB - 0.3, ST.mid - (i + 1) * tread], [-0.06, topB, ST.mid - i * tread], stone, { shadow: false });
+  }
+  L.box([-2.23, ST.rise - 0.25, ST.mid], [2.23, ST.rise, ST.end - 0.07], stone, { shadow: false });
+  // the core between the flights, full height: neither flight can be stepped off sideways
+  L.box([-0.06, 0, ST.land], [0.06, F2 + 1.0, ST.mid], wall, { collide: true, shadow: false });
+  // under flight B on 1F: closed off (it rises over the 1F landing)
+  L.box([-2.23, 0, ST.land - 0.02], [-0.06, 4.6, ST.land + 0.02], wall, { shadow: false });
+  L.colliders.push({ minX: -2.3, maxX: -0.06, minZ: ST.land, maxZ: ST.mid - 0.1, yMin: 0, yMax: 2.4 });
+  // 2F: a rail across the open well over flight A
+  L.box([0.06, F2, ST.land - 0.03], [2.23, F2 + 1.05, ST.land + 0.03], rail, { shadow: false });
+  L.colliders.push({ minX: 0.06, maxX: 2.3, minZ: ST.land - 0.05, maxZ: ST.land + 0.05, yMin: 4.0, yMax: F2 + 1.1 });
+  L.surface(-2.3, 2.3, ST.land, ST.end, 'concrete');
+  /** Height the stairwell offers at (x, z), the nearest to y (the floor landings 0 / 5, a flight, the mid landing). */
+  const stairY = (x: number, z: number, y: number): number | null => {
+    if (x > 2.35 || x < -2.35 || z < 11 || z > ST.end + 0.05) return null;
+    let c: number[];
+    if (z <= ST.land) c = [0, F2];
+    else if (z < ST.mid) {
+      const t = (z - ST.land) / (ST.mid - ST.land);
+      c = [x > 0 ? ST.rise * t : ST.rise + ST.rise * (1 - t)];
+    } else c = [ST.rise];
+    return c.reduce((best, v) => (Math.abs(v - y) < Math.abs(best - y) ? v : best));
+  };
+  const floorAt = (x: number, z: number, y: number): number | null => {
+    const s = stairY(x, z, y);
+    if (s !== null) return s;
+    if (z < 0) return yardY(x, z);
+    if (z > 20 || x > 14 || x < -14) return 0;
+    const lvl = y > 2.5 ? F2 : 0;
+    // upstairs, the lobby is a void (its glass rail stops the body first)
+    if (lvl === F2 && z < 9 && x < 4 && x > -4) return null;
+    return lvl;
+  };
+
+  // ================================================================ 2F
+  // south of the corridor: evidence intake 14..10, briefing 10..4, the void over the lobby 4..-4, records -4..-9,
+  // the kitchen -9..-14
+  for (const x of [10, 4, -4, -9]) W('z', x, 0, 9, [], F2, H2);
+  W('x', 9, 4, 14, [[6.8, 8.4], [10.3, 11.1], [11.4, 13]], F2, H2);
+  W('x', 9, -14, -4, [[-12.4, -11.2], [-7, -6]], F2, H2);
+  // the glass rail over the lobby
+  const gl = L.box([-4, F2, 8.97], [4, F2 + 1.1, 9.03], doorGlass, { shadow: false });
+  gl.userData.noRay = true;
+  L.box([-4, F2 + 1.08, 8.94], [4, F2 + 1.14, 9.06], alu, { shadow: false });
+  L.colliders.push({ minX: -4, maxX: 4, minZ: 8.9, maxZ: 9.1, yMin: F2, yMax: F2 + 2 });
+  // the evidence intake window: a counter-height sill and a wire grille in the gap
+  L.box([11.4, F2, 8.9], [13, F2 + 1.0, 9.1], wall, { collide: true });
+  L.colliders[L.colliders.length - 1].yMin = F2;
+  const grille = L.mat({ color: 0x3a3e40, roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.55 });
+  const gr = L.box([11.4, F2 + 1.0, 8.99], [13, F2 + 2.1, 9.01], grille, { shadow: false });
+  gr.userData.noRay = true;
+  L.colliders.push({ minX: 11.4, maxX: 13, minZ: 8.95, maxZ: 9.05, yMin: F2, yMax: F2 + 2.1 });
+  L.box([11.4, F2 + 0.98, 8.8], [13, F2 + 1.03, 9.3], metal);
+  anchors.evidenceWindow = L.proxy([12.2, F2 + 1.3, 9.0], [1.6, 0.8, 0.3]);
+  door('intake_room', { ko: '증거 접수실', en: 'Evidence intake' }, 'x', 9, 10.3, 11.1, { locked: true, ...up });
+  door('briefing', { ko: '브리핑실 문', en: 'Briefing room door' }, 'x', 9, 6.8, 8.4, { locked: true, double: true, dir: 1, ...up });
+  door('records', { ko: '기록 보관실', en: 'Records' }, 'x', 9, -7, -6, { locked: true, ...up });
+  // north of the corridor: Homicide 14..2.3 (the lieutenant's office in its north-west corner), the stairwell, the
+  // lift, the copy room behind the stair, the locker room -4.5..-14
+  W('x', 11, -14, 14, [[-9.2, -8], [-3.9, -2.9], [-2.3, 2.3], [8, 9.2]], F2, H2);
+  door('homicide', { ko: '강력계 문', en: 'Homicide door' }, 'x', 11, 8, 9.2, { dir: -1, ...up });
+  door('lift2', { ko: '엘리베이터', en: 'Lift' }, 'x', 11, -3.9, -2.9, { locked: true, double: true, ...up });
+  door('locker', { ko: '탈의실', en: 'Locker room' }, 'x', 11, -9.2, -8, { locked: true, ...up });
+  W('z', 2.3, 17, 20, [[18, 19.2]], F2, H2);
+  W('z', -4.5, 11, 20, [], F2, H2);
+  W('x', 13.5, -4.5, -2.3, [], F2, H2);
+  // the lieutenant's office (14..10, 15..20): glass to Homicide over a low wall, its door at x 10, z 17..18
+  const glassWall = (axis: 'x' | 'z', at: number, a: number, b: number) => {
+    const lo: [number, number, number] = axis === 'x' ? [a, F2, at - 0.06] : [at - 0.06, F2, a];
+    const hi: [number, number, number] = axis === 'x' ? [b, F2 + 1.0, at + 0.06] : [at + 0.06, F2 + 1.0, b];
+    L.box(lo, hi, wall, { shadow: false });
+    const g = L.box(axis === 'x' ? [a, F2 + 1.0, at - 0.01] : [at - 0.01, F2 + 1.0, a], axis === 'x' ? [b, F2 + 2.4, at + 0.01] : [at + 0.01, F2 + 2.4, b], doorGlass, { shadow: false });
+    g.userData.noRay = true;
+    L.box(axis === 'x' ? [a, F2 + 2.4, at - 0.04] : [at - 0.04, F2 + 2.4, a], axis === 'x' ? [b, F2 + H2, at + 0.04] : [at + 0.04, F2 + H2, b], wall, { shadow: false });
+    L.colliders.push(axis === 'x' ? { minX: a, maxX: b, minZ: at - 0.07, maxZ: at + 0.07, yMin: F2, yMax: F2 + H2 } : { minX: at - 0.07, maxX: at + 0.07, minZ: a, maxZ: b, yMin: F2, yMax: F2 + H2 });
+  };
+  glassWall('x', 15, 10, 14);
+  glassWall('z', 10, 15, 17);
+  glassWall('z', 10, 18, 20);
+  L.box([9.96, F2 + 2.1, 17], [10.04, F2 + H2, 18], wall, { shadow: false });
+  door('lieutenant', { ko: '팀장실 문', en: "Lieutenant's office door" }, 'z', 10, 17, 18, { dir: 1, ...up });
+
+  type Spot = { x: number; y: number; z: number; ry: number; own?: boolean };
+  const stationChairs: Spot[] = [];
+  // the other Blender props (art/blender/props/station_props.py): one list of places per model
+  const officeChairs: Spot[] = [];
+  const deskSpots: Spot[] = [];
+  const lampSpots: Spot[] = [];
+  /** Loads one model and puts a copy at every place; `each` gets each copy once it stands there. */
+  const placeModel = (file: string, spots: Spot[], each?: (o: THREE.Object3D, s: Spot) => void) => {
+    const id = file.replace('.glb', '');
+    void loadAssets([{ id, file, placeholder: false }], {
+      L,
+      anchors: {},
+      focus: {},
+      bind: {
+        [id]: (root) => {
+          spots.forEach((sp, i) => {
+            const c = i === 0 ? root : root.clone();
+            c.position.set(sp.x, sp.y, sp.z);
+            c.rotation.y = sp.ry;
+            if (i > 0) L.root.add(c);
+            c.updateMatrixWorld(true);
+            each?.(c, sp);
+          });
+        },
+      },
+    });
+  };
+  // ---------------- lobby (x 4..-4, z 0..9): the front desk, the sergeant behind it
+  // the counter is front_desk.glb; over its visitor side a bulletproof glass screen 1.2 m tall, a speaking hole in
+  // the middle and a slot under it for papers
+  L.colliders.push({ minX: -2.6, maxX: 2.6, minZ: 6.5, maxZ: 7.5, yMin: 0, yMax: 1.1 });
+  placeModel('front_desk.glb', [{ x: 0, y: 0, z: 7, ry: 0 }]);
+  {
+    const pane = L.mat({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18 });
+    const frameM = L.mat({ color: 0x3a3d40, roughness: 0.4, metalness: 0.6 });
+    for (const [a, b, y0] of [[-2.5, -0.3, 1.1], [0.3, 2.5, 1.1], [-0.3, 0.3, 1.16]] as const) {
+      const g = L.box([a, y0, 6.56], [b, 2.3, 6.58], pane, { shadow: false });
+      g.userData.noRay = true;
+    }
+    for (const x of [-2.52, -0.32, 0.3, 2.5]) L.box([x, 1.1, 6.54], [x + 0.02, 2.32, 6.6], frameM, { shadow: false });
+    L.box([-2.52, 2.3, 6.54], [2.52, 2.34, 6.6], frameM, { shadow: false });
+    const hole = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16)), frameM);
+    hole.rotation.x = Math.PI / 2;
+    hole.position.set(0, 1.55, 6.57);
+    L.root.add(hole);
+  }
+  // the waiting line on the floor at z 5.6
+  {
+    const line = sign(L, 'PLEASE WAIT HERE', 3.0, 0.3, { bg: '#c9a227', fg: '#1b1d1c' });
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(0, 0.006, 5.6);
+    line.userData.noRay = true;
+    L.root.add(line);
+  }
+  // the half door at the desk's west end (z 7, x 2.6..3.8): waist high, it swings north like any other door
+  door('gate', { ko: '반문', en: 'Counter gate' }, 'x', 7, 2.6, 3.8, { h: 1.0, dir: -1 });
   const sarge = figure(L, { coat: 0x1a2232, pants: 0x161a24, hair: 0x5a5148, height: 1.8 });
-  sarge.position.set(3.0, 0, -5.2);
-  sarge.rotation.y = Math.PI;
+  sarge.position.set(0.8, 0, 8.1);
   L.root.add(sarge);
   people.sarge = sarge;
-  anchors.sarge = L.proxy([3.0, 1.1, -5.0], [0.7, 1.9, 0.7]);
+  anchors.sarge = L.proxy([0.8, 1.1, 7.9], [0.7, 1.9, 0.7]);
   anchors.sargeHead = new THREE.Object3D();
-  anchors.sargeHead.position.set(3.0, 1.7, -5.2);
+  anchors.sargeHead.position.set(0.8, 1.7, 8.1);
   L.root.add(anchors.sargeHead);
-  const deskSign = sign(L, 'FRONT DESK', 1.4, 0.26, { bg: '#20221f', fg: '#c9c4ad' });
-  deskSign.position.set(3.05, 2.45, -6.92);
-  L.root.add(deskSign);
-  // benches and a notice board
-  L.box([-5.8, 0, -5.8], [-5.3, 0.46, -1.2], desk, { collide: true });
-  const nb = sign(L, '', 2.0, 1.1, { bg: '#5b4a33', fg: '#d8d2bf', lines: ['MISSING', 'WANTED', 'COMMUNITY'] });
-  nb.rotation.y = Math.PI / 2;
-  nb.position.set(-5.92, 1.6, -3.5);
-  L.root.add(nb);
-  for (const z of [-2, -5]) {
-    const p = new THREE.PointLight(0xe8e6d6, 4.2, 9, 1.4);
-    p.position.set(0, H - 0.3, z);
-    L.root.add(p);
-    const tube = L.track(new THREE.MeshBasicMaterial({ color: 0xdedbc9 }));
-    const m = L.box([-0.7, H - 0.05, z - 0.08], [0.7, H - 0.01, z + 0.08], tube, { shadow: false });
-    m.userData.noRay = true;
-  }
+  L.colliders.push({ minX: 0.45, maxX: 1.15, minZ: 7.75, maxZ: 8.45, yMin: 0, yMax: 2 });
 
-  // ---------------- Homicide bullpen (x -9..9, z -21..-7)
-  L.plane(-9, -21, 9, -7, 0, carpet);
-  L.plane(-9, -21, 9, -7, H, ceil, true);
-  L.surface(-9, 9, -21, -7, 'wood');
-  L.wall(-9, -21, -9, -7, H, wall2);
-  L.wall(9, -21, 9, -7, H, wall2);
-  L.wall(-9, -7, -6, -7, H, wall2);
-  L.wall(6, -7, 9, -7, H, wall2);
-  L.wallWithGaps('x', -21, -9, 9, [[-1.1, 1.1]], H, 2.3, wall2);
-  const hom = sign(L, 'HOMICIDE', 1.4, 0.28, { bg: '#1c1f1d', fg: '#cfcab4' });
-  hom.position.set(0, 2.7, -7.08);
-  hom.rotation.y = Math.PI;
-  L.root.add(hom);
-  const homIn = sign(L, 'HOMICIDE', 1.4, 0.28, { bg: '#1c1f1d', fg: '#cfcab4' });
-  homIn.position.set(0, 2.7, -7.2 + 0.0);
-  L.root.add(homIn);
-  homIn.position.z = -6.92;
-  homIn.rotation.y = 0;
-  // desks: two rows of three
-  const screen = L.track(new THREE.MeshBasicMaterial({ color: 0x2b3a3a }));
-  const makeDesk = (x: number, z: number, own = false) => {
-    L.box([x - 0.8, 0.72, z - 0.42], [x + 0.8, 0.76, z + 0.42], desk);
-    L.box([x - 0.78, 0, z - 0.4], [x - 0.7, 0.72, z + 0.4], desk, { shadow: false });
-    L.box([x + 0.7, 0, z - 0.4], [x + 0.78, 0.72, z + 0.4], desk, { shadow: false });
-    L.box([x + 0.25, 0.05, z - 0.4], [x + 0.7, 0.7, z + 0.35], metal, { shadow: false });
-    L.colliders.push({ minX: x - 0.8, maxX: x + 0.8, minZ: z - 0.42, maxZ: z + 0.42 });
-    L.box([x - 0.25, 0.76, z - 0.35], [x + 0.25, 0.79, z - 0.2], dark, { shadow: false });
-    L.box([x - 0.03, 0.79, z - 0.3], [x + 0.03, 0.98, z - 0.26], dark, { shadow: false });
-    const mon = L.box([x - 0.3, 0.98, z - 0.32], [x + 0.3, 1.34, z - 0.28], dark, { shadow: false });
-    mon.userData.noRay = true;
-    const sc = L.box([x - 0.27, 1.0, z - 0.279], [x + 0.27, 1.32, z - 0.275], own ? L.track(new THREE.MeshBasicMaterial({ color: 0x48655e })) : screen, { shadow: false });
-    sc.userData.noRay = true;
-    sc.rotation.y = 0;
-    // chair (toward +z, where the detective sits)
-    L.box([x - 0.24, 0.42, z + 0.55], [x + 0.24, 0.48, z + 1.0], dark, { shadow: false });
-    L.box([x - 0.24, 0.48, z + 0.96], [x + 0.24, 1.0, z + 1.02], dark, { shadow: false });
-    // paperwork
-    const paper = L.mat({ color: 0xd4cfbd, roughness: 0.9 });
-    L.box([x + 0.25, 0.76, z - 0.1], [x + 0.6, 0.8, z + 0.2], paper, { shadow: false });
-  };
-  // the monitors face +z: the desks' working side is +z
-  for (const x of [-5, 4]) for (const z of [-10.5, -14, -17.5]) makeDesk(x, z, x === 4 && z === -10.5);
-  anchors.mydesk = L.proxy([4, 0.95, -10.5], [1.6, 0.6, 0.9]);
-  anchors.ellisdesk = L.proxy([4, 0.9, -14], [1.6, 0.5, 0.9]);
-  const nameplate = sign(L, 'DET. A. MILLER', 0.42, 0.07, { bg: '#2a2520', fg: '#d6cfb6' });
-  nameplate.position.set(3.3, 0.8, -10.06);
-  nameplate.rotation.x = -0.35;
-  L.root.add(nameplate);
-  const nameplate2 = sign(L, 'DET. ELLIS', 0.42, 0.07, { bg: '#2a2520', fg: '#d6cfb6' });
-  nameplate2.position.set(3.3, 0.8, -13.56);
-  nameplate2.rotation.x = -0.35;
-  L.root.add(nameplate2);
-  // the case board on the west wall
-  const boardTex = canvasTex(L, 1024, 512, (c) => {
-    c.fillStyle = '#d9d8cf';
-    c.fillRect(0, 0, 1024, 512);
-    c.strokeStyle = '#5a5a55';
-    c.lineWidth = 3;
-    for (const x of [256, 512, 768]) {
-      c.beginPath();
-      c.moveTo(x, 20);
-      c.lineTo(x, 492);
-      c.stroke();
-    }
-    c.fillStyle = '#26272a';
-    c.font = '700 34px "IBM Plex Mono", monospace';
-    ['0131-K', '0203-K', '0209-R', '0214-K'].forEach((s, i) => c.fillText(s, 40 + i * 256, 60));
-    const r = rng(9);
-    for (let col = 0; col < 3; col++)
-      for (let i = 0; i < 4; i++) {
-        c.fillStyle = r() < 0.5 ? '#f0e6a8' : '#ffffff';
-        c.fillRect(30 + col * 256 + r() * 60, 100 + i * 95 + r() * 20, 150, 70);
-        c.strokeStyle = '#999';
-        c.strokeRect(30 + col * 256 + r() * 60, 100 + i * 95 + r() * 20, 150, 70);
+  // ---------------- lights (설계안 6, step ⑤): each room's level against Homicide's (1.0 = LUX 9), at most two real
+  // lights a room, the rest lit tubes (MeshBasic) and the sky's hemisphere. Tubes hang 3.2 m over their floor (the
+  // lobby 4.5). Shadows from Homicide's main light only here (the car park's lamp is step ⑥); no flicker.
+  // Locked rooms (patrol, analysis, evidence storage, interview, holding, records, lockers) get no real light: their
+  // doors never open, nothing in them is seen.
+  const LUX = 9;
+  const lamp = (x: number, y: number, z: number, i: number, real = true, color = 0xe8e6d6, shadow = false) => {
+    if (real) {
+      const p = new THREE.PointLight(color, i, 14, 1.3);
+      p.position.set(x, y - 0.2, z);
+      if (shadow && L.castShadows) {
+        p.castShadow = true;
+        p.shadow.mapSize.set(512, 512);
+        p.shadow.bias = -0.002;
       }
-  });
-  const board = new THREE.Mesh(L.track(new THREE.PlaneGeometry(4, 2)), L.mat({ map: boardTex, roughness: 0.6 }));
-  board.rotation.y = Math.PI / 2;
-  board.position.set(-8.92, 1.6, -13.5);
-  L.root.add(board);
-  anchors.board = L.proxy([-8.85, 1.6, -13.5], [0.12, 2, 4]);
-  // coffee corner
-  L.box([-8.9, 0, -20.6], [-7.6, 0.9, -19.2], desk, { collide: true });
-  L.box([-8.6, 0.9, -20.3], [-8.0, 1.35, -19.9], dark, { shadow: false });
-  anchors.coffee = L.proxy([-8.3, 1.1, -20.1], [0.7, 0.6, 0.6]);
-  // windows on the east wall: night
-  const nightWin = L.track(new THREE.MeshBasicMaterial({ color: 0x0e1520 }));
-  for (const z of [-10, -14, -18]) {
-    const m = L.box([8.92, 1.0, z - 1], [8.94, 2.3, z + 1], nightWin, { shadow: false });
-    m.userData.noRay = true;
-  }
-  // fluorescent ceiling
-  for (const [x, z] of [
-    [-4, -10],
-    [4, -10],
-    [-4, -15],
-    [4, -15],
-    [0, -19.5],
-  ]) {
-    const p = new THREE.PointLight(0xe2e6dc, 3.6, 9, 1.4);
-    p.position.set(x, H - 0.3, z);
-    L.root.add(p);
-    const tube = L.track(new THREE.MeshBasicMaterial({ color: 0xdde2d6 }));
-    const m = L.box([x - 0.7, H - 0.05, z - 0.1], [x + 0.7, H - 0.01, z + 0.1], tube, { shadow: false });
-    m.userData.noRay = true;
-  }
+      L.root.add(p);
+    }
+    // the fitting is lamp_pendant.glb, hung on two cables to the ceiling (it floated, 2026-12-20)
+    lampSpots.push({ x, y, z, ry: 0 });
+  };
+  // lobby 0.9 (the tubes hang higher, 4.5), the corridors 0.7 on both floors
+  lamp(0, 4.5, 3.5, 0.9 * LUX);
+  lamp(0, 4.5, 7, 0.7 * LUX);
+  lamp(8, 3.2, 10, 0.7 * LUX);
+  lamp(-8, 3.2, 10, 0.7 * LUX);
+  lamp(0, 3.2, 10, 0, false);
+  lamp(8, F2 + 3.2, 10, 0.7 * LUX);
+  lamp(-8, F2 + 3.2, 10, 0.7 * LUX);
 
-  // ---------------- briefing room (x -6..6, z -30..-21), its door shut until the record is filed
-  L.plane(-6, -30, 6, -21, 0, carpet);
-  L.plane(-6, -30, 6, -21, H, ceil, true);
-  L.surface(-6, 6, -30, -21, 'wood');
-  L.wall(-6, -30, -6, -21, H, wall);
-  L.wall(6, -30, 6, -21, H, wall);
-  L.wall(-6, -30, 6, -30, H, wall);
-  const bsign = sign(L, 'BRIEFING', 1.0, 0.24, { bg: '#1c1f1d', fg: '#cfcab4' });
-  bsign.position.set(0, 2.6, -20.92);
-  L.root.add(bsign);
-  const leafPivot = new THREE.Group();
-  leafPivot.position.set(-1.1, 0, -21);
-  L.box([0, 0, -0.04], [2.2, 2.28, 0.04], L.mat({ color: 0x4a3d30, roughness: 0.7 }), { parent: leafPivot });
-  L.root.add(leafPivot);
-  const doorCollider = { minX: -1.1, maxX: 1.1, minZ: -21.1, maxZ: -20.9 };
-  L.colliders.push(doorCollider);
-  anchors.briefdoor = L.proxy([0, 1.1, -20.85], [2.2, 2.2, 0.2]);
-  // table, chairs, the screen
-  L.box([-1.3, 0.72, -27.2], [1.3, 0.77, -23.4], desk, { collide: true });
-  for (const z of [-26.4, -24.6]) {
-    for (const x of [-1.75, 1.75]) {
-      L.box([x - 0.22, 0.42, z - 0.22], [x + 0.22, 0.47, z + 0.22], dark, { shadow: false });
-      L.box([x + (x < 0 ? -0.24 : 0.2), 0.47, z - 0.22], [x + (x < 0 ? -0.2 : 0.24), 0.95, z + 0.22], dark, { shadow: false });
+  // ---------------- Homicide (2F, x 14..2.3, z 11..20): five desks, 1.8 x 0.8, Aaron's and Ellis's face to face
+  /** A desk centred (x, z) on 2F; `face` +1: its user sits on the south side looking north, -1 the other way. */
+  // every chair in the station: one Blender chair (chair_briefing.glb) per place; ry turns its front (+z) to face
+  // the way the sitter looks. The old seat-and-back boxes are gone (2026-12-20).
+  // four legs under a table top whose underside is at y + 0.72 (the tops were drawn floating, 2026-12-20)
+  const tableLegs = (x0: number, z0: number, x1: number, z1: number, y: number, mat: THREE.Material) => {
+    for (const [lx, lz] of [[x0 + 0.04, z0 + 0.04], [x1 - 0.09, z0 + 0.04], [x0 + 0.04, z1 - 0.09], [x1 - 0.09, z1 - 0.09]])
+      L.box([lx, y, lz], [lx + 0.05, y + 0.72, lz + 0.05], mat, { shadow: false });
+  };
+  const makeDesk = (x: number, z: number, face: 1 | -1, own = false) => {
+    const s = face;
+    const y = F2;
+    L.colliders.push({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.4, maxZ: z + 0.4, yMin: y, yMax: y + 1 });
+    const zf = (v: number) => z + s * v;
+    // the desk, its monitor, keyboard, tower and papers: desk_homicide.glb (the sitter on the -s side)
+    deskSpots.push({ x, y, z, ry: s > 0 ? 0 : Math.PI, own });
+    officeChairs.push({ x, y, z: zf(-0.62), ry: s > 0 ? 0 : Math.PI });
+  };
+  makeDesk(5.5, 13.2, 1, true);
+  makeDesk(8.7, 13.2, 1);
+  makeDesk(11.9, 13.2, 1);
+  makeDesk(5.5, 16.8, -1);
+  makeDesk(8.7, 16.8, -1);
+  anchors.mydesk = L.proxy([5.5, F2 + 0.95, 13.2], [1.8, 0.6, 0.8]);
+  anchors.ellisdesk = L.proxy([5.5, F2 + 0.9, 16.8], [1.8, 0.5, 0.8]);
+  // the case board on the north wall, x 4.5..9.5
+  const boardTex = canvasTex(L, 1024, 246, (c) => {
+    c.fillStyle = '#a88a5c';
+    c.fillRect(0, 0, 1024, 246);
+    const r = rng(9);
+    for (let i = 0; i < 12; i++) {
+      c.fillStyle = r() < 0.5 ? '#f0e6a8' : '#ffffff';
+      c.fillRect(30 + r() * 900, 20 + r() * 160, 80, 55);
+    }
+  });
+  const board = new THREE.Mesh(L.track(new THREE.PlaneGeometry(5, 1.2)), L.mat({ map: boardTex, roughness: 0.8 }));
+  board.rotation.y = Math.PI;
+  board.position.set(7, F2 + 1.6, 19.95);
+  L.root.add(board);
+  placeModel('caseboard.glb', [{ x: 7, y: F2 + 1.6, z: 19.945, ry: Math.PI }]); // its back 1.5 cm off the wall
+  anchors.board = L.proxy([7, F2 + 1.6, 19.88], [5, 1.2, 0.12]);
+  // windows: Homicide's west wall and the north wall east of the board (step ⑤ / ⑥ make them real windows)
+  const nightWin = L.track(new THREE.MeshBasicMaterial({ color: 0x0e1520 }));
+  for (const [a, b, c] of [
+    [13.95, 13.97, 0],
+    [2.6, 4.2, 1],
+  ]) {
+    const m = c ? L.box([a, F2 + 1.0, 19.95], [b, F2 + 3.35, 19.97], nightWin, { shadow: false }) : L.box([a, F2 + 1.0, 12.2], [b, F2 + 3.35, 14.4], nightWin, { shadow: false });
+    m.userData.noRay = true;
+  }
+  // Homicide 1.0: the main light (the one with a shadow) and a second over the far desks
+  lamp(6, F2 + 3.2, 15, LUX, true, 0xe8e6d6, true);
+  lamp(11, F2 + 3.2, 13.5, 0.75 * LUX);
+  // the lieutenant's office 0.55: his desk lamp, warm
+  {
+    const p = new THREE.PointLight(0xffc98a, 0.55 * LUX, 7, 1.6);
+    p.position.set(11.5, F2 + 1.4, 17.75);
+    L.root.add(p);
+  }
+  // the coffee (the kitchen, 2F x -9..-14): a counter on the east wall
+  L.box([-13.9, F2, 1.5], [-13.2, F2 + 0.9, 6.5], desk, { collide: true });
+  L.colliders[L.colliders.length - 1].yMin = F2;
+  L.box([-13.8, F2 + 0.9, 3.7], [-13.3, F2 + 1.35, 4.3], dark, { shadow: false });
+  anchors.coffee = L.proxy([-13.55, F2 + 1.1, 4.0], [0.6, 0.6, 0.7]);
+  lamp(-11.5, F2 + 3.2, 4.5, 0.75 * LUX);
+
+  // ---------------- briefing room (2F, x 10..4, z 0..9): the table, ten chairs; the screen and the whiteboard on the x 9.9 wall
+  // the table: table_meeting.glb (1.4 x 6.0, legs and apron)
+  L.colliders.push({ minX: 6.3, maxX: 7.7, minZ: 1.4, maxZ: 7.4, yMin: F2, yMax: F2 + 1 });
+  placeModel('table_meeting.glb', [{ x: 7, y: F2, z: 4.4, ry: 0 }]);
+  for (const z of [2.0, 3.3, 4.6, 5.9, 7.0]) {
+    // the east row stands at 7.97 (was 8.15): its colliders leave 0.7 m to Helena's spot by the window (2026-12-20)
+    for (const x of [5.85, 7.97]) {
+      const o = x < 7 ? -1 : 1;
+      // the sitter faces the table: +x on the west row, -x on the east row
+      stationChairs.push({ x, y: F2, z, ry: o < 0 ? Math.PI / 2 : -Math.PI / 2 });
     }
   }
   const screenTex = canvasTex(L, 1024, 576, (c) => {
@@ -951,68 +1564,378 @@ function buildStation(scene: THREE.Scene, quality: Quality): { zone: Zone; openD
     c.fillText('WEST TENEMENTS #307', 60, 270);
     c.fillText('REPORTED 04:12', 60, 330);
   });
-  const scr = new THREE.Mesh(L.track(new THREE.PlaneGeometry(3.2, 1.8)), L.track(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })));
-  scr.position.set(0, 1.75, -29.92);
+  const scr = new THREE.Mesh(L.track(new THREE.PlaneGeometry(3.0, 1.7)), L.track(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })));
+  scr.position.set(9.9, F2 + 1.75, 2.6);
+  scr.rotation.y = -Math.PI / 2;
   scr.userData.noRay = true;
   L.root.add(scr);
-  const screenLight = new THREE.PointLight(0x9fc0d0, 2.2, 7, 1.6);
-  screenLight.position.set(0, 1.7, -29);
-  L.root.add(screenLight);
-  const p = new THREE.PointLight(0xe2e6dc, 3.2, 9, 1.4);
-  p.position.set(0, H - 0.3, -25);
-  L.root.add(p);
-  // Helena at the screen, Maya at the table, Ellis by the wall with the coffee
+  // the whiteboard's frame (ACT 01 writes the record on it)
+  const white = L.mat({ color: 0xe6e5dc, roughness: 0.4 });
+  placeModel('whiteboard.glb', [{ x: 9.905, y: F2 + 1.6, z: 6.7, ry: -Math.PI / 2 }]);
+  const wb = L.box([9.87, F2 + 0.85, 5.2], [9.89, F2 + 2.35, 8.2], white, { shadow: false });
+  wb.userData.noRay = true;
+  lamp(7, F2 + 3.2, 2.8, 0.95 * LUX);
+  lamp(7, F2 + 3.2, 6.6, 0.75 * LUX);
+  // evidence intake 0.5: one bare bulb, warm (seen through the grille)
+  {
+    const p = new THREE.PointLight(0xffc98a, 0.5 * LUX, 9, 1.5);
+    p.position.set(12, F2 + 3.0, 5.5);
+    L.root.add(p);
+    const bulb = L.box([11.95, F2 + 3.05, 5.45], [12.05, F2 + 3.15, 5.55], L.track(new THREE.MeshBasicMaterial({ color: 0xffe2b0 })), { shadow: false });
+    bulb.userData.noRay = true;
+  }
+  // the stair's light, over the mid landing
+  lamp(0, 3.2 + ST.rise, 16.4, 0.6 * LUX);
+  // Helena at the screen, Maya at the table, Ellis by the door
   const helena = figure(L, { coat: 0x2a2c30, pants: 0x18191c, hair: 0x6b6158, height: 1.72, longHair: false });
-  helena.position.set(0.6, 0, -28.6);
+  helena.position.set(9.2, F2, 4.4);
+  helena.rotation.y = Math.PI / 2;
   L.root.add(helena);
-  helena.rotation.y = Math.PI;
   people.helena = helena;
   anchors.helenaHead = new THREE.Object3D();
-  anchors.helenaHead.position.set(0.6, 1.64, -28.6);
+  anchors.helenaHead.position.set(9.2, F2 + 1.64, 4.4);
   L.root.add(anchors.helenaHead);
   const maya = figure(L, { coat: 0x4a4f55, pants: 0x202226, hair: 0x120f0e, height: 1.64, seated: true, longHair: true });
-  maya.position.set(-1.75, 0.47, -25.5);
+  maya.position.set(5.85, F2 + 0.47, 5.9);
   maya.rotation.y = -Math.PI / 2;
   L.root.add(maya);
   people.maya = maya;
   const ellisIn = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, long: true, longHair: true });
-  ellisIn.position.set(3.4, 0, -23.2);
-  ellisIn.rotation.y = Math.atan2(-(-1.2), -(-2.4));
+  ellisIn.position.set(4.6, F2, 7.9);
+  ellisIn.rotation.y = -Math.PI / 2 - 0.5;
   L.root.add(ellisIn);
   people.ellisIn = ellisIn;
-  L.colliders.push({ minX: 0.3, maxX: 0.9, minZ: -28.9, maxZ: -28.3 }, { minX: 3.15, maxX: 3.65, minZ: -23.45, maxZ: -22.95 });
+  L.colliders.push({ minX: 8.9, maxX: 9.5, minZ: 4.1, maxZ: 4.7, yMin: F2, yMax: F2 + 2 }, { minX: 4.35, maxX: 4.85, minZ: 7.65, maxZ: 8.15, yMin: F2, yMax: F2 + 2 });
+  // ---------------- signs (설계안 8): over each door at eye height on its own floor, text measured to fit (kit.ts sign)
+  {
+    /** A sign on a wall: along x at z (facing `face` ±z) or along z at x (facing ±x), centred at c, `y` above its floor. */
+    const signAt = (text: string, w: number, axis: 'x' | 'z', at: number, c: number, floorY: number, face: 1 | -1) => {
+      const s = sign(L, text, w, 0.24, { bg: '#1c1f1d', fg: '#cfcab4' });
+      const off = 0.08 * face;
+      if (axis === 'x') {
+        s.position.set(c, floorY + 2.35, at + off);
+        s.rotation.y = face > 0 ? 0 : Math.PI;
+      } else {
+        s.position.set(at + off, floorY + 2.35, c);
+        s.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      L.root.add(s);
+    };
+    // 1F, on the corridor side of its walls (the corridor is z 9..11: south wall faces +z, north wall faces -z)
+    signAt('STAFF ONLY', 1.1, 'x', 9, 3.1, 0, -1);
+    signAt('FRONT DESK', 1.4, 'x', 9, -0.6, 0, -1);
+    signAt('INTERVIEW 1', 1.1, 'x', 11, 11, 0, -1);
+    signAt('MEN', 0.6, 'x', 11, 7.7, 0, -1);
+    signAt('WOMEN', 0.7, 'x', 11, 5.2, 0, -1);
+    signAt('HOLDING', 1.0, 'x', 11, -8.6, 0, -1);
+    signAt('EVIDENCE', 1.0, 'x', 9, -11, 0, 1);
+    // 2F
+    signAt('EVIDENCE', 1.0, 'x', 9, 12.2, F2, 1);
+    signAt('BRIEFING ROOM', 1.3, 'x', 9, 7.6, F2, 1);
+    signAt('RECORDS', 1.0, 'x', 9, -6.5, F2, 1);
+    signAt('HOMICIDE', 1.0, 'x', 11, 8.6, F2, -1);
+  }
+
+  // ---------------- props (설계안 ③): what each room has, as simple shapes (a Blender model may replace them later)
+  {
+    const steel = L.mat({ color: 0x6d7275, roughness: 0.55, metalness: 0.5 });
+    const beige = L.mat({ color: 0xbfb8a2, roughness: 0.8 });
+    const black = L.mat({ color: 0x1a1b1c, roughness: 0.5 });
+    const white = L.mat({ color: 0xe6e5dc, roughness: 0.4 });
+    const folder = L.mat({ color: 0xa48a52, roughness: 0.9 });
+    const box = L.mat({ color: 0x9c8058, roughness: 0.9 });
+    /** A box that blocks only on its own floor. */
+    const solid = (min: [number, number, number], max: [number, number, number], m: THREE.Material, floorY: number) => {
+      L.box(min, max, m);
+      L.colliders.push({ minX: min[0], maxX: max[0], minZ: min[2], maxZ: max[2], yMin: floorY, yMax: floorY + 2 });
+    };
+
+    // lobby: benches on the side walls, a notice board, the wanted posters by the desk
+    // lobby (설계안 lobby addition): the waiting seats on the east wall, two rows of three; on the west wall (x 4)
+    // the payphone, the statement room's door, the notice board and the leaflet rack; the water cooler by the glass
+    L.colliders.push({ minX: -3.93, maxX: -3.25, minZ: 2.4, maxZ: 6.0, yMin: 0, yMax: 0.9 });
+    placeModel('seat_row3.glb', [
+      { x: -3.55, y: 0, z: 3.3, ry: Math.PI / 2 },
+      { x: -3.55, y: 0, z: 5.1, ry: Math.PI / 2 },
+    ]);
+    placeModel('payphone.glb', [{ x: 3.93, y: 1.45, z: 2.45, ry: -Math.PI / 2 }]);
+    placeModel('water_cooler.glb', [{ x: 3.7, y: 0, z: 0.8, ry: -Math.PI / 2 }]);
+    L.colliders.push({ minX: 3.5, maxX: 3.93, minZ: 0.6, maxZ: 1.0, yMin: 0, yMax: 1.4 });
+    const nb = sign(L, '', 1.2, 1.1, { bg: '#5b4a33', fg: '#d8d2bf', lines: ['MISSING', 'WANTED', 'NOTICES'] });
+    nb.rotation.y = -Math.PI / 2;
+    nb.position.set(3.92, 1.6, 5.2);
+    L.root.add(nb);
+    placeModel('leaflet_rack.glb', [{ x: 3.93, y: 1.3, z: 6.1, ry: -Math.PI / 2 }]);
+    const sr = sign(L, 'STATEMENT ROOM', 1.0, 0.18);
+    sr.rotation.y = -Math.PI / 2;
+    sr.position.set(3.92, 2.3, 3.5);
+    L.root.add(sr);
+    // the statement room: a table, three chairs, a plant, tissues, a wall clock; one warm light (0.85)
+    L.colliders.push({ minX: 5.0, maxX: 6.2, minZ: 2.025, maxZ: 2.775, yMin: 0, yMax: 0.8 });
+    placeModel('table_small.glb', [{ x: 5.6, y: 0, z: 2.4, ry: 0 }]);
+    stationChairs.push({ x: 5.6, y: 0, z: 1.75, ry: 0 }, { x: 5.6, y: 0, z: 3.05, ry: Math.PI }, { x: 6.45, y: 0, z: 2.4, ry: -Math.PI / 2 });
+    placeModel('plant_pot.glb', [{ x: 6.6, y: 0, z: 4.55, ry: 0 }]);
+    placeModel('tissue_box.glb', [{ x: 5.3, y: 0.75, z: 2.5, ry: 0.3 }]);
+    placeModel('wall_clock.glb', [{ x: 6.93, y: 2.3, z: 2.4, ry: -Math.PI / 2 }]);
+    lamp(5.5, 3.2, 2.5, 0.85 * LUX, true, 0xffd9a0);
+    const posterMat = L.mat({ color: 0xd8d2bd, roughness: 0.9 });
+    for (const x of [-1.6, -2.4, -3.2]) L.box([x - 0.3, 1.35, 8.9], [x + 0.3, 2.1, 8.92], posterMat, { shadow: false });
+
+    // Homicide (2F): Aaron's desk phone (it rings in ACT 02), folders, filing cabinets on the east wall
+    placeModel('desk_phone.glb', [{ x: 6.18, y: F2 + 0.76, z: 13.05, ry: 0 }]);
+    for (const [x, z] of [
+      [4.95, 13.3],
+      [6.0, 16.7],
+      [8.4, 13.3],
+      [11.6, 13.1],
+    ])
+      L.box([x - 0.16, F2 + 0.76, z - 0.12], [x + 0.16, F2 + 0.8, z + 0.12], folder, { shadow: false });
+    for (const x of [13.35, 12.8]) solid([x, F2, 11.1], [x + 0.55, F2 + 1.32, 11.6], steel, F2);
+    // the lieutenant's office: a desk, a chair, the lamp (warm), blinds half down on the glass
+    solid([11.2, F2 + 0.72, 17.0], [13.0, F2 + 0.77, 18.0], desk, F2);
+    tableLegs(11.2, 17.0, 13.0, 18.0, F2, desk);
+    officeChairs.push({ x: 12.5, y: F2, z: 18.45, ry: Math.PI });
+    L.box([11.45, F2 + 0.77, 17.7], [11.55, F2 + 1.15, 17.8], steel, { shadow: false });
+    const shade = L.track(new THREE.MeshBasicMaterial({ color: 0xe8c890 }));
+    const sh = L.box([11.35, F2 + 1.1, 17.6], [11.65, F2 + 1.25, 17.9], shade, { shadow: false });
+    sh.userData.noRay = true;
+    const blind = L.mat({ color: 0xcfc8b4, roughness: 0.8 });
+    for (let i = 0; i < 8; i++) {
+      const y = F2 + 2.35 - i * 0.08;
+      L.box([10.0, y, 14.93], [14.0, y + 0.02, 14.97], blind, { shadow: false });
+      L.box([9.93, y, 15.0], [9.97, y + 0.02, 17.0], blind, { shadow: false });
+      L.box([9.93, y, 18.0], [9.97, y + 0.02, 20.0], blind, { shadow: false });
+    }
+
+    // the copy room (2F, behind the stair): the copier, a paper shelf
+    solid([-1.6, F2, 19.2], [-0.6, F2 + 1.1, 19.9], beige, F2);
+    L.box([-1.55, F2 + 1.1, 19.25], [-0.65, F2 + 1.16, 19.85], black, { shadow: false });
+    solid([0.4, F2, 19.5], [2.0, F2 + 1.8, 19.9], steel, F2);
+
+    // the kitchen (2F): a fridge, a small table
+    solid([-13.9, F2, 7.0], [-13.2, F2 + 1.75, 7.7], white, F2);
+    solid([-11.8, F2 + 0.72, 3.5], [-10.6, F2 + 0.76, 4.5], beige, F2);
+
+    // evidence intake behind the grille (2F): steel shelves with boxes, a desk under the window
+    for (const x of [13.5, 10.5]) {
+      solid([x - 0.4, F2, 1.0], [x + 0.4, F2 + 2.1, 5.0], steel, F2);
+      for (const y of [0.4, 1.0, 1.6])
+        for (const z of [1.6, 3.0, 4.4]) L.box([x - 0.3, F2 + y, z - 0.5], [x + 0.3, F2 + y + 0.3, z + 0.5], box, { shadow: false });
+    }
+    solid([11.5, F2 + 0.72, 7.6], [12.9, F2 + 0.76, 8.5], desk, F2);
+    tableLegs(11.5, 7.6, 12.9, 8.5, F2, desk);
+
+    // the interview room (1F): the table, two chairs, a ring on the table
+    solid([11.0, 0.72, 13.0], [12.4, 0.76, 13.9], steel, 0);
+    tableLegs(11.0, 13.0, 12.4, 13.9, 0, steel);
+    for (const z of [12.5, 14.4]) {
+      stationChairs.push({ x: 11.7, y: 0, z: z < 13 ? 12.4 : 14.5, ry: z < 13 ? 0 : Math.PI });
+    }
+    L.box([11.65, 0.76, 13.4], [11.75, 0.82, 13.5], steel, { shadow: false });
+
+    // holding (1F, x -4.5..-14): three cells on the north wall behind bars at z 16.5, a bunk in each, the booking desk
+    const bars = L.mat({ color: 0x3e4447, roughness: 0.4, metalness: 0.7 });
+    for (let i = 0; i < 3; i++) {
+      const x0 = -4.5 - (i * 9.5) / 3;
+      const x1 = x0 - 9.5 / 3;
+      if (i < 2) W('z', x1, 16.5, 20, [], 0, 3.0);
+      L.box([x1 + 0.25, 0.4, 18.9], [x0 - 0.25, 0.48, 19.85], steel);
+      for (let b = x1 + 0.12; b < x0; b += 0.14) L.box([b - 0.012, 0, 16.49], [b + 0.012, 2.6, 16.51], bars, { shadow: false });
+      L.box([x1, 2.6, 16.46], [x0, 2.7, 16.54], bars, { shadow: false });
+      L.colliders.push({ minX: x1, maxX: x0, minZ: 16.45, maxZ: 16.55, yMin: 0, yMax: 2.7 });
+    }
+    solid([-9.6, 0, 12.4], [-7.4, 1.05, 13.1], desk, 0);
+  }
   // keeps the brief's people out of sight until it starts
   for (const g of [helena, maya, ellisIn]) g.visible = false;
 
   const fl = snow(L, 800, 14, 7);
   L.root.add(fl.points);
+  // sleet (ACT 02 weather): thin grey streaks falling fast round the eye, off unless the weather is sleet
+  const RAIN_N = 700;
+  const RAIN_S = 14;
+  const RAIN_H = 7;
+  const rainPos = new Float32Array(RAIN_N * 6);
+  for (let i = 0; i < RAIN_N; i++) {
+    const x = (Math.random() - 0.5) * RAIN_S;
+    const y = Math.random() * RAIN_H;
+    const z = (Math.random() - 0.5) * RAIN_S;
+    rainPos.set([x, y, z, x - 0.03, y + 0.32, z], i * 6);
+  }
+  const rainGeo = L.track(new THREE.BufferGeometry());
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, L.track(new THREE.LineBasicMaterial({ color: 0xaeb8c0, transparent: true, opacity: 0.45, depthWrite: false })));
+  rain.frustumCulled = false;
+  rain.userData.noRay = true;
+  rain.visible = false;
+  rain.userData.on = false;
+  L.root.add(rain);
 
-  let open = 0;
-  let opening = false;
   const zone: Zone = {
     id: 'station',
     L,
-    floorAt: null,
+    floorAt,
     anchors,
     people,
     bg: 0x05070a,
     fog: 0x07090b,
     fogDensity: 0.045,
     update(dt, _t, eye) {
-      fl.points.visible = eye.z > -0.5;
-      if (fl.points.visible) fl.update(dt, eye);
-      if (opening && open < 1) {
-        open = Math.min(1, open + dt * 1.2);
-        leafPivot.rotation.y = -open * 1.45;
+      // outside is the car park, south of the front wall (z < 0) since the station plan
+      fl.points.visible = eye.z < 0.5 && !fl.points.userData.off;
+      if (nightWin.map && winFall) nightWin.map.offset.y += dt * winFall;
+      rain.visible = eye.z < 0.5 && rain.userData.on;
+      if (rain.visible) {
+        rain.position.set(eye.x, 0, eye.z);
+        const a = rainGeo.attributes.position as THREE.BufferAttribute;
+        const d = dt * 7.5;
+        for (let i = 0; i < RAIN_N; i++) {
+          let y = a.getY(i * 2) - d * (1 + (i % 5) * 0.08);
+          if (y < 0) y += RAIN_H;
+          const x = a.getX(i * 2);
+          const z = a.getZ(i * 2);
+          a.setXYZ(i * 2, x, y, z);
+          a.setXYZ(i * 2 + 1, x - 0.03, y + 0.32, z);
+        }
+        a.needsUpdate = true;
       }
+      if (fl.points.visible) fl.update(dt, eye);
+      swingDoors(doors, dt);
     },
   };
+  // weather (ACT 02, C-03): what each one changes, the snow as it was being the default
+  const WEATHER: Record<Weather, { fall: Parameters<typeof fl.setStyle>[0]; win: number; sky: number; skyCol: number; fog: number }> = {
+    snow: { fall: {}, win: 0x0e1520, sky: 0.4, skyCol: 0x2e3a4c, fog: 0.045 },
+    sleet: { fall: { fall: 2.2, sway: 0.4, size: 0.8, opacity: 0.8, color: 0xc4ccd2 }, win: 0x0b1118, sky: 0.3, skyCol: 0x26303a, fog: 0.06 },
+    overcast: { fall: { opacity: 0 }, win: 0x2a3036, sky: 0.55, skyCol: 0x4a5058, fog: 0.05 },
+  };
+  // the Homicide windows (ACT 02 only; CHAPTER 01 keeps the plain night glass): what is falling outside, drifting down
+  const winTex = (w: Weather) =>
+    canvasTex(L, 128, 256, (c) => {
+      const r = rng(w === 'snow' ? 3 : 5);
+      const g = c.createLinearGradient(0, 0, 0, 256);
+      if (w === 'overcast') {
+        g.addColorStop(0, '#4c535a');
+        g.addColorStop(1, '#2a3036');
+      } else {
+        g.addColorStop(0, '#141c26');
+        g.addColorStop(1, '#0b1118');
+      }
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 256);
+      if (w === 'snow') {
+        c.fillStyle = 'rgba(220,226,228,0.75)';
+        for (let i = 0; i < 70; i++) {
+          c.beginPath();
+          c.arc(r() * 128, r() * 256, 0.8 + r() * 1.4, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else if (w === 'sleet') {
+        c.strokeStyle = 'rgba(170,184,194,0.55)';
+        c.lineWidth = 1;
+        for (let i = 0; i < 90; i++) {
+          const x = r() * 128;
+          const y = r() * 256;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x - 2, y + 14 + r() * 10);
+          c.stroke();
+        }
+      }
+    });
+  const winMaps: Partial<Record<Weather, THREE.Texture>> = {};
+  let winFall = 0;
+  const setWeather = (w: Weather) => {
+    const k = WEATHER[w];
+    const map = (winMaps[w] ??= winTex(w));
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    nightWin.map = map;
+    nightWin.color.set(0xffffff);
+    nightWin.needsUpdate = true;
+    winFall = w === 'snow' ? 0.04 : w === 'sleet' ? 0.6 : 0;
+    fl.setStyle(k.fall);
+    fl.points.userData.off = w === 'overcast';
+    rain.userData.on = w === 'sleet';
+    skyBase = k;
+    applySky();
+  };
+  /**
+   * The dawn outside the windows (설계안 6): 05:15 #1b2433 to 07:00 #6b7480, by the story's clock. Plain glass (no weather
+   * yet) takes the colour itself; a weather picture is lifted toward it. The sky light rises a little with it.
+   */
+  const SKY0 = new THREE.Color(0x1b2433);
+  const SKY1 = new THREE.Color(0x6b7480);
+  let dawn = 0;
+  let skyBase: { sky: number; skyCol: number } = { sky: 0.4, skyCol: 0x2e3a4c };
+  const applySky = () => {
+    if (nightWin.map) nightWin.color.setScalar(1 + 2.6 * dawn);
+    else nightWin.color.copy(SKY0).lerp(SKY1, dawn);
+    sky.intensity = skyBase.sky * (1 + 0.6 * dawn);
+    sky.color.set(skyBase.skyCol);
+  };
+  const setTime = (minutes: number) => {
+    dawn = Math.min(1, Math.max(0, (minutes - 315) / 105));
+    applySky();
+  };
+  // the Blender model, when assets/models/station.glb exists (stationModel.ts); otherwise all of the above stays
+  void loadAssets([{ id: 'stationChair', file: 'chair_briefing.glb', placeholder: false }], {
+    L,
+    anchors: {},
+    focus: {},
+    bind: {
+      stationChair: (root) => {
+        stationChairs.forEach(({ x, y, z, ry }, i) => {
+          const c = i === 0 ? root : root.clone();
+          c.position.set(x, y, z);
+          c.rotation.y = ry;
+          if (i > 0) L.root.add(c);
+        });
+      },
+    },
+  });
+  // every chair blocks the body (the player walked through them): a box round the seat, 0.44 square for a meeting
+  // chair, 0.5 for an office chair's seat (its star base is wider but low)
+  for (const [list, half] of [[stationChairs, 0.22], [officeChairs, 0.25]] as const)
+    for (const c of list) L.colliders.push({ minX: c.x - half, maxX: c.x + half, minZ: c.z - half, maxZ: c.z + half, yMin: c.y, yMax: c.y + 0.9 });
+  placeModel('chair_office.glb', officeChairs);
+  placeModel('desk_homicide.glb', deskSpots, (o, sp) => {
+    // Aaron's own screen shows his session (green); the rest the dim blue of a locked screen
+    o.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!m.isMesh || !/screen/i.test((m.material as THREE.Material).name)) return;
+      m.material = L.track(new THREE.MeshBasicMaterial({ color: sp.own ? 0x48655e : 0x22343a }));
+      m.userData.noRay = true;
+    });
+  });
+  // each fitting's two cables run up to the ceiling straight above it: the 1F ceiling at 4.5, the 2F one (and the
+  // two-storey lobby and stair hall) at 9.5
+  placeModel('lamp_pendant.glb', lampSpots, (o, sp) => {
+    o.traverse((n) => (n.userData.noRay = true));
+    const len = (sp.y < 4.4 ? 4.5 : 9.5) - sp.y;
+    o.traverse((n) => {
+      // the cable's node sits at its middle (y 0.5 in the model): stretch it, and keep its foot on the fitting
+      if (/cable/i.test(n.name) && n.position.y > 0.2) {
+        n.scale.y = len;
+        n.position.y = len / 2;
+      }
+    });
+  });
+  loadStationModel(L, doors);
   return {
     zone,
+    setWeather,
+    setTime,
+    // the record is filed: the briefing-room door is no longer locked, and swings open
     openDoor: () => {
-      opening = true;
-      const i = L.colliders.indexOf(doorCollider);
-      if (i >= 0) L.colliders.splice(i, 1);
+      const d = doors.find((k) => k.id === 'briefing')!;
+      d.locked = false;
+      setDoorOpen(L.colliders, d, true);
+    },
+    doors,
+    useDoor: (d) => {
+      if (d.locked) return false;
+      setDoorOpen(L.colliders, d, !d.open);
+      return true;
     },
   };
 }
@@ -1082,6 +2005,10 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone): World
       },
     },
     openBriefDoor: station.openDoor,
+    setStationWeather: station.setWeather,
+    setStationTime: station.setTime,
+    stationDoors: station.doors,
+    useStationDoor: station.useDoor,
     show(id) {
       for (const z of Object.values(zones)) z.L.root.visible = z.id === id;
       const z = zones[id];

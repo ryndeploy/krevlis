@@ -73,7 +73,7 @@ export const APPROACH_BUILDING: TenementContents = {
     { date: '02/10', unit: '212', to: { ko: '입주자', en: 'Resident' }, item: { ko: '서류 봉투', en: 'Document envelope' }, signed: true, pen: 'pen' },
     { date: '02/11', unit: '409', to: { ko: '입주자', en: 'Resident' }, item: { ko: '대형 상자', en: 'Large box' }, signed: true, pen: 'gaegu' },
     { date: '02/12', unit: '223', to: { ko: '입주자', en: 'Resident' }, item: { ko: '비닐 포장', en: 'Plastic-wrapped parcel' }, signed: false, pen: 'gamja' },
-    { date: '02/13', unit: '126', to: { ko: '입주자', en: 'Resident' }, item: { ko: '상자 2개', en: '2 boxes' }, signed: false, pen: 'pen' },
+    { date: '02/13', unit: '116', to: { ko: '입주자', en: 'Resident' }, item: { ko: '상자 2개', en: '2 boxes' }, signed: false, pen: 'pen' },
     { date: '02/13', unit: '414', to: { ko: '입주자', en: 'Resident' }, item: { ko: '소형 상자', en: 'Small box' }, signed: false, pen: 'gaegu' },
   ],
   // 룡's choice (2026-12-19): an envelope with no sender, addressed by hand. Looked at only, through the box's door:

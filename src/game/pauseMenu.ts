@@ -9,6 +9,8 @@ import { Panel } from '../ui/panel';
 export interface PauseActions {
   resume(): void;
   save(slot: SlotId): Promise<boolean>;
+  /** False while saving is not allowed (a talk, a ride, a form, a cut scene): only the save entry is greyed out. Left out = always allowed. */
+  canSave?: () => boolean;
   openCase(): Panel;
   openSettings(): Panel;
   toTitle(): void;
@@ -31,7 +33,7 @@ export class PauseMenu implements Layer {
     this.menu = new MenuList(
       [
         { id: 'resume', label: 'pause.resume', onSelect: () => this.close() },
-        { id: 'save', label: 'pause.save', onSelect: () => this.openSub(new SavePanel(this.root, (s) => this.act.save(s))) },
+        { id: 'save', label: 'pause.save', disabled: act.canSave ? !act.canSave() : false, onSelect: () => this.openSub(new SavePanel(this.root, (s) => this.act.save(s))) },
         { id: 'case', label: 'pause.case', onSelect: () => this.openSub(this.act.openCase()) },
         { id: 'settings', label: 'menu.settings', onSelect: () => this.openSub(this.act.openSettings()) },
         { id: 'title', label: 'pause.toTitle', onSelect: () => void this.quit() },

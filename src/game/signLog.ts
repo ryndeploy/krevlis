@@ -31,6 +31,10 @@ export interface SignLogOptions {
   mine: LogRow;
   /** True: nothing to sign (the log looked at again after signing). */
   readOnly?: boolean;
+  /** Another paper on the same sheet (CHAPTER 02 ACT 02's custody form): its title, subtitle and column heads. */
+  title?: Tx;
+  sub?: Tx;
+  cols?: Tx[];
 }
 
 const T = {
@@ -77,7 +81,7 @@ export class SignLog implements Layer {
     private parent: HTMLElement,
     private o: SignLogOptions,
   ) {
-    const head = h('div', { class: 'sgn-row sgn-row--head' }, T.cols.map((c) => h('span', { text: tr(c) })));
+    const head = h('div', { class: 'sgn-row sgn-row--head' }, (o.cols ?? T.cols).map((c) => h('span', { text: tr(c) })));
     const rows = o.rows.map((r) => this.row(r, false));
     const mine = this.row(o.mine, true);
     this.note = h('div', { class: 'sgn-note' });
@@ -94,10 +98,10 @@ export class SignLog implements Layer {
       close.addEventListener('click', () => this.finish(null));
       btns.push(close);
     }
-    this.root = h('div', { class: 'sgn', role: 'dialog', 'aria-label': tr(T.title) }, [
+    this.root = h('div', { class: 'sgn', role: 'dialog', 'aria-label': tr(o.title ?? T.title) }, [
       h('div', { class: 'sgn-paper' }, [
-        h('div', { class: 'sgn-title', text: tr(T.title) }),
-        h('div', { class: 'sgn-sub', text: tr(T.sub) }),
+        h('div', { class: 'sgn-title', text: tr(o.title ?? T.title) }),
+        h('div', { class: 'sgn-sub', text: tr(o.sub ?? T.sub) }),
         (this.table = h('div', { class: 'sgn-table' }, [head, ...rows, mine])),
         this.note,
       ]),

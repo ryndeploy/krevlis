@@ -255,7 +255,8 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     // white front doors and rear doors, both sides, on the flat of the body; the lettering over them
     const lettering = L.track(new THREE.MeshStandardMaterial({ map: doorTex(L, o.plate ? `CAR ${o.plate.slice(-2)}` : 'CAR 27'), transparent: true, roughness: 0.4 }));
     for (const sx of [-1, 1]) {
-      box([sx * HALF_W - 0.004, 0.44, -1.02], [sx * HALF_W + 0.004, 0.93, 0.98], white);
+      // 1 cm proud of the body's flank (it was 4 mm, and the two flickered through each other)
+      box([Math.min(sx * (HALF_W - 0.004), sx * (HALF_W + 0.01)), 0.44, -1.02], [Math.max(sx * (HALF_W - 0.004), sx * (HALF_W + 0.01)), 0.93, 0.98], white);
       const decal = new THREE.Mesh(L.track(new THREE.PlaneGeometry(1.6, 0.6)), lettering);
       decal.position.set(sx * (HALF_W + 0.006), 0.66, -0.02);
       decal.rotation.y = (sx * Math.PI) / 2;

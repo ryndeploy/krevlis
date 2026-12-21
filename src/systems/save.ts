@@ -177,6 +177,9 @@ export interface ExportFile {
   saves: SaveRecord[];
 }
 
+/** The weathers of CHAPTER 02 ACT 02 (C-03). */
+export const WEATHERS = ['snow', 'sleet', 'overcast'] as const;
+
 export function newGameState(): GameState {
   return {
     chapter: 'ch01',
@@ -365,6 +368,11 @@ export async function createNewGame(): Promise<SaveRecord> {
     playTimeSec: 0,
     state: newGameState(),
   };
+  // CHAPTER 02 ACT 02's weather (C-03): picked once, here, when a new game starts; kept in the save's ch02 flags
+  // (v3 as it is), never picked again in this play. Not in newGameState: that is also the base an old save is read
+  // onto, and a pick there would change on every load.
+  const w = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+  record.state.ch02.flags[`weather.${w}`] = true;
   return record;
 }
 

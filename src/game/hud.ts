@@ -155,6 +155,12 @@ export class Hud {
     this.objective.classList.add('is-on', 'is-new');
   }
 
+  /** No objective up (a stretch the story gives none for). */
+  clearObjective(): void {
+    this.objectiveText.textContent = '';
+    this.objective.classList.remove('is-on', 'is-new');
+  }
+
   /** The objective key: with the objective always up, it replays the objective's entrance to draw the eye. */
   peekObjective(): void {
     if (!this.objectiveText.textContent) return;
@@ -264,6 +270,15 @@ export class Hud {
   retireLookHint(): void {
     this.lookHintRetired = true;
     this.lookHint.classList.remove('is-on');
+  }
+
+  /** A control hint at the bottom of the screen (where the look hint sits) for `ms`, e.g. "휴대폰 열기 [R]". */
+  keyHint(text: string, ms = 4000): void {
+    const el = h('div', { class: 'g-look g-keyhint', text });
+    this.root.append(el);
+    requestAnimationFrame(() => el.classList.add('is-on'));
+    window.setTimeout(() => el.classList.remove('is-on'), ms);
+    window.setTimeout(() => el.remove(), ms + 600);
   }
 
   /** Hide crosshair and prompt (inspection, cutscenes). */

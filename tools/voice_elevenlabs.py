@@ -36,7 +36,7 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     'guard': ('IDnQ7bZayM4vuzVVjGRe', 'Christian - Calm Conversational Agent'),
     'sergeant': ('cymHWdiF8WjUCg6vvFxx', 'Vane - Rugged and gravelly'),  # ~99 Hz but gravel, never Noah's smooth flat
     'helena': ('xlicDQTKpL4FQEp0IehJ', 'Autumn - Velvet Authority'),  # alto ~139 Hz, far under Ellis
-    'maya': ('J0KADMibqki6Kui5EyUc', 'Elaris - bright, high, clear'),  # ~254 Hz, over Ellis
+    'maya': ('Gm4V1CcdBcNIc6ixcwHO', 'Clara - mid-to-late twenties'),  # 룡 2026-12-20 (was Elaris J0KADMibqki6Kui5EyUc, too young; maya_01/02)
     'dispatch': ('nT0iFgnNRhAZul92NzCs', 'Ben - Calm, Professional'),  # ~144 Hz, only ever on the radio
 }
 LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
@@ -126,8 +126,24 @@ LINES = {
     'helena_07': "[dryly] Your chain's filed under personal effects. We'll sort it at review.",
     'helena_08': "[dryly] A few things are in the wrong boxes. We'll sort it at review.",
     'helena_09': '[firmly] Ellis, the building and the super. Miller, his job, his life. Not a word to the press.',
+    'helena_10': '[thoughtfully, under her breath] Hmm...',  # before the misfile line, asked for by 룡 2026-12-20, take 1
+    'maya_03': '[confident, matter of fact] Tape and phone are mine. Give me the day.',  # new voice Elisabeth (vuw8rJElcMQRFPMdcL7R), 2026-12-20, take 1
+    'maya_04': "[matter of fact] Tape's mine. CSU brings me the rest.",  # same
+    'helena_11': '[measured, unhurried, letting each assignment land] Ellis... the building and the super. Miller... his job, his life. [firmly] Not a word to the press.',  # 2026-12-20 take 1, replaces helena_09 in ACT 01
+    'maya_05': '[dry, a little tired, matter of fact] Tape and phone are mine. Give me the day.',  # Clara (Gm4V1CcdBcNIc6ixcwHO), 2026-12-20, approved by 룡
+    'maya_06': "[dry, a little tired, matter of fact] Tape's mine. CSU brings me the rest.",  # same
     'aaron_28': '[tired] Got it.',
     'aaron_29': '[tired] Sure.',  # CH.01 lobby: answering the guard before he signs
+    # CHAPTER 02 ACT 01 new script (src/chapters/ch02/act01/data.ts, 2026-12-19): take 1 of 2 via the
+    # ElevenLabs MCP; approved by 룡 in the game, 2026-12-19
+    'aaron_30': "[tired] Whole floor's dark. Breaker's down.",
+    'ellis_23': '[concerned] You sounded off on the radio. You okay?',
+    'aaron_31': "[quietly] Same side. [tired] David checked. We're not related.",
+    'ellis_24': '[softly] …Okay. Get in.',
+    'ellis_25': '[matter of fact] CSU logged a tape recorder from the room.',
+    'aaron_32': "[tired] Just a voice. Could be anyone's.",
+    'aaron_33': '[quietly] [hesitant] For a second it sounded like me.',
+    'ellis_26': '[matter of fact] What you sent me is with David. Ward wants the full write-up before the briefing.',
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at

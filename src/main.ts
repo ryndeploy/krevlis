@@ -101,10 +101,19 @@ async function quitToTitle(chapter: { dispose(): void }): Promise<void> {
 }
 
 /**
- * Starts the chapter a save belongs to. CHAPTER 02 runs only when the build switches it on (config.ts);
- * otherwise every save, a ch02 one included, opens CHAPTER 01 as before.
+ * Starts the chapter a save belongs to. A ch02 save opens CHAPTER 02 (chapters/ch02/chapter.ts, which starts the ACT
+ * the save is at); a VITE_CH02=1 test build keeps opening the older CHAPTER 02 (chapters/ch02/chapter02.ts) instead.
  */
 async function runChapter(rec: SaveRecord): Promise<void> {
+  if (rec.state.chapter === 'ch02' && !CH02_ENABLED) {
+    const { Chapter02Shell } = await import('./chapters/ch02/chapter');
+    const ch2: InstanceType<typeof Chapter02Shell> = new Chapter02Shell(stage, cctv, rec, () => void quitToTitle(ch2));
+    await ch2.start();
+    await sleep(START_HOLD_MS);
+    ch2.begin();
+    await fade(fadeEl, 0, START_FADE_MS);
+    return;
+  }
   if (CH02_ENABLED && rec.state.chapter === 'ch02') {
     // loaded on demand: a build with CHAPTER 02 off drops this branch and the chapter's code with it
     const { Chapter02 } = await import('./chapters/ch02/chapter02');
@@ -140,8 +149,8 @@ async function runChapter(rec: SaveRecord): Promise<void> {
     return;
   }
   // CHAPTER 01 is the playable game; the text prologue was folded into it
-  const onNext = CH02_ENABLED
-    ? (state: GameState, playTimeSec: number) => {
+  // the end card's ENTER continue goes on into CHAPTER 02 (ACT 01 starts in the stairwell inside the third-floor door)
+  const onNext = (state: GameState, playTimeSec: number) => {
         void (async () => {
           await fade(fadeEl, 1, 900);
           chapter.dispose();
@@ -155,8 +164,7 @@ async function runChapter(rec: SaveRecord): Promise<void> {
           };
           await runChapter(next);
         })();
-      }
-    : undefined;
+      };
   const chapter: Chapter01 = new Chapter01(stage, cctv, rec, () => void quitToTitle(chapter), onNext);
   await chapter.start();
   // hold the black a moment after loading, then fade in slowly

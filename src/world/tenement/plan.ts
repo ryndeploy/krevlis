@@ -169,9 +169,19 @@ const SHELL: [string, number, number, number, number][] = [
 ];
 for (const e of EAST) SHELL.push(['C' + (e.k + 3), e.x0, e.x1, 12.55, 19.25], ['D' + (e.k + 3), e.x0, e.x1, 21.35, 27.35]);
 
+/**
+ * Unit numbers (2026-12-20, 룡 확정): no gaps, in the order met walking out of the stairwell — east along the east
+ * corridor, south down the west corridor, back to its north end, then west to the end of the east corridor.
+ * 05-08 stay where CHAPTER 01's 3F has 305, 306, 307, 308 (A2, B1, A1, B2). 2F-4F: 01-24. 1F (no S1, S2, C1, C2:
+ * the lobby and the office) runs 01-20 in the same order.
+ */
 const NUM: Record<string, string> = {
-  A1: '07', A2: '05', B1: '06', B2: '08', B3: '10', B4: '12', C1: '09', C2: '11', C3: '13', C4: '15', C5: '17', C6: '19',
-  C7: '21', C8: '23', D1: '14', D2: '16', D3: '18', D4: '20', D5: '22', D6: '24', D7: '26', D8: '28',
+  S2: '01', D1: '02', S1: '03', B3: '04', A2: '05', B1: '06', A1: '07', B2: '08', B4: '09', C1: '10', C2: '11', D2: '12',
+  C3: '13', D3: '14', C4: '15', D4: '16', C5: '17', D5: '18', C6: '19', D6: '20', C7: '21', D7: '22', C8: '23', D8: '24',
+};
+const NUM_1F: Record<string, string> = {
+  D1: '01', B4: '02', B3: '03', A2: '04', B1: '05', A1: '06', B2: '07', D2: '08', C3: '09', D3: '10', C4: '11', D4: '12',
+  C5: '13', D5: '14', C6: '15', D6: '16', C7: '17', D7: '18', C8: '19', D8: '20',
 };
 const B1_USE: Record<string, string> = {
   A1: '창고 칸 1', A2: '창고 칸 2', B1: '창고 칸 3', B2: '창고 칸 4', B3: '보일러실', B4: '펌프·물탱크실', C1: '쓰레기 집하장',
@@ -204,7 +214,7 @@ function buildFloor(f: FloorId): PlanFloor {
       const kind: RoomKind = id === 'C3' ? 'locked' : id === 'D1' || id === 'D3' || id === 'B3' || id === 'B4' ? 'svc' : 'common';
       rooms.push(room(id, xa, xb, za, zb, kind, B1_USE[id], id === 'C3' ? '잠김' : ''));
     } else {
-      rooms.push(room(id, xa, xb, za, zb, 'unit', n + NUM[id], f === '3F' && id === 'A1' ? '1장' : ''));
+      rooms.push(room(id, xa, xb, za, zb, 'unit', n + (f === '1F' ? NUM_1F : NUM)[id], f === '3F' && id === 'A1' ? '1장' : ''));
     }
   }
 
@@ -221,7 +231,7 @@ function buildFloor(f: FloorId): PlanFloor {
     rooms.push(room('LW2', -17.55, -22.15, 19.25, 19.4, 'wall', ''));
     marks.push(mark(-5.75, -7.9, 16.2, 19.15, '택배 (바닥)'));
     marks.push(mark(-5.75, -6.3, 14.9, 15.7, '수령 대장', 'east'));
-    marks.push(mark(-21.75, -22.1, 17.05, 19.15, '우편함', 'east'));
+    marks.push(mark(-21.75, -22.1, 17.05, 18.79, '우편함', 'east'));
     marks.push(mark(-19.5, -21.7, 18.8, 19.15, '우편함'));
     doors.push(door('dST1', 'z', 14.97, -1.9, -2.7, 'locked'));
     doors.push(door('dOP', 'x', -5.52, 13.2, 13.95, 'staff'));
@@ -236,8 +246,8 @@ function buildFloor(f: FloorId): PlanFloor {
     marks.push(mark(-10.7, -14.6, 9.6, 12.2, '분리수거장 (바깥)'));
   } else {
     // 2F–4F: the south band is two inner units (no windows: their south side meets A2)
-    rooms.push(room('S1', -1.25, -5.6, 12.55, 19.25, 'unit', n + '01'));
-    rooms.push(room('S2', -5.75, -10.3, 12.55, 19.25, 'unit', n + '03'));
+    rooms.push(room('S1', -1.25, -5.6, 12.55, 19.25, 'unit', n + NUM.S1));
+    rooms.push(room('S2', -5.75, -10.3, 12.55, 19.25, 'unit', n + NUM.S2));
     rooms.push(room('C1', -10.45, -16.3, 12.55, 19.25, 'unit', n + NUM.C1));
     doors.push(door('dS1', 'z', 19.32, -2.95, -3.85, 'unit'));
     doors.push(door('dS2', 'z', 19.32, -7.55, -8.45, 'unit'));
@@ -260,7 +270,9 @@ function buildFloor(f: FloorId): PlanFloor {
     const plant = f === 'B1' && e.k === 0; // B1 D3: the plant room's door
     doors.push(door('dD' + (e.k + 3), 'z', 21.28, e.cx + 0.45, e.cx - 0.45, plant ? 'staff' : 'unit', plant ? '설비실' : ''));
   }
-  doors.push(door('fire', 'z', 12.4, -1.1, 1.1, 'fire', '방화문'));
+  // 2F~4F: a 1.1 m single door, as CHAPTER 01's 3F showed it (B1/1F keep the corridor-wide pair)
+  const one = f === '2F' || f === '3F' || f === '4F';
+  doors.push(door('fire', 'z', 12.4, one ? -0.55 : -1.1, one ? 0.55 : 1.1, 'fire', '방화문'));
   doors.push(door('stair', 'z', STAIR.doorZ, STAIR.doorX0, STAIR.doorX1, 'stair'));
   for (const L of LIFTS) doors.push(door(L.door, 'z', LIFT.doorZ, L.doorX0, L.doorX1, 'elev'));
 

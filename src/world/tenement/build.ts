@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { LevelBuilder } from '../../game/level';
 import type { Collider } from '../../game/types';
+import { texAniso } from '../kit';
+import { doorState, type DoorTable } from './units';
 import { concreteTexture, floorTexture, tileTexture } from '../../render/textures';
 import {
   FLOOR_IDS,
@@ -64,6 +66,34 @@ const B1_PLATE: Record<string, string> = {
   D3: 'PLANT ROOM',
 };
 
+/** A hinged door's moving part: what the swing and the collider need (the tenement's doors, the station's). */
+export interface SwingDoor {
+  open: boolean;
+  /** 0 shut .. 1 open, eased toward `open` each frame. */
+  t: number;
+  leaves: { g: THREE.Group; base: number; dir: number }[];
+  collider: Collider;
+}
+
+/** Opens or shuts a door: open, its collider is taken out of the way; shut, put back. */
+export function setDoorOpen(colliders: Collider[], d: SwingDoor, open: boolean): void {
+  d.open = open;
+  const i = colliders.indexOf(d.collider);
+  if (open && i >= 0) colliders.splice(i, 1);
+  if (!open && i < 0) colliders.push(d.collider);
+}
+
+/** Turns each door's leaves toward open or shut, 0.7 s, eased (smoothstep): a quarter turn about the hinge. */
+export function swingDoors(doors: SwingDoor[], dt: number): void {
+  for (const d of doors) {
+    const target = d.open ? 1 : 0;
+    if (d.t === target) continue;
+    d.t = target > d.t ? Math.min(1, d.t + dt / 0.7) : Math.max(0, d.t - dt / 0.7);
+    const e = d.t * d.t * (3 - 2 * d.t);
+    for (const l of d.leaves) l.g.rotation.y = l.base + l.dir * e * (Math.PI / 2);
+  }
+}
+
 export interface TenementDoor {
   id: string;
   floor: FloorId;
@@ -83,6 +113,8 @@ export interface TenementBuild {
   floors: Partial<Record<FloorId, THREE.Group>>;
   anchors: Record<string, THREE.Object3D>;
   doors: TenementDoor[];
+  /** A unit's number ('307') to its door's id ('3F:dA1'): units.ts keys units by number. */
+  units: Record<string, string>;
   /** The stairwell, B1 to the roof (one group: it is the same shaft on every storey). */
   stair: THREE.Group | null;
   floorAt(x: number, z: number, y: number): number | null;
@@ -116,7 +148,7 @@ function canvasTex(L: LevelBuilder, w: number, h: number, draw: (c: CanvasRender
   const t = L.track(new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
+  t.anisotropy = texAniso();
   return t;
 }
 
@@ -325,6 +357,8 @@ export function buildTenement(opts: {
   stair?: boolean;
   /** Both lifts out of order (design v2.6 7; a chapter's data decides: contents.ts). Default true: out in every chapter so far. */
   liftsOut?: boolean;
+  /** Which doors stand open (units.ts): a locked unit gets a dark backing behind its door, an open one none. */
+  doors?: DoorTable;
 }): TenementBuild {
   const liftsOut = opts.liftsOut ?? true;
   const L = new LevelBuilder();
@@ -332,6 +366,7 @@ export function buildTenement(opts: {
   const floors: Partial<Record<FloorId, THREE.Group>> = {};
   const anchors: Record<string, THREE.Object3D> = {};
   const doors: TenementDoor[] = [];
+  const units: Record<string, string> = {};
   const flickers: { m: THREE.MeshBasicMaterial; light: THREE.PointLight | null; base: number; seed: number }[] = [];
 
   // ---- materials
@@ -527,16 +562,60 @@ export function buildTenement(opts: {
                 ? M.b1Door
                 : M.unitDoor;
     const T = 0.045;
+    // a hung door (2026-12-20): a jamb lining J thick inside the opening, the leaf 4 mm clear of it all round, its
+    // hinge axis at the lining's corner on the face it opens toward, a stop strip behind it, three hinges. The
+    // aluminium entrance door and the lift doors keep their own build. Colliders are unchanged.
+    const hung = door.kind !== 'main' && door.kind !== 'elev';
+    const J = hung ? 0.03 : 0;
+    const GAP = 0.004;
+    const into = Math.sign(s.n1 - s.n0) || 1; // world direction from the walkable face into the wall
+    if (hung) {
+      const [na, nb] = [Math.min(s.n0, s.n1), Math.max(s.n0, s.n1)];
+      onLine(f, o, door.a, door.a + J, na, nb, 0, h, M.casing);
+      onLine(f, o, door.b - J, door.b, na, nb, 0, h, M.casing);
+      onLine(f, o, door.a, door.b, na, nb, h - J, h, M.casing);
+    }
+    const leafH = h - J - GAP;
+    const double = (door.kind === 'main' || door.kind === 'fire' || door.kind === 'elev') && door.b - door.a > 1.5;
     const addLeaf = (hingeU: number, len: number, flip: boolean, dir: number) => {
       // a flipped leaf is turned half round: its local z (toward the walkable side) points the other way
       const localWalk = flip ? -localWalk0 : localWalk0;
       const g = new THREE.Group();
       g.name = name;
-      g.position.copy(pt(hingeU, c, y));
       const base = turn + (flip ? Math.PI : 0);
+      // which face of the wall the leaf swings out of: its length's direction once open, along the wall's normal
+      const th = base + dir * (Math.PI / 2);
+      const openN = o === 'z' ? -Math.sin(th) : Math.cos(th);
+      const face = Math.sign(openN) === -into ? s.n0 : s.n1; // n0 = the walkable face
+      const back = face === s.n0 ? into : -into; // from that face into the wall
+      const pivotN = hung ? face + back * (T / 2 + GAP) : c;
+      g.position.copy(pt(hingeU, pivotN, y));
+      // where the hinge stood before (the wall's middle: propOpen's collider keeps to it), and the hinge for a leaf
+      // wedged open the other way (propOpen turns it away from the walkable side)
+      g.userData.pos0 = pt(hingeU, c, y);
+      const otherFace = face === s.n0 ? s.n1 : s.n0;
+      g.userData.posProp = hung ? pt(hingeU, otherFace - back * (T / 2 + GAP), y) : g.position.clone();
       g.rotation.y = base;
       floors[f]!.add(g);
       const lw = len - 0.008;
+      if (hung) {
+        // the stop: a strip on the lining just behind the shut leaf (both jambs and the head)
+        const s0 = pivotN + back * (T / 2 + GAP);
+        const s1 = s0 + back * 0.02;
+        onLine(f, o, door.a + J, door.a + J + 0.015, s0, s1, 0, h - J, M.casing);
+        onLine(f, o, door.b - J - 0.015, door.b - J, s0, s1, 0, h - J, M.casing);
+        onLine(f, o, door.a + J, door.b - J, s0, s1, h - J - 0.015, h - J, M.casing);
+        // three hinges whose knuckles sit on the axis the leaf turns about (the group's origin), wide enough to show
+        // on both faces (2026-12-20: they were on one face, off the axis)
+        for (const hy of [0.25, leafH / 2, leafH - 0.25]) {
+          const k = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 10)), M.handle);
+          k.position.set(0, hy, 0);
+          g.add(k);
+        }
+        // a double leaf: the first carries a strip over the meeting edge on its stop side, so the 4 mm between the
+        // two leaves never shows the far side
+        if (double && !flip && door.kind === 'fire') L.box([lw - 0.02, 0.01, dir * (T / 2)], [lw + 0.03, leafH - 0.01, dir * (T / 2 + 0.012)], M.casing, { parent: g, shadow: false });
+      }
       if (door.kind === 'main') {
         // aluminium stiles and rails round a tall pane
         L.box([0, 0, -T / 2], [0.07, h - 0.01, T / 2], M.alu, { parent: g, shadow: false });
@@ -545,16 +624,21 @@ export function buildTenement(opts: {
         L.box([0.07, h - 0.09, -T / 2], [lw - 0.07, h - 0.01, T / 2], M.alu, { parent: g, shadow: false });
         L.box([0.07, 0.22, -0.006], [lw - 0.07, h - 0.09, 0.006], M.nightGlass, { parent: g, shadow: false });
         L.box([lw - 0.14, 0.95, -T / 2 - 0.05], [lw - 0.11, 1.35, T / 2 + 0.05], M.handle, { parent: g, shadow: false });
+        // the meeting edge: an aluminium strip on the first leaf over the second (2026-12-20)
+        if (!flip) L.box([lw - 0.02, 0, T / 2], [lw + 0.03, h - 0.01, T / 2 + 0.01], M.alu, { parent: g, shadow: false });
       } else if (door.kind === 'elev') {
         L.box([0, 0, -0.02], [lw, h - 0.005, 0.02], M.steel, { parent: g, shadow: false });
+        // the meeting edge: the first leaf's lip runs 3 cm over the second on both faces, so the seam never opens
+        // onto the shaft (2026-12-20)
+        if (!flip) for (const zz of [1, -1]) L.box([lw - 0.015, 0, Math.min(zz * 0.02, zz * 0.026)], [lw + 0.03, h - 0.005, Math.max(zz * 0.02, zz * 0.026)], M.steel, { parent: g, shadow: false });
       } else {
-        L.box([0, 0.005, -T / 2], [lw, h - 0.008, T / 2], leafMat, { parent: g, shadow: true });
+        L.box([0, 0.005, -T / 2], [lw, hung ? leafH : h - 0.008, T / 2], leafMat, { parent: g, shadow: true });
         const hz = localWalk * (T / 2 + 0.03);
         // lever handle (both faces) on the side away from the hinge
         for (const zz of [hz, -hz]) L.box([lw - 0.17, 1.0, Math.min(zz, zz * 0.4)], [lw - 0.05, 1.03, Math.max(zz, zz * 0.4)], M.handle, { parent: g, shadow: false });
         if (door.kind === 'fire' || door.kind === 'stair') {
           // wired-glass vision panel
-          L.box([lw * 0.3, 1.25, -T / 2 - 0.002], [lw * 0.7, 1.75, T / 2 + 0.002], M.wired, { parent: g, shadow: false });
+          L.box([lw * 0.3, 1.25, -T / 2 - 0.005], [lw * 0.7, 1.75, T / 2 + 0.005], M.wired, { parent: g, shadow: false });
         }
         if (door.kind === 'rear' || door.kind === 'fire') {
           // push bar on the walkable face(s)
@@ -572,15 +656,35 @@ export function buildTenement(opts: {
       }
       leaves.push({ g, base, dir });
     };
-    const double = door.kind === 'main' || door.kind === 'fire' || door.kind === 'elev';
+    // inside the lining, 4 mm clear of it (and of each other, a double door)
+    const [ha, hb, cw] = hung ? [door.a + J + GAP, door.b - J - GAP, w - 2 * J - 2 * GAP] : [door.a, door.b, w];
     if (double) {
-      addLeaf(door.a, w / 2, false, 1);
-      addLeaf(door.b, w / 2, true, -1);
+      addLeaf(ha, hung ? (cw - GAP) / 2 + 0.008 : w / 2, false, 1);
+      addLeaf(hb, hung ? (cw - GAP) / 2 + 0.008 : w / 2, true, -1);
     } else if (door.kind === 'stair') {
       // stair doors hang on their west jamb (high x): open, the leaf lies back against the short wall west of the
       // door, clear of the landing and of the way to the flights
-      addLeaf(door.b, w, true, -1);
-    } else addLeaf(door.a, w, false, 1);
+      addLeaf(hb, cw + (hung ? 0.008 : 0), true, -1);
+    } else addLeaf(ha, cw + (hung ? 0.008 : 0), false, 1);
+    // over a hung door: a block in the wall's thickness, 5 mm inside both faces, from the head to 0.9 m up. Where a
+    // wall stands over the door it is hidden in it; where none does (the 1F stair door) it closes the hole that
+    // showed past the shut door (2026-12-20)
+    if (hung) {
+      const [na, nb] = [Math.min(s.n0, s.n1), Math.max(s.n0, s.n1)];
+      onLine(f, o, door.a, door.b, na + 0.005, nb - 0.005, h, h + 0.8, M.casing);
+    }
+    // a lift: the shaft behind its doors, dark steel, so the seam and the door's edges never show empty space
+    if (door.kind === 'elev') onLine(f, o, door.a - 0.05, door.b + 0.05, s.n1 + into * 0.08, s.n1 + into * 0.5, 0, h + 0.05, M.darkSteel);
+    // a unit (its number on the plate, 1F-4F): an anchor on the corridor side for the locked door's check, and while
+    // it is locked a dark backing just beyond the door (no room is built behind it), so no gap ever shows empty space
+    if (door.kind === 'unit' && f !== 'B1' && s.plate && /^\d{3}$/.test(s.plate)) {
+      units[s.plate] = `${f}:${door.id}`;
+      const mid = (door.a + door.b) / 2;
+      const a = L.proxy(o === 'x' ? [s.n0 - into * 0.06, y + 1.05, mid] : [mid, y + 1.05, s.n0 - into * 0.06], o === 'x' ? [0.1, 2.1, w] : [w, 2.1, 0.1]);
+      floors[f]!.add(a);
+      anchors[`unit:${s.plate}`] = a;
+      if (doorState(opts.doors, s.plate) === 'locked') onLine(f, o, door.a - 0.05, door.b + 0.05, s.n1 + into * 0.03, s.n1 + into * 0.3, 0, h + 0.05, M.darkSteel);
+    }
     // closed: its collider fills the opening through the wall
     const col = o === 'x' ? band(f, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1), door.a, door.b) : band(f, door.a, door.b, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1));
     L.colliders.push(col);
@@ -700,7 +804,7 @@ export function buildTenement(opts: {
     const [bx, bz] = alongX ? [W / 2, 0.015] : [0.015, W / 2];
     L.box([-bx, -H / 2, -bz], [bx, H / 2, bz], M.signBack, { parent: g, shadow: false });
     const sgn = facing[1] === '+' ? 1 : -1;
-    const off = 0.017;
+    const off = 0.022; // 7 mm off the board (2 mm flickered at a distance)
     const opp = { 'x+': 'x-', 'x-': 'x+', 'z+': 'z-', 'z-': 'z+' } as const;
     const fm = L.mat({ map: signTex(L, front), roughness: 0.6, emissive: 0x223322, emissiveIntensity: 0.15 });
     picture(g, W - 0.02, H - 0.02, fm, alongX ? [0, 0, sgn * off] : [sgn * off, 0, 0], facing);
@@ -773,7 +877,14 @@ export function buildTenement(opts: {
       const host = walk.find((r) => r.kind === 'corr' && r.z0 < d.at - 0.25 && r.z1 > d.at + 0.25 && overlap(r.x0, r.x1, d.a, d.b) > 0.05);
       if (!host) continue;
       const ceil = CEIL[host.kind];
-      onLine(f, 'z', host.x0, host.x1, d.at - 0.07, d.at + 0.07, DOOR_H, ceil, b1 ? M.b1Upper : M.corrUpper, { tile: 2 });
+      // the header runs 15 cm into each side wall: the corners over the casing showed a crack (2026-12-20)
+      onLine(f, 'z', host.x0 - 0.15, host.x1 + 0.15, d.at - 0.07, d.at + 0.07, DOOR_H, ceil, b1 ? M.b1Upper : M.corrUpper, { tile: 2 });
+      // a single door narrower than the corridor (2F~4F, as CHAPTER 01 showed it): wall either side of it
+      for (const [a, b] of [[host.x0, d.a], [d.b, host.x1]] as const) {
+        if (b - a < 0.05) continue;
+        onLine(f, 'z', a, b, d.at - 0.07, d.at + 0.07, 0, BAND, b1 ? M.b1Lower : M.corrLower, { tile: 1.5, collide: true, shadow: true });
+        onLine(f, 'z', a, b, d.at - 0.07, d.at + 0.07, BAND, DOOR_H, b1 ? M.b1Upper : M.corrUpper, { tile: 2, shadow: true });
+      }
       makeDoor({ f, door: d, n0: d.at - 0.07, n1: d.at + 0.07, walk: 0, floorMat: b1 ? M.b1Floor : M.corrFloor });
     }
 
@@ -923,18 +1034,22 @@ export function buildTenement(opts: {
     const eastList = numbers.slice(half);
     const MB0 = 0.55;
     const MB1 = 1.85;
-    // east bank: x -21.75..-22.1, z 17.05..19.15, its doors facing the lobby (+x)
-    box(f, [-22.1, y + MB0, 17.05], [-21.75, y + MB1, 19.15], M.darkSteel, { collide: true, shadow: true });
-    picture(g, 2.1, MB1 - MB0, L.mat({ map: bankTex(eastList), roughness: 0.5, metalness: 0.3 }), [-21.748, y + (MB0 + MB1) / 2, 18.1], 'x+');
+    // east bank: x -21.75..-22.1, z 17.05..18.79, its doors facing the lobby (+x); it ends at the north bank's face
+    // (z 18.79), so no cell is buried behind that bank (2026-12-21: it ran to 19.15 and hid a column)
+    box(f, [-22.1, y + MB0, 17.05], [-21.75, y + MB1, 18.79], M.darkSteel, { collide: true, shadow: true });
+    picture(g, 1.74, MB1 - MB0, L.mat({ map: bankTex(eastList), roughness: 0.5, metalness: 0.3 }), [-21.742, y + (MB0 + MB1) / 2, 17.92], 'x+'); // 8 mm off the steel
     // north bank: x -19.5..-21.7, z 18.8..19.15, facing south (-z)
     box(f, [-21.7, y + MB0, 18.8], [-19.5, y + MB1, 19.15], M.darkSteel, { collide: true, shadow: true });
-    picture(g, 2.2, MB1 - MB0, L.mat({ map: bankTex(northList), roughness: 0.5, metalness: 0.3 }), [-20.6, y + (MB0 + MB1) / 2, 18.798], 'z-');
+    picture(g, 2.2, MB1 - MB0, L.mat({ map: bankTex(northList), roughness: 0.5, metalness: 0.3 }), [-20.6, y + (MB0 + MB1) / 2, 18.792], 'z-'); // 8 mm off the steel
     // a base under both banks
-    box(f, [-22.1, y, 17.05], [-21.75, y + MB0, 19.15], M.casing);
+    box(f, [-22.1, y, 17.05], [-21.75, y + MB0, 18.79], M.casing);
     box(f, [-21.7, y, 18.8], [-19.5, y + MB0, 19.15], M.casing);
+    // the corner between the banks (x -21.75..-21.7, z 18.79..19.15): a plain steel filler and its base, so no gap shows
+    box(f, [-21.75, y + MB0, 18.79], [-21.7, y + MB1, 19.15], M.darkSteel, { collide: true, shadow: true });
+    box(f, [-21.75, y, 18.79], [-21.7, y + MB0, 19.15], M.casing, { collide: true });
     {
       // 307's box: its cell in its bank's grid. Seen from the lobby, each bank's grid starts at its left end: the north
-      // bank (facing -z) at x -19.5 running -x, the east bank (facing +x) at z 19.15 running -z.
+      // bank (facing -z) at x -19.5 running -x, the east bank (facing +x) at z 18.79 running -z.
       const inNorth = northList.includes('307');
       const i = (inNorth ? northList : eastList).indexOf('307');
       const col = i % COLS;
@@ -951,8 +1066,8 @@ export function buildTenement(opts: {
         anchors.mailbox = L.proxy([cx, cy, 18.78], [cw, ch, 0.06]);
         box(f, [cx - cw * 0.3, slotY - 0.012, 18.776], [cx + cw * 0.28, slotY + 0.016, 18.8], paper);
       } else {
-        const cw = 2.1 / COLS;
-        const cz = 19.15 - (col + 0.5) * cw;
+        const cw = 1.74 / COLS;
+        const cz = 18.79 - (col + 0.5) * cw;
         anchors.mailbox = L.proxy([-21.73, cy, cz], [0.06, ch, cw]);
         box(f, [-21.75, slotY - 0.012, cz - cw * 0.28], [-21.726, slotY + 0.016, cz + cw * 0.3], paper);
       }
@@ -1284,27 +1399,83 @@ export function buildTenement(opts: {
       for (let i = 0; i < 9; i++) {
         const ya = p + (i + 1) * RISE;
         const za = STAIR.landZ + i * RUN;
-        sbox([STAIR.aX1, ya, za], [STAIR.aX0, ya + 0.004, za + 0.05], nosing, false);
+        sbox([STAIR.aX1, ya, za], [STAIR.aX0, ya + 0.006, za + 0.05], nosing, false);
         const yb = p + STAIR.halfRise + (i + 1) * RISE;
         const zb = STAIR.midZ - i * RUN;
-        sbox([STAIR.bX0 - W, yb, zb - 0.05], [STAIR.bX0, yb + 0.004, zb], nosing, false);
+        sbox([STAIR.bX0 - W, yb, zb - 0.05], [STAIR.bX0, yb + 0.006, zb], nosing, false);
       }
-      // handrails, 0.9 above the steps' line, on the outer walls and both faces of the middle wall
-      const rail = (x: number, za: number, ya: number, zb: number, yb: number) => {
-        const a = new THREE.Vector3(x, ya, za);
-        const b = new THREE.Vector3(x, yb, zb);
+    }
+
+    // ---- handrails (2026-12-20): 0.9 above the steps' noses, round tubes on wall brackets every 1.2 m.
+    // The inner rail is one line from B1 to the roof landing: up flight A along the middle wall's west face, round
+    // the wall's north end on the mid landing, up flight B along its east face, round its south end on the next
+    // landing, and so on; its two ends turn into the wall. The outer rails (west wall by A, east wall by B) run
+    // each flight and turn into their wall at both ends. Decoration only: no colliders.
+    {
+      const R = 0.022;
+      const tube = (a: THREE.Vector3, b: THREE.Vector3) => {
         const len = a.distanceTo(b);
-        const m = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.022, 0.022, len, 10)), M.handle);
+        if (len < 0.005) return;
+        const m = new THREE.Mesh(L.track(new THREE.CylinderGeometry(R, R, len + R, 10)), M.handle);
         m.position.copy(a).add(b).multiplyScalar(0.5);
         m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
         g.add(m);
       };
-      const slope = STAIR.halfRise / (STAIR.midZ - STAIR.landZ);
-      const ext = 0.25;
-      for (const x of [STAIR.aX1 + 0.06, STAIR.aX0 - 0.06])
-        rail(x, STAIR.landZ - ext, p + 0.9 - ext * slope, STAIR.midZ + ext, p + 0.9 + STAIR.halfRise + ext * slope);
-      for (const x of [STAIR.bX0 - 0.06, STAIR.bX1 + 0.06])
-        rail(x, STAIR.midZ + ext, p + 0.9 + STAIR.halfRise - ext * slope, STAIR.landZ - ext, p + 0.9 + 2 * STAIR.halfRise + ext * slope);
+      /** A rail along `pts`, with a bracket to the wall (x = wallX) every 1.2 m and at each end. */
+      const railLine = (pts: THREE.Vector3[], wallAt: (p: THREE.Vector3) => number | null) => {
+        for (let i = 1; i < pts.length; i++) tube(pts[i - 1], pts[i]);
+        let run = 0.6;
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1];
+          const b = pts[i];
+          const len = a.distanceTo(b);
+          for (let d = run; d < len; d += 1.2) {
+            const q = a.clone().lerp(b, d / len);
+            const wx = wallAt(q);
+            if (wx === null) continue;
+            sbox([Math.min(wx, q.x), q.y - 0.07, q.z - 0.008], [Math.max(wx, q.x), q.y - 0.055, q.z + 0.008], M.handle, false);
+            sbox([q.x - 0.008, q.y - 0.07, q.z - 0.008], [q.x + 0.008, q.y - R, q.z + 0.008], M.handle, false);
+          }
+          run = (run - len) % 1.2;
+          if (run < 0) run += 1.2;
+        }
+      };
+      const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+      const H = 0.9;
+      const xA = STAIR.aX0 - 0.06; // west face of the middle wall, by flight A
+      const xB = STAIR.bX1 + 0.06; // its east face, by flight B
+      const [zS, zN] = [STAIR.landZ - 0.06, STAIR.midZ + 0.06]; // round the wall's south and north ends
+      const inner: THREE.Vector3[] = [];
+      STAIR_PAIRS.forEach((p, k) => {
+        const mid = p + STAIR.halfRise;
+        const next = p + 2 * STAIR.halfRise;
+        const a0 = V(xA, p + H + 2 * RISE, STAIR.landZ + RUN);
+        if (k === 0) inner.push(V(STAIR.aX0, a0.y, a0.z), a0);
+        else inner.push(V(xA, p + H, zS), a0);
+        inner.push(V(xA, mid + H, STAIR.midZ - RUN), V(xA, mid + H, zN), V(xB, mid + H, zN));
+        inner.push(V(xB, mid + H + 2 * RISE, STAIR.midZ - RUN), V(xB, next + H, STAIR.landZ + RUN));
+        if (k === STAIR_PAIRS.length - 1) inner.push(V(STAIR.bX1, next + H, STAIR.landZ + RUN));
+        else inner.push(V(xB, next + H, zS), V(xA, next + H, zS));
+      });
+      // the corners round the wall ends repeat a point: drop the zero-length steps
+      const innerPts = inner.filter((q, i) => i === 0 || q.distanceTo(inner[i - 1]) > 1e-4);
+      railLine(innerPts, (q) => (q.z < STAIR.landZ || q.z > STAIR.midZ ? null : q.x < -10.5 ? STAIR.aX0 : STAIR.bX1));
+      for (const p of STAIR_PAIRS) {
+        const mid = p + STAIR.halfRise;
+        const next = p + 2 * STAIR.halfRise;
+        // west wall by flight A: from its first nose to its last, 0.3 on past each end, ends into the wall
+        const xo = STAIR.aX1 + 0.06;
+        const a = V(xo, p + H + RISE - 0.3 * (RISE / RUN), STAIR.landZ - 0.3);
+        const b = V(xo, mid + H, STAIR.midZ - RUN);
+        const b2 = V(xo, mid + H, STAIR.midZ - RUN + 0.3);
+        railLine([V(STAIR.aX1, a.y, a.z), a, b, b2, V(STAIR.aX1, b2.y, b2.z)], () => STAIR.aX1);
+        // east wall by flight B
+        const xe = STAIR.bX0 - 0.06;
+        const c = V(xe, mid + H + RISE - 0.3 * (RISE / RUN), STAIR.midZ + 0.3);
+        const d = V(xe, next + H, STAIR.landZ + RUN);
+        const d2 = V(xe, next + H, STAIR.landZ + RUN - 0.3);
+        railLine([V(STAIR.bX0, c.y, c.z), c, d, d2, V(STAIR.bX0, d2.y, d2.z)], () => STAIR.bX0);
+      }
     }
 
     // ---- the middle wall between the flights, the whole height
@@ -1344,6 +1515,16 @@ export function buildTenement(opts: {
         sbox([DB, l, LIN], [DB + 0.06, l + DOOR_H + 0.06, LIN + 0.02], M.casing, false);
         sbox([DA, l + DOOR_H, LIN], [DB, l + DOOR_H + 0.06, LIN + 0.02], M.casing, false);
       }
+      if (!built) {
+        // a storey not built yet, or the roof: no corridor wall stands round this door, so the wall's thickness
+        // round the hole (both sides and over the door, up to the next landing) is filled here; seen from the
+        // stair it was a gap onto the dark beyond (2026-12-20). Drawn only: the shaft's colliders already cover it.
+        const zf = STAIR.doorZ - 0.08;
+        const top = f === null ? TOP : l + 3;
+        sbox([DA - 0.35, l - 0.2, zf], [DA, top, STAIR.z0], wallMat);
+        sbox([DB, l - 0.2, zf], [DB + 0.35, top, STAIR.z0], wallMat);
+        sbox([DA, l + DOOR_H, zf], [DB, top, STAIR.z0], wallMat);
+      }
       if (f !== null && !built) {
         // a storey not built yet: its stair door alone, shut, a dark corridor behind the wired glass
         if (!floors[f]) {
@@ -1373,29 +1554,27 @@ export function buildTenement(opts: {
       const p = new THREE.PointLight(0xe9eee0, f === 'B1' ? 2.6 : 3.4, 7.5, 1.6);
       p.position.set(-10.5, ly - 0.3, 22.15);
       g.add(p);
-      // anchors at the stair doors (door2f / door3f / door4f, CHAPTER 01's walk in and CHAPTER 02)
-      if (f === '2F' || f === '3F' || f === '4F') {
+      // B1: a 'CAM 03' sticker on the stair side of its door, at eye height (CHAPTER 02 ACT 01, a thread for ACT 11)
+      if (f === 'B1') picture(g, 0.16, 0.07, plateMat('CAM 03', '#d8c23a', '#1a1a1a'), [cx + 0.18, l + 1.5, LIN + 0.026], 'z+');
+      // anchors at the stair doors (door2f / door3f / door4f, CHAPTER 01's walk in and CHAPTER 02; doorb1 for CHAPTER 02)
+      if (f === '2F' || f === '3F' || f === '4F' || f === 'B1') {
         const a = L.proxy([cx, l + 1.05, LIN + 0.06], [DB - DA, 2.1, 0.1]);
         g.add(a);
-        anchors[`door${f[0]}f`] = a;
+        anchors[f === 'B1' ? 'doorb1' : `door${f[0]}f`] = a;
       }
     }
     return g;
   }
 
   // ================================================================ runtime
-  const fireDoorOpen = (d: TenementDoor, open: boolean) => {
-    d.open = open;
-    const i = L.colliders.indexOf(d.collider);
-    if (open && i >= 0) L.colliders.splice(i, 1);
-    if (!open && i < 0) L.colliders.push(d.collider);
-  };
+  const fireDoorOpen = (d: TenementDoor, open: boolean) => setDoorOpen(L.colliders, d, open);
 
   return {
     L,
     floors,
     anchors,
     doors,
+    units,
     stair,
     floorAt: (x, z, y) => planFloorAt(x, z, y),
     propOpen(id) {
@@ -1404,11 +1583,14 @@ export function buildTenement(opts: {
       fireDoorOpen(d, true);
       d.t = 1;
       // the leaf swings away from the walkable side, into the room beyond (a stair door: into the stairwell)
-      for (const l of d.leaves) l.g.rotation.y = l.base - l.dir * (Math.PI / 2) * 0.96;
-      // the open leaf still stands there: a thin block along it
       for (const l of d.leaves) {
-        const p = l.g.position;
-        const w = d.kind === 'main' || d.kind === 'fire' || d.kind === 'elev' ? 0.5 : 1.0;
+        l.g.rotation.y = l.base - l.dir * (Math.PI / 2) * 0.96;
+        if (l.g.userData.posProp) l.g.position.copy(l.g.userData.posProp);
+      }
+      // the open leaf still stands there: a thin block along it (at the hinge's old place: colliders unchanged)
+      for (const l of d.leaves) {
+        const p = (l.g.userData.pos0 as THREE.Vector3 | undefined) ?? l.g.position;
+        const w = d.leaves.length > 1 ? 0.5 : 1.0;
         L.colliders.push(band(d.floor, p.x - 0.05, p.x + 0.05, p.z, p.z + w));
       }
     },
@@ -1421,14 +1603,8 @@ export function buildTenement(opts: {
       return true;
     },
     update(dt, t) {
-      for (const d of doors) {
-        const target = d.open ? 1 : 0;
-        if (d.t === target) continue;
-        d.t = target > d.t ? Math.min(1, d.t + dt / 0.7) : Math.max(0, d.t - dt / 0.7);
-        const e = d.t * d.t * (3 - 2 * d.t);
-        // fire doors swing south (toward -z): leaf at the low-x hinge turns +, the other -
-        for (const l of d.leaves) l.g.rotation.y = l.base + l.dir * e * (Math.PI / 2);
-      }
+      // fire doors swing south (toward -z): leaf at the low-x hinge turns +, the other -
+      swingDoors(doors, dt);
       for (const fl of flickers) {
         const k = Math.sin(t * 13 + fl.seed) + Math.sin(t * 31.7 + fl.seed * 2) + Math.sin(t * 2.3 + fl.seed);
         const on = k > -0.6 || Math.sin(t * 0.7 + fl.seed) > 0.8;

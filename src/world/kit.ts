@@ -7,6 +7,15 @@ import type { LevelBuilder } from '../game/level';
  */
 
 /** A canvas texture tracked by the level. */
+/** Anisotropic filtering for every level texture: the GPU's limit, at most 8 (set once the renderer exists). */
+let ANISO = 4;
+export function setMaxAnisotropy(hw: number): void {
+  ANISO = Math.max(1, Math.min(8, hw));
+}
+export function texAniso(): number {
+  return ANISO;
+}
+
 export function canvasTex(L: LevelBuilder, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = w;
@@ -14,7 +23,7 @@ export function canvasTex(L: LevelBuilder, w: number, h: number, draw: (c: Canva
   draw(cv.getContext('2d')!);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = ANISO;
   return L.track(tex);
 }
 
@@ -30,7 +39,10 @@ export interface SignOpts {
 
 /** A flat sign (text on a panel), `w` x `h` metres, facing +Z. */
 export function sign(L: LevelBuilder, text: string, w: number, h: number, o: SignOpts = {}): THREE.Mesh {
-  const px = 256;
+  // a long, low sign at 256 px tall would need a canvas over 2048 wide, and the canvas was cut there while the panel
+  // kept its width: the text ran off both ends ("…VEHILL POLICE DEPARTM…"). Such a sign is drawn lower instead, so
+  // the canvas keeps the panel's proportions.
+  const px = Math.min(256, Math.floor((2048 * h) / w));
   const cw = Math.round((px * w) / h);
   const lines = o.lines ?? [text];
   const tex = canvasTex(L, Math.min(2048, cw), px, (c) => {
@@ -46,6 +58,13 @@ export function sign(L: LevelBuilder, text: string, w: number, h: number, o: Sig
     c.textBaseline = 'middle';
     const size = Math.floor((px * 0.62) / lines.length);
     c.font = o.font ?? `700 ${size}px "IBM Plex Mono", monospace`;
+    // the text is measured: wider than the panel less about one letter's margin each side, it is set smaller (a sign
+    // that fits is drawn exactly as before)
+    if (!o.font) {
+      const widest = Math.max(...lines.map((ln) => c.measureText(ln).width));
+      const room = c.canvas.width - 2 * size * 0.62;
+      if (widest > room) c.font = `700 ${Math.floor((size * room) / widest)}px "IBM Plex Mono", monospace`;
+    }
     if (o.glow) {
       c.shadowColor = o.fg ?? '#fff';
       c.shadowBlur = 18;
@@ -53,6 +72,10 @@ export function sign(L: LevelBuilder, text: string, w: number, h: number, o: Sig
     lines.forEach((ln, i) => c.fillText(ln, c.canvas.width / 2, (px * (i + 0.5)) / lines.length + 4));
   });
   const mat = o.glow ? L.track(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })) : L.mat({ map: tex, roughness: 0.8 });
+  // a sign is hung a centimetre or two off a wall: drawn a little nearer still, so it never trades places with the wall
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -1;
+  mat.polygonOffsetUnits = -2;
   const geo = L.track(new THREE.PlaneGeometry(w, h));
   const m = new THREE.Mesh(geo, mat);
   m.userData.noRay = true;
@@ -141,6 +164,8 @@ export interface Snow {
   /** Both layers of flakes (small ones, many; big ones, few): add this to the scene, hide it to stop drawing. */
   points: THREE.Group;
   update(dt: number, at: THREE.Vector3, wind?: number, streak?: number): void;
+  /** Changes the fall (sleet: fast, thin, grey). Nothing passed is the snow as it always was. */
+  setStyle(s: { fall?: number; sway?: number; size?: number; opacity?: number; color?: number }): void;
 }
 
 /**
@@ -164,6 +189,10 @@ export function flakeTex(L: LevelBuilder): THREE.CanvasTexture {
  * wind and sway are as before (per flake, by its index).
  */
 export function snow(L: LevelBuilder, count = 900, size = 14, height = 7, opacity = 0.7): Snow {
+  // fall: speed multiplier; sway: side drift multiplier (sleet falls fast and straight). 1 / 1 is the snow as it always was.
+  let fall = 1;
+  let sway = 1;
+  const mats: THREE.PointsMaterial[] = [];
   const map = flakeTex(L);
   const group = new THREE.Group();
   group.userData.noRay = true;
@@ -183,6 +212,7 @@ export function snow(L: LevelBuilder, count = 900, size = 14, height = 7, opacit
     const mat = L.track(
       new THREE.PointsMaterial({ color: 0xdfe3e2, size: px, map, sizeAttenuation: true, transparent: true, opacity: op, alphaTest: 0.02, depthWrite: false }),
     );
+    mats.push(mat);
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     pts.userData.noRay = true;
@@ -191,13 +221,22 @@ export function snow(L: LevelBuilder, count = 900, size = 14, height = 7, opacit
   });
   return {
     points: group,
+    setStyle(s) {
+      fall = s.fall ?? 1;
+      sway = s.sway ?? 1;
+      mats.forEach((m, i) => {
+        m.color.set(s.color ?? 0xdfe3e2);
+        m.size = (i ? 0.09 : 0.045) * (s.size ?? 1);
+        m.opacity = (i ? opacity * 0.85 : opacity) * (s.opacity ?? 1);
+      });
+    },
     update(dt, at, wind = 0.25, streak = 0) {
       group.position.set(at.x, 0, at.z);
       for (const { geo, n } of layers) {
         const a = geo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < n; i++) {
-          let y = a.getY(i) - dt * (0.6 + (i % 7) * 0.06);
-          let x = a.getX(i) + dt * (wind + Math.sin(y * 1.3 + i) * 0.15);
+          let y = a.getY(i) - dt * (0.6 + (i % 7) * 0.06) * fall;
+          let x = a.getX(i) + dt * (wind + Math.sin(y * 1.3 + i) * 0.15) * sway;
           let z = a.getZ(i) + dt * streak;
           if (y < 0) y += height;
           if (x > half) x -= size;

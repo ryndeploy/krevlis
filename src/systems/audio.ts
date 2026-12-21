@@ -26,7 +26,11 @@ export interface PlaceAmbience extends GameAmbience {
   setPlace(p: AmbiencePlace, sec?: number): void;
   /** The car: 0 idling .. 1 cruising (engine pitch and road noise). */
   setDrive(v: number): void;
+  /** CHAPTER 02 ACT 02's weather (C-03): sleet is rain on the glass and the lot; snow and overcast are quiet. */
+  setWeather(w: Weather): void;
 }
+
+export type Weather = 'snow' | 'sleet' | 'overcast';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Minimum gap between two focus ticks; faster requests collapse into one. */
@@ -1092,7 +1096,7 @@ class AudioEngine {
    */
   startPlaceAmbience(): PlaceAmbience {
     const ctx = this.ctx;
-    if (!ctx) return { setTension() {}, duck() {}, stop() {}, setPlace() {}, setDrive() {} };
+    if (!ctx) return { setTension() {}, duck() {}, stop() {}, setPlace() {}, setDrive() {}, setWeather() {} };
     const base = this.startGameAmbienceCore(false);
     const t0 = ctx.currentTime;
     const nodes: AudioNode[] = [];
@@ -1196,6 +1200,23 @@ class AudioEngine {
       fan.start();
       nodes.push(ef, eg, road, rf, roadG, fan, ff, fg);
     }
+    // weather (ACT 02): sleet's patter, a hiss above a soft low-pass, with a slow swell; silent until set
+    const rainG = ctx.createGain();
+    rainG.gain.value = 0.0001;
+    {
+      const rn = this.noiseSource(true);
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 900;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 5200;
+      const sw = ctx.createGain();
+      sw.gain.value = 1;
+      rn.connect(hp).connect(lp).connect(sw).connect(rainG).connect(out);
+      rn.start();
+      nodes.push(rn, hp, lp, sw, rainG, this.slowLfo(0.09, 0.25, sw.gain));
+    }
     // station: office tone, a brighter hum, the heating
     {
       const n = this.noiseSource(true);
@@ -1253,6 +1274,13 @@ class AudioEngine {
         eng.forEach((o, i) => o.frequency.setTargetAtTime((32 + 26 * k) * (i + 1), now, 0.8));
         roadG.gain.setTargetAtTime(0.02 + 0.16 * k, now, 0.8);
       },
+      setWeather: (w) => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        rainG.gain.cancelScheduledValues(now);
+        rainG.gain.setValueAtTime(Math.max(0.0001, rainG.gain.value), now);
+        rainG.gain.setTargetAtTime(w === 'sleet' ? 0.05 : 0.0001, now, 1);
+      },
       stop: (fade = 1.2) => {
         base.stop(fade);
         if (!alive) return;
@@ -1289,6 +1317,76 @@ class AudioEngine {
     this.grain(t, 2200, 8, 0.03, 0.04);
     this.tone(t + 0.35, 'sine', 90, 45, 0.22, 0.14, 300);
     this.grain(t + 0.35, 700, 2, 0.12, 0.05);
+  }
+
+  /** One wiper pass across a wet windscreen: the rubber drag, a soft knock where it turns (CHAPTER 02, the drive). */
+  wiper(): void {
+    if (!this.ctx || !this.cool('wiper', 300)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 900, 1.4, 0.42, 0.018, 0.08);
+    this.grain(t + 0.46, 320, 3, 0.05, 0.03);
+  }
+
+  /** The indicator relay: one tick and its tock. */
+  indicator(): void {
+    if (!this.ctx || !this.cool('indicator', 200)) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 3200, 9, 0.012, 0.05);
+    this.grain(t + 0.38, 2500, 9, 0.012, 0.04);
+  }
+
+  /** A burst of radio hiss, under the breath (the car radio between calls). */
+  radioStatic(sec = 1.2): void {
+    if (!this.ctx || !this.cool('radioStatic', 300)) return;
+    this.grain(this.ctx.currentTime, 1900, 0.7, sec, 0.012, 0.06);
+  }
+
+  /** The heater blowing, low and steady, until stopped. */
+  heater(): { stop(): void } {
+    if (!this.ctx) return { stop() {} };
+    const ctx = this.ctx;
+    const n = this.noiseSource(true);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.setTargetAtTime(0.012, ctx.currentTime, 0.6);
+    n.connect(lp).connect(g).connect(this.buses.sfx);
+    n.start();
+    let on = true;
+    return {
+      stop: () => {
+        if (!on) return;
+        on = false;
+        g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4);
+        window.setTimeout(() => {
+          n.stop();
+          n.disconnect();
+          lp.disconnect();
+          g.disconnect();
+        }, 1800);
+      },
+    };
+  }
+
+  /** The desk sergeant's door release: a low mains buzz, then the strike's clack (CHAPTER 02, the station staff door). */
+  doorBuzzer(): void {
+    if (!this.ctx || !this.cool('doorBuzzer', 600)) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'sawtooth', 118, 118, 0.55, 0.03, 900);
+    this.tone(t, 'square', 236, 236, 0.55, 0.008, 1400);
+    this.tone(t + 0.5, 'square', 1800, 600, 0.03, 0.03, 4000);
+  }
+
+  /** A desk phone ringing once: the old two-tone bell burst (CHAPTER 02 ACT 02, David's call). */
+  deskRing(): void {
+    if (!this.ctx || !this.cool('deskRing', 1500)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const at = t + i * 0.42;
+      for (let k = 0; k < 8; k++) this.tone(at + k * 0.045, 'square', k % 2 ? 1180 : 940, k % 2 ? 1180 : 940, 0.04, 0.03, 3200);
+    }
   }
 
   /** Paper: a page turned, a pen on a clipboard. */

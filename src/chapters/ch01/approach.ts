@@ -65,6 +65,7 @@ interface Placed extends Interactable {
  * three log entries and two flags are added.
  */
 export class Approach implements Layer {
+  private liftLineT = 0;
   private world!: World;
   private zone!: Zone;
   private where: Where = 'street';
@@ -372,7 +373,12 @@ export class Approach implements Layer {
     add('building', 'door3f', { ko: '3층 복도 문', en: '3rd floor door' }, 'use', () => void this.finish());
     // the building's shared things (design v2.6 7): the lifts out of order, the parcel ledger
     for (const id of Object.keys(Z.building.anchors)) {
-      if (id.startsWith('liftNote:')) add('building', id, { ko: '고장 안내문', en: 'Out of order notice' }, 'examine', () => void this.openPaper({ kind: 'note', text: 'OUT OF\nORDER' }));
+      if (id.startsWith('liftNote:')) add('building', id, { ko: '고장 안내문', en: 'Out of order notice' }, 'examine', () => {
+          // a subtitle, not the paper (2026-12-20, user request): the lift is simply broken
+          this.hud.showLine('self', '', tr({ ko: '고장 났다.', en: "It's out of order." }));
+          window.clearTimeout(this.liftLineT);
+          this.liftLineT = window.setTimeout(() => this.hud.hideLine(), 2500);
+        });
       else if (id.startsWith('liftCall:')) add('building', id, { ko: '엘리베이터 호출 버튼', en: 'Elevator call button' }, 'use', () => audio.switchFlip('dead'));
     }
     const mail = APPROACH_BUILDING.mail307;

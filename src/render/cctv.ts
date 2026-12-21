@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setMaxAnisotropy } from '../world/kit';
 import { DESIGN_ASPECT, STAGE_RESIZE, frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 
@@ -224,6 +225,7 @@ export class CctvView {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x050607);
+    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     softwareGpu = detectSoftware(this.renderer.getContext());
     if (softwareGpu) {
       this.autoFloor = this.autoLevel = AUTO_SCALE.length - 1;
