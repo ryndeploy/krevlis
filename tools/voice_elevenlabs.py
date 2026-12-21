@@ -134,6 +134,7 @@ LINES = {
     'maya_05': '[dry, a little tired, matter of fact] Tape and phone are mine. Give me the day.',  # Clara (Gm4V1CcdBcNIc6ixcwHO), 2026-12-20, approved by 룡
     'maya_06': "[dry, a little tired, matter of fact] Tape's mine. CSU brings me the rest.",  # same
     'aaron_28': '[tired] Got it.',
+    'aaron_34': '[tired] Yeah, of course.',  # CH.01 lobby: handing the guard his ID (2026-12-22)
     'aaron_29': '[tired] Sure.',  # CH.01 lobby: answering the guard before he signs
     # CHAPTER 02 ACT 01 new script (src/chapters/ch02/act01/data.ts, 2026-12-19): take 1 of 2 via the
     # ElevenLabs MCP; approved by 룡 in the game, 2026-12-19

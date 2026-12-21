@@ -4848,3 +4848,100 @@ html:lang(ko) .rec-rv-btn {
   font-size: 13px;
   color: #c9cdd0;
 }
+
+/* Aaron's police ID (game/idCard.ts, 2026-12-22 redesign) */
+.idc {
+  width: 300px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 80% 20%, #f4f1e8, #dcd8cb 70%), #e8e4d8;
+  color: #1b2333;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 6px 18px rgba(0, 0, 0, 0.45);
+  font-family: 'IBM Plex Mono', monospace;
+}
+.idc-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: linear-gradient(90deg, #13213b, #24406b);
+  border-bottom: 2px solid #c9a24a;
+}
+.idc-star svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+.idc-dept {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.idc-dept b {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 17px;
+  letter-spacing: 0.18em;
+  color: #f1e4bf;
+}
+.idc-dept span {
+  font-size: 8.5px;
+  letter-spacing: 0.24em;
+  color: #b9c5da;
+}
+.idc-body {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px 6px;
+}
+.idc-photo {
+  width: 78px;
+  height: 98px;
+  object-fit: cover;
+  border: 1px solid #7f8794;
+  filter: saturate(0.85) contrast(1.05);
+}
+.idc-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.idc-f {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+.idc-f span {
+  font-size: 7px;
+  letter-spacing: 0.14em;
+  color: #6b7280;
+}
+.idc-f b {
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+}
+.idc-sig {
+  margin-top: 2px;
+  border-top: 1px solid rgba(27, 35, 51, 0.35);
+  font-family: 'Caveat', cursive;
+  font-size: 19px;
+  color: #1c2747;
+  line-height: 1.1;
+}
+.idc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px 7px;
+  font-size: 7.5px;
+  letter-spacing: 0.22em;
+  color: #59606b;
+}
+.idc-holo {
+  width: 46px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(115deg, #c9d6e8, #e9c9de, #cfe9d4, #e8e1c2, #c9d6e8);
+  opacity: 0.85;
+}

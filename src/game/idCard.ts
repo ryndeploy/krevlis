@@ -2,16 +2,28 @@ import aaronIdUrl from '../assets/characters/aaron_id.jpg';
 import { h } from '../core/stage';
 import { tr } from './text';
 
-/** Aaron's police ID: his ID photo, the department, name and number (the inventory's badge, the guard's check). */
-export function idCardEl(cls = 'invw-idcard'): HTMLElement {
+/** Aaron's police ID (2026-12-22 redesign): a department credential, navy band with the star, photo, fields,
+ * his signature, a strip of hologram foil. Used by the inventory's badge and the guard's check. */
+export function idCardEl(cls = 'idc'): HTMLElement {
+  const star =
+    '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2l4.6 9.4 10.4 1.5-7.5 7.3 1.8 10.3L20 25.6l-9.3 4.9 1.8-10.3L5 12.9l10.4-1.5z" fill="#c9a24a" stroke="#7a5d1c" stroke-width="1"/><circle cx="20" cy="17.5" r="4.2" fill="#1d2f4f"/></svg>';
+  const field = (k: string, v: string) => h('div', { class: 'idc-f' }, [h('span', { text: k }), h('b', { text: v })]);
   return h('div', { class: cls }, [
-    h('img', { class: 'invw-idcard-photo', src: aaronIdUrl, alt: '' }),
-    h('div', { class: 'invw-idcard-text' }, [
-      h('b', { text: 'GRAVEHILL PD' }),
-      h('span', { text: 'HOMICIDE' }),
-      h('strong', { text: 'AARON MILLER' }),
-      h('span', { text: 'DETECTIVE · No. 4417' }),
+    h('div', { class: 'idc-band' }, [
+      h('span', { class: 'idc-star', html: star }),
+      h('div', { class: 'idc-dept' }, [h('b', { text: 'GRAVEHILL' }), h('span', { text: 'POLICE DEPARTMENT' })]),
     ]),
+    h('div', { class: 'idc-body' }, [
+      h('img', { class: 'idc-photo', src: aaronIdUrl, alt: '' }),
+      h('div', { class: 'idc-fields' }, [
+        field('NAME', 'AARON MILLER'),
+        field('RANK', 'DETECTIVE'),
+        field('DIVISION', 'HOMICIDE'),
+        field('ID NO.', '4417'),
+        h('div', { class: 'idc-sig', text: 'A. Miller' }),
+      ]),
+    ]),
+    h('div', { class: 'idc-foot' }, [h('span', { text: 'OFFICIAL IDENTIFICATION' }), h('span', { class: 'idc-holo' })]),
   ]);
 }
 
@@ -21,7 +33,7 @@ export function idCardEl(cls = 'invw-idcard'): HTMLElement {
  */
 export function showIdCard(parent: HTMLElement): Promise<void> {
   const root = h('div', { class: 'idshow' }, [
-    idCardEl('invw-idcard idshow-card'),
+    idCardEl('idc idshow-card'),
     h('div', { class: 'idshow-hint', text: tr({ ko: '클릭 · E 넘기기', en: 'Click · E to continue' }) }),
   ]);
   parent.append(root);

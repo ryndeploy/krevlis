@@ -12,6 +12,7 @@ import AARON_29 from '../../assets/voice/aaron_29.mp3';
 import GUARD_04 from '../../assets/voice/guard_04.mp3';
 // 2026-12-22: the guard asks for the ID first, then for the signature (guard_07 new, guard_01 re-read)
 import GUARD_07 from '../../assets/voice/guard_07.mp3';
+import AARON_34 from '../../assets/voice/aaron_34.mp3';
 
 /**
  * CHAPTER 01 main version (2026-12-16, user request): the walk in before the third-floor
@@ -97,7 +98,10 @@ export const LEDGER_PAGE = {
 
 export const APPROACH_LINES = {
   // the guard checks the ID first (Aaron holds it to the glass: game/idCard.ts), then asks for the signature
-  idAsk: [{ who: 'npc', name: N.guard, text: { ko: '형사님. 신분증 확인 가능하십니까?', en: 'Detective. Can I see your ID?' }, voice: GUARD_07 }] satisfies Line[],
+  idAsk: [
+    { who: 'npc', name: N.guard, text: { ko: '형사님. 신분증 확인 가능하십니까?', en: 'Detective. Can I see your ID?' }, voice: GUARD_07 },
+    { who: 'aaron', name: N.says, text: { ko: '네, 그럼요.', en: 'Yeah, of course.' }, voice: AARON_34 },
+  ] satisfies Line[],
   officerIn: [
     { who: 'npc', name: N.guard, text: { ko: '확인되셨습니다. 서명 부탁드립니다.', en: "You're all set. Your signature, please." }, voice: GUARD_01 },
     { who: 'aaron', name: N.says, text: { ko: '네.', en: 'Sure.' }, voice: AARON_29 },
