@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import aaronIdUrl from '../assets/characters/aaron_id.jpg';
 import helenaIdUrl from '../assets/characters/helena_id.jpg';
 import ellisIdUrl from '../assets/characters/ellis_id.jpg';
+import tomIdUrl from '../assets/characters/tom_id.jpg';
+import benIdUrl from '../assets/characters/ben_id.jpg';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
 import { floorTexture } from '../render/textures';
@@ -1576,15 +1578,15 @@ function buildStation(
   placeModel('caseboard.glb', [{ x: 7, y: F2 + 1.6, z: 19.945, ry: Math.PI }]); // its back 1.5 cm off the wall
   anchors.board = L.proxy([7, F2 + 1.6, 19.88], [5, 1.2, 0.12]);
   // the squad roster on the south wall, Homicide's side, east of its door (2026-12-21, 룡): a card per detective, the
-  // lieutenant first. Photos: Aaron (from his head model), Helena and Ellis (the user's pictures, 2026-12-21); Tom and
-  // Ben show a blank silhouette until their faces are made. The photos come in after the board is up (redrawn).
+  // lieutenant first. Every photo is the user's own portrait (Pictures/크레블리스 게임 초상화, 2026-12-21); a card
+  // without one shows a blank silhouette. The photos come in after the board is up (the canvas is redrawn).
   {
     const CREW = [
       { name: 'LT. HELENA WARD', role: 'UNIT COMMANDER', photo: helenaIdUrl },
       { name: 'ELLIS MORGAN', role: 'DETECTIVE', photo: ellisIdUrl },
       { name: 'AARON MILLER', role: 'DETECTIVE', photo: aaronIdUrl },
-      { name: 'TOM REYES', role: 'DETECTIVE' },
-      { name: 'BEN CARTER', role: 'DETECTIVE' },
+      { name: 'TOM REYES', role: 'DETECTIVE', photo: tomIdUrl },
+      { name: 'BEN CARTER', role: 'DETECTIVE', photo: benIdUrl },
     ];
     const RW = 1024, RH = 640;
     const faces = new Map<string, HTMLImageElement>();
