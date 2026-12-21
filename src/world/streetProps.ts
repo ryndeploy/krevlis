@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
 import { SnowCaps } from './snowCap';
 import { MAIN_X } from './tenement/plan';
+import { mergeDecals } from '../game/mergeLevel';
 
 /** Kept clear of snow heaps: the zebra crossing, the path to the door, round Ellis's car door. */
 const CLEAR: [number, number][] = [
@@ -137,6 +138,7 @@ function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
     L.mat({ map, transparent: true, depthWrite: false, roughness: 1, color: 0xd2d6d5, polygonOffset: true, polygonOffsetFactor: -2 }),
   );
   const geo = L.track(new THREE.PlaneGeometry(1, 1));
+  const laid: THREE.Mesh[] = [];
   const clear = (x: number) => CLEAR.some(([a, b]) => x > a - 0.3 && x < b + 0.3);
   let n = 0;
   const put = (x: number, z: number, w: number, d: number) => {
@@ -149,6 +151,7 @@ function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
     m.userData.noRay = true;
     m.renderOrder = 1;
     L.root.add(m);
+    laid.push(m);
   };
   // along the kerb: closer together, irregular gaps
   for (let x = x0; x < x1; x += 0.6 + rnd() * 2.2) if (rnd() < 0.75) put(x, -6.6 - rnd() * 0.35, 1 + rnd() * 2.2, 0.6 + rnd() * 0.6);
@@ -176,6 +179,8 @@ function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
     const z = rnd() < 0.5 ? -6.3 + rnd() * 0.5 : -4.4 + rnd() * 0.6;
     put(x, z, 0.5 + rnd() * 1.4, 0.4 + rnd() * 0.9);
   }
+  // (2026-12-22, less lag) hundreds of patches become one mesh per picture
+  mergeDecals(laid, (g) => L.track(g));
 }
 
 /**
@@ -327,9 +332,10 @@ function tracks(L: LevelBuilder): void {
     return t;
   };
   const bootMats = [0, 1, 1, 2, 2, 3, 3, 3, 4, 4].map((v) =>
-    L.mat({ map: bootTex(v), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0.35 + rnd() * 0.5 }),
+    L.mat({ map: bootTex(v), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0.35 + rnd() * 0.5, side: THREE.DoubleSide }),
   );
   const bootGeo = L.track(new THREE.PlaneGeometry(0.13, 0.32));
+  const prints: THREE.Mesh[] = [];
   /** prints from a to b: a stride of 0.7 m, feet 0.16 m apart, the line drifting a little. */
   const walk = (ax: number, az: number, bx: number, bz: number) => {
     const len = Math.hypot(bx - ax, bz - az);
@@ -352,6 +358,7 @@ function tracks(L: LevelBuilder): void {
       if (k % 2 === 0) m.scale.x *= -1;
       m.userData.noRay = true;
       L.root.add(m);
+      prints.push(m);
     }
   };
   // from the cars to the door, both ways, and along the pavement
@@ -361,4 +368,6 @@ function tracks(L: LevelBuilder): void {
   walk(-12.6, -6.9, MAIN_X + 0.6, -3.5);
   walk(-40, -5.0, -8, -5.3);
   walk(4, -5.4, -30, -5.0);
+  // (2026-12-22, less lag) a few hundred prints become one mesh per look
+  mergeDecals(prints, (g) => L.track(g));
 }

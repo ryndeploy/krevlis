@@ -31,6 +31,7 @@ import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y, STOOP, STOOP_AREA, yardFloor } from './tenement/exterior';
 import { buildStreetProps } from './streetProps';
+import { mergeLevel } from '../game/mergeLevel';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
 
 /**
@@ -333,6 +334,10 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   const traffic = passingTraffic(L);
   const signals = crossingSignals(L);
   const lens = patrol.g.userData.barLens as THREE.MeshStandardMaterial[];
+  // (2026-12-22, less lag) everything that never moves and is never used becomes one mesh per material. Left alone:
+  // the cars (parked and passing), Ellis, the interaction anchors, and whatever mergeLevel itself keeps (hidden,
+  // tagged, transparent). The block across the road is merged in buildWorld, once its rooms are in.
+  mergeLevel(L.root, [patrol.g, car.g, ellis, ...Object.values(anchors)], (g) => L.track(g));
 
   return {
     id: 'street',
@@ -429,11 +434,12 @@ function crossingSignals(L: LevelBuilder): { update(t: number): void } {
 function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector3): void } {
   const FROM = 22;
   const TO = -68;
-  const SPEED = 7;
+  // (2026-12-22, user request: too slow) about 47 km/h on a snowy street, easing to half at the crossing
+  const SPEED = 13;
   const CROSS_X = -30.4;
   const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
-  // (2026-12-22, user request: more traffic) three cars about, one every 7-15 s
-  const pool: Sedan[] = paints.slice(0, 3).map((paint, k) => {
+  // (2026-12-22, user request: more traffic) up to six cars about, one every 2-4 s
+  const pool: Sedan[] = [...paints, paints[0]].map((paint, k) => {
     const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
     car.g.visible = false;
     L.root.add(car.g);
@@ -485,7 +491,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   moonSprite.renderOrder = -1;
   moonSprite.userData.noRay = true;
   L.root.add(moonSprite);
-  let wait = 2 + Math.random() * 4;
+  let wait = 1 + Math.random() * 2;
   // the sound stops if this zone stops being updated (the player went indoors)
   let lastSeen = 0;
   window.setInterval(() => {
@@ -497,7 +503,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
       moonSprite.position.copy(eye).addScaledVector(MOON_DIR, 50);
       wait -= dt;
       if (wait <= 0) {
-        wait = 7 + Math.random() * 8;
+        wait = 2 + Math.random() * 2;
         const car = pool.find((c) => !c.g.visible);
         if (car) {
           const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
@@ -2202,6 +2208,13 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone): World
     for (const n of lights) n.removeFromParent();
     rooms.visible = true;
     opposite.add(lookOnly(rooms));
+    // (2026-12-22, less lag) the whole block across the road is scenery: merge it per material, then mark it look-only
+    // again (mergeLevel leaves tagged nodes alone, so the tags come off first)
+    opposite.traverse((n) => {
+      if (n.userData.noRay) delete n.userData.noRay;
+    });
+    mergeLevel(opposite, [], (g) => zones.street.L.track(g));
+    lookOnly(opposite);
   }
   const shadowSize = quality === 'high' ? 1024 : 512;
   const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);

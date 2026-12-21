@@ -100,3 +100,46 @@ export function mergeLevel(
   }
   return { meshesBefore: before, meshesAfter: before - removed, groups: merges };
 }
+
+/**
+ * Flat decals (snow patches, footprints...) laid one by one: those sharing a material become one mesh, in their
+ * parent's space. Transparent on purpose (mergeLevel leaves those alone); fine for decals that lie flat and do not
+ * overlap in a way the eye can sort. Mirrored copies (negative scale) come out wound the other way: give their
+ * material DoubleSide. The merged meshes carry `noRay`, like the decals did.
+ */
+export function mergeDecals(meshes: THREE.Mesh[], track: (g: THREE.BufferGeometry) => void): number {
+  const by = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const m of meshes) {
+    const mat = m.material as THREE.Material;
+    const l = by.get(mat);
+    if (l) l.push(m);
+    else by.set(mat, [m]);
+  }
+  let n = 0;
+  for (const [mat, list] of by) {
+    if (list.length < 2 || NO_MERGE) continue;
+    const parent = list[0].parent;
+    if (!parent || list.some((m) => m.parent !== parent)) continue;
+    const geos = list.map((m) => {
+      m.updateMatrix();
+      const g = m.geometry.clone();
+      g.clearGroups();
+      g.applyMatrix4(m.matrix);
+      return g;
+    });
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    track(merged);
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = 'merged-decals';
+    mesh.receiveShadow = list[0].receiveShadow;
+    mesh.renderOrder = list[0].renderOrder;
+    mesh.userData.noRay = true;
+    parent.add(mesh);
+    for (const m of list) m.removeFromParent();
+    n += list.length - 1;
+  }
+  return n;
+}
