@@ -213,7 +213,7 @@ CHAPTER 01과 휴대폰 데이터에서 찾은 것이다. 다음 단계에서 �
 
 ![에런 전신](images/aaron_full.png) ![에런 얼굴](images/aaron_face.png)
 
-- 3D 모델: `에런밀러.glb`(Tripo로 생성)를 게임용으로 줄인 `public/assets/models/aaron.glb`. 아직 뼈대가 없다(Mixamo 리깅 전).
+- 3D 모델: `에런밀러.glb`(Tripo로 생성, 캐릭터 시트 한 덩어리)에서 큰 전신과 큰 얼굴 흉상만 떼어 냈다. 전신 `public/assets/models/aaron.glb`(1.80 m, 3만 삼각형), 흉상 `aaron_head.glb`(실제 머리 크기, 1.5만 삼각형). 작은 머리·작은 전신·구두는 버렸다. 아직 뼈대가 없다(Mixamo 리깅 전).
 - 게임 안: 에런 휴대폰의 "내 프로필"과 설정 계정 사진에 얼굴 이미지를 쓴다.
 
 ## 3-1. 에런의 내면 구조
