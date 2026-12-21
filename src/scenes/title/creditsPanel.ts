@@ -20,6 +20,8 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
       'Nanum Gothic Coding · Nanum Pen Script · Nanum Brush Script — NAVER, SIL OFL 1.1',
       'Gaegu — JIKJI SOFT, SIL OFL 1.1',
       'Gamja Flower — YoonDesign, SIL OFL 1.1',
+      'Permanent Marker — Font Diner, Apache License 2.0',
+      'Caveat — Pablo Impallari, SIL OFL 1.1',
     ],
   },
   {

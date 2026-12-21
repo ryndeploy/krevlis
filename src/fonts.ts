@@ -16,3 +16,6 @@ import '@fontsource/nanum-brush-script/400.css';
 import '@fontsource/gamja-flower/400.css';
 // CHAPTER 02 case board: marker hand (Latin: Permanent Marker, Apache-2.0; Korean: Nanum Pen Script, OFL-1.1)
 import '@fontsource/permanent-marker/400.css';
+// a quick ballpoint hand (Latin only, SIL OFL 1.1): the note on the back of CHAPTER 01's photo, the sticky notes on
+// Homicide's desks; Korean falls back to Nanum Pen Script
+import '@fontsource/caveat/400.css';

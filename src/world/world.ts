@@ -1814,6 +1814,38 @@ function buildStation(
       [11.6, 13.1],
     ])
       L.box([x - 0.16, F2 + 0.76, z - 0.12], [x + 0.16, F2 + 0.8, z + 0.12], folder, { shadow: false });
+    // sticky notes on the desks, in a quick ballpoint hand (Caveat; 2026-12-21, user request): what detectives leave
+    // each other. Flat on the desktop, a little askew, the top of the writing away from the desk's sitter (the south
+    // row sits on its -z side: a half turn); redrawn once the font is in
+    {
+      const NOTES: { x: number; z: number; ry: number; lines: string[]; col: string }[] = [
+        { x: 9.4, z: 13.0, ry: Math.PI + 0.12, lines: ['Call D. Lowell', 'PM results?'], col: '#f2e27a' },
+        { x: 12.4, z: 13.4, ry: Math.PI - 0.18, lines: ['0214-K', '-> intake 2F'], col: '#f2e27a' },
+        { x: 8.2, z: 13.85, ry: 0.25, lines: ['Report due', 'FRI !!'], col: '#f4c6a0' },
+        { x: 6.05, z: 17.15, ry: -0.08, lines: ['Ward wants', 'the file by 9'], col: '#f2e27a' },
+      ];
+      for (const nt of NOTES) {
+        const draw = (c: CanvasRenderingContext2D) => {
+          c.fillStyle = nt.col;
+          c.fillRect(0, 0, 256, 256);
+          c.fillStyle = 'rgba(0,0,0,0.06)';
+          c.fillRect(0, 0, 256, 34); // the glued strip, a shade darker
+          c.fillStyle = '#1f2a4a';
+          c.font = '400 50px "Caveat", "Nanum Pen Script", cursive';
+          nt.lines.forEach((ln, i) => c.fillText(ln, 22, 108 + i * 64));
+        };
+        const tex = canvasTex(L, 256, 256, draw);
+        void document.fonts.load('400 50px "Caveat"', nt.lines[0]).then(() => {
+          draw((tex.image as HTMLCanvasElement).getContext('2d')!);
+          tex.needsUpdate = true;
+        });
+        const m = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.09, 0.09)), L.mat({ map: tex, roughness: 0.95 }));
+        m.rotation.set(-Math.PI / 2, 0, nt.ry);
+        m.position.set(nt.x, F2 + 0.763, nt.z);
+        m.userData.noRay = true;
+        L.root.add(m);
+      }
+    }
     for (const x of [13.35, 12.8]) solid([x, F2, 11.1], [x + 0.55, F2 + 1.32, 11.6], steel, F2);
     // the lieutenant's office: a desk, a chair, the lamp (warm), blinds half down on the glass
     solid([11.2, F2 + 0.72, 17.0], [13.0, F2 + 0.77, 18.0], desk, F2);

@@ -38,6 +38,8 @@ function canvasTex(L: LevelBuilder, w: number, h: number, draw: (c: CanvasRender
 const KO = () => getLang() === 'ko';
 const SERIF = '"Noto Serif KR", "Cormorant Garamond", serif';
 const MONO = '"IBM Plex Mono", monospace';
+/** A ballpoint hand: Caveat (Latin), Nanum Pen Script (Korean). */
+const HAND = '"Caveat", "Nanum Pen Script", cursive';
 
 // ---------------------------------------------------------------- surfaces
 
@@ -975,13 +977,24 @@ export function makePhoto(L: LevelBuilder): THREE.Group {
   glass.position.z = 0.0075;
   g.add(glass);
   // back board: the pencil note the evidence text quotes ("West apartments, winter 2021")
-  const noteTex = canvasTex(L, 512, 384, (c) => {
+  // in a hand, not type (2026-12-21): Caveat for the Latin, Nanum Pen Script for Korean; drawn again once the fonts
+  // are in, as the canvas is first drawn before they may have loaded
+  const drawNote = (c: CanvasRenderingContext2D) => {
     c.fillStyle = '#b9ab90';
     c.fillRect(0, 0, 512, 384);
     c.fillStyle = '#3b3328';
-    c.font = `italic 400 40px ${SERIF}`;
-    c.fillText(KO() ? '웨스트 공동주택,' : 'West Tenements,', 60, 150);
-    c.fillText(KO() ? '2021년 겨울' : 'winter 2021', 60, 210);
+    c.font = `400 ${KO() ? 54 : 58}px ${HAND}`;
+    c.save();
+    c.translate(60, 150);
+    c.rotate(-0.04);
+    c.fillText(KO() ? '웨스트 공동주택,' : 'West Tenements,', 0, 0);
+    c.fillText(KO() ? '2021년 겨울' : 'winter 2021', 14, 64);
+    c.restore();
+  };
+  const noteTex = canvasTex(L, 512, 384, drawNote);
+  void document.fonts.load(`400 58px ${HAND}`, KO() ? '웨스트' : 'West').then(() => {
+    drawNote((noteTex.image as HTMLCanvasElement).getContext('2d')!);
+    noteTex.needsUpdate = true;
   });
   const note = new THREE.Mesh(L.track(new THREE.PlaneGeometry(fw, fh)), L.mat({ map: noteTex, roughness: 0.9 }));
   note.position.z = -0.0065;
