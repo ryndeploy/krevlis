@@ -329,7 +329,9 @@ function threadList(c: AppCtx, list: Thread[], app: 'messages' | 'messenger'): H
         const name = threadTitle(c, t);
         const preview = last.attach && !x(last.text) ? x(T('사진', 'Photo')) : x(last.text);
         return h('button', { class: `sp-thread${app === 'messenger' ? ' sp-thread--mg' : ''}`, type: 'button', onclick: () => c.os.open(app, app === 'messages' ? 'thread' : 'chat', t.id) }, [
-          app === 'messenger' ? mgAvatar(name, t.id, t.members.length > 1) : avatar(t.members.length > 1 ? '#' : name, hueOf(t.id)),
+          app === 'messenger'
+            ? mgAvatar(name, t.id, t.members.length > 1, photoOf(c, t.members[0]))
+            : avatar(t.members.length > 1 ? '#' : name, hueOf(t.id), t.members.length > 1 ? undefined : photoOf(c, t.members[0])),
           // Relay names a group without its head count (a Korean chat-app habit); the sender leads the preview instead
           h('div', { class: 'sp-row-main' }, [
             h('b', { text: name + (app === 'messages' && t.members.length > 1 ? `  ${t.members.length + 1}` : '') }),
@@ -382,7 +384,7 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
       out.push(
         h('div', { class: `sp-msg ${mine ? 'is-me' : 'is-them'}${!mine ? (runEnd ? ' has-av' : ' no-av') : ''}${runEnd ? ' is-runend' : ''}` }, [
           !mine && group1 && prev !== m.from ? h('div', { class: 'sp-msg-from', text: c.os.nameOf(m.from) }) : null,
-          h('div', { class: 'sp-msg-line' }, [!mine && runEnd ? mgAvatar(c.os.nameOf(m.from), m.from) : null, bubble]),
+          h('div', { class: 'sp-msg-line' }, [!mine && runEnd ? mgAvatar(c.os.nameOf(m.from), m.from, false, photoOf(c, m.from)) : null, bubble]),
           foot ? h('div', { class: `sp-msg-foot${receipt ? ' is-receipt' : ''}`, text: foot }) : null,
         ]),
       );
@@ -542,8 +544,15 @@ function messengerShell(c: AppCtx, tab: 'friends' | 'chats' | 'more', title: str
   ]);
 }
 
+/** The picture of a contact id ('me' is the owner), if the phone has one. */
+function photoOf(c: AppCtx, id: string): string | undefined {
+  return id === 'me' ? c.data.ownerPhoto : c.data.contacts.find((k) => k.id === id)?.photo;
+}
+
 /** A round profile picture (Relay); groups get two overlapping circles. */
-function mgAvatar(name: string, id: string, group = false): HTMLElement {
+function mgAvatar(name: string, id: string, group = false, photo?: string): HTMLElement {
+  // their own picture where the phone has one (2026-12-21); otherwise the first letter on a tinted square
+  if (photo && !group) return h('span', { class: 'sp-mg-av', style: { backgroundImage: `url(${photo})`, backgroundSize: 'cover', backgroundPosition: 'center' } });
   return h('span', { class: `sp-mg-av${group ? ' is-group' : ''}`, style: { filter: `hue-rotate(${hueOf(id)}deg)` }, text: group ? '' : name.slice(0, 1) }, group ? [h('i'), h('i')] : []);
 }
 
@@ -553,13 +562,13 @@ function mgFriends(c: AppCtx): HTMLElement {
   const one = (k: Contact) => {
     const chat = c.data.chats.find((t) => t.members.length === 1 && t.members[0] === k.id);
     return h('button', { class: 'sp-mg-friend', type: 'button', onclick: () => (chat ? c.os.open('messenger', 'chat', chat.id) : c.os.open('contacts', 'person', k.id)) }, [
-      mgAvatar(x(k.name), k.id),
+      mgAvatar(x(k.name), k.id, false, k.photo),
       h('div', { class: 'sp-row-main' }, [h('b', { text: x(k.name) }), k.sub ? h('span', { class: 'sp-row-sub', text: x(k.sub) }) : null]),
     ]);
   };
   const section = (title: string, rows: HTMLElement[]) => h('div', { class: 'sp-mg-sec' }, [h('div', { class: 'sp-mg-sec-title', text: title }), ...rows]);
   return messengerShell(c, 'friends', x(T('사람', 'People')), [iconBtn(ICONS.search, x(T('검색', 'Search')), () => {}), iconBtn(ICONS.person_add, x(T('연락처 추가', 'Add contact')), () => {})], [
-    h('div', { class: 'sp-mg-me' }, [mgAvatar(x(c.data.owner), 'me'), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: c.data.device.number })])]),
+    h('div', { class: 'sp-mg-me' }, [mgAvatar(x(c.data.owner), 'me', false, c.data.ownerPhoto), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: c.data.device.number })])]),
     favs.length ? section(x({ ko: `즐겨찾기 ${favs.length}`, en: `Favorites ${favs.length}` }), favs.map(one)) : null,
     section(x({ ko: `연락처 ${list.length}`, en: `Contacts ${list.length}` }), list.map(one)),
   ]);
@@ -583,7 +592,7 @@ function mgChats(c: AppCtx, filter: 'all' | 'unread'): HTMLElement {
 
 function mgMore(c: AppCtx): HTMLElement {
   return messengerShell(c, 'more', x(T('설정', 'Settings')), [], [
-    h('div', { class: 'sp-mg-me sp-mg-me--card' }, [mgAvatar(x(c.data.owner), 'me'), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: c.data.device.number })])]),
+    h('div', { class: 'sp-mg-me sp-mg-me--card' }, [mgAvatar(x(c.data.owner), 'me', false, c.data.ownerPhoto), h('div', { class: 'sp-row-main' }, [h('b', { text: x(c.data.owner) }), h('span', { class: 'sp-row-sub', text: c.data.device.number })])]),
     group(null, [
       row(x(T('알림', 'Notifications')), x(T('켜짐 · 무음 시간 없음', 'On · no quiet hours')), null, null),
       row(x(T('채팅 백업', 'Chat backup')), x(T('마지막 백업 2월 9일', 'Last backup Feb 9')), null, null),

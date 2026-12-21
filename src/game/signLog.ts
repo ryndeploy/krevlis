@@ -63,6 +63,31 @@ const OUT_W = 240;
 const OUT_H = 80;
 const INK = '#1c2747';
 
+/**
+ * A line of handwriting as one span per letter, each a little off the line: a slight tilt, a lift or a drop, the
+ * ink a touch lighter or heavier. Seeded by the text, so the same words always look the same. `hidden`: not on the
+ * paper yet (writeIn draws them in).
+ */
+function handLetters(text: string, hidden: boolean): (HTMLElement | string)[] {
+  let s = 0;
+  for (const ch of text) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const letter = (ch: string) => {
+    const el = h('span', { class: `sgn-ch${hidden ? ' is-hidden' : ''}`, text: ch });
+    el.style.setProperty('--rot', `${((rnd() - 0.5) * 7).toFixed(1)}deg`);
+    el.style.setProperty('--dy', `${((rnd() - 0.5) * 2.6).toFixed(1)}px`);
+    el.style.setProperty('--ink', (0.78 + rnd() * 0.22).toFixed(2));
+    return el;
+  };
+  // a word stays whole on its line; the space between words is a plain one, where the line may break
+  const out: (HTMLElement | string)[] = [];
+  text.split(' ').forEach((w, i) => {
+    if (i) out.push(' ');
+    if (w) out.push(h('span', { class: 'sgn-word' }, [...w].map(letter)));
+  });
+  return out;
+}
+
 export class SignLog implements Layer {
   private root: HTMLElement;
   private canvas: HTMLCanvasElement | null = null;
@@ -115,7 +140,13 @@ export class SignLog implements Layer {
 
   /** One row of the log. Aaron's row (mine) writes itself in, cell by cell, unless the log is only looked at. */
   private row(r: LogRow, mine: boolean): HTMLElement {
-    const cells = [r.time, tr(r.name), tr(r.unit), tr(r.purpose)].map((s) => h('span', { class: 'sgn-hand', text: mine && !this.o.readOnly ? '' : s, 'data-text': s }));
+    const cells = [r.time, tr(r.name), tr(r.unit), tr(r.purpose)].map((s) => {
+      // every letter its own, a little off the line (2026-12-21: the row read as typed); Aaron's own row starts hidden
+      // and is written in by writeIn. The letters sit in one line box inside the cell, grouped by word, so a long
+      // purpose still goes onto a second line (as loose flex items they ran off the cell and were cut)
+      // a long entry is written smaller, as a hand squeezes it into the box, so it stays in two lines
+      return h('span', { class: `sgn-hand${s.length > 8 ? ' sgn-hand--long' : ''}`, 'data-text': s }, [h('span', { class: 'sgn-line' }, handLetters(s, mine && !this.o.readOnly))]);
+    });
     let signCell: HTMLElement;
     if (mine && !this.o.readOnly) {
       this.canvas = h('canvas', { class: 'sgn-pad' }) as HTMLCanvasElement;
@@ -150,17 +181,26 @@ export class SignLog implements Layer {
     return new Promise((r) => (this.resolve = r));
   }
 
-  /** Aaron's row, a cell at a time, a letter at a time (the pen goes on to the next cell when one is done). */
+  /**
+   * Aaron's row, a cell at a time, a letter at a time (the pen goes on to the next cell when one is done). Each letter
+   * is drawn, not stamped (2026-12-21, user request: "쓰는 모션"): the ink runs across it left to right while the
+   * letter's time lasts, so the pen is seen moving along the line.
+   */
   private writeIn(): void {
     const cells = [...this.root.querySelectorAll<HTMLElement>('.sgn-row--mine .sgn-hand')];
-    // a pen, not a typewriter: a letter every 170 ms, a pause between cells (2026-12-16: was 55 ms, too fast)
+    // a letter every 170 ms, a pause between cells (2026-12-16: was 55 ms, too fast)
     const PER = 170;
     let at = 600;
     for (const c of cells) {
-      const text = c.dataset.text ?? '';
-      for (let i = 1; i <= text.length; i++) this.timers.push(window.setTimeout(() => (c.textContent = text.slice(0, i)), at + i * PER));
+      const letters = [...c.querySelectorAll<HTMLElement>('.sgn-ch')];
+      letters.forEach((l, i) => {
+        // a space or a dot goes quicker than a full letter
+        const dur = /\s|[.,:·\-]/.test(l.textContent ?? '') ? PER * 0.4 : PER * 0.9;
+        l.style.animationDuration = `${dur}ms`;
+        this.timers.push(window.setTimeout(() => l.classList.add('is-writing'), at + i * PER));
+      });
       this.timers.push(window.setTimeout(() => audio.paper(), at));
-      at += text.length * PER + 650;
+      at += letters.length * PER + 650;
     }
   }
 

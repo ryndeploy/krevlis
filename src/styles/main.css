@@ -4779,3 +4779,40 @@ html:lang(ko) .rec-rv-btn {
 .rec-officer-text span {
   opacity: 0.6;
 }
+
+/* handwriting on the scene log, a letter at a time (2026-12-21): each letter a little off the line, its ink a touch
+   uneven; Aaron's own letters are drawn in, the ink running across each one left to right (signLog.ts writeIn) */
+.sgn-ch {
+  display: inline-block;
+  white-space: pre;
+  opacity: var(--ink, 1);
+  transform: translateY(var(--dy, 0)) rotate(var(--rot, 0));
+}
+/* the cell's one line box: wraps between words */
+.sgn-line {
+  display: block;
+}
+.sgn-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.sgn-ch.is-hidden {
+  clip-path: inset(-30% 100% -30% -30%);
+}
+.sgn-ch.is-writing {
+  animation: sgn-write linear forwards;
+}
+@keyframes sgn-write {
+  /* the clip reaches past the letter's box on every side: a hand's loops and tails run outside it */
+  from {
+    clip-path: inset(-30% 100% -30% -30%);
+  }
+  to {
+    clip-path: inset(-30% -30% -30% -30%);
+  }
+}
+/* a long entry written smaller to stay in two lines of its box */
+.sgn-hand--long .sgn-line {
+  font-size: 0.8em;
+  line-height: 1.05;
+}

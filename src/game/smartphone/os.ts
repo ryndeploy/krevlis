@@ -744,7 +744,10 @@ export class Smartphone implements Layer {
     const name = who ? tr(who.name) : number;
     return h('div', { class: 'sp-call' }, [
       h('div', { class: 'sp-call-label', text: tr(label) }),
-      h('div', { class: 'sp-call-avatar', text: name.slice(0, 1) }),
+      // the caller's picture where the phone has one (2026-12-21)
+      who?.photo
+        ? h('div', { class: 'sp-call-avatar sp-call-avatar--photo', style: { backgroundImage: `url(${who.photo})` } })
+        : h('div', { class: 'sp-call-avatar', text: name.slice(0, 1) }),
       h('div', { class: 'sp-call-name', text: name }),
       h('div', { class: 'sp-call-num', text: who ? `${who.sub ? tr(who.sub) + ' · ' : ''}${who.number}` : '' }),
       extra ?? null,
@@ -792,6 +795,7 @@ export class Smartphone implements Layer {
     const hang = h('button', { class: 'sp-lc-end', type: 'button', 'aria-label': tr(UI.end), html: ICONS.c_hangup, onclick: end });
     return h('div', { class: 'sp-call sp-call--live' }, [
       status,
+      who?.photo ? h('div', { class: 'sp-lc-photo', style: { backgroundImage: `url(${who.photo})` } }) : null,
       h('div', { class: 'sp-lc-name', text: name }),
       h('div', { class: 'sp-lc-sub', text: who ? `${who.sub ? tr(who.sub) + ' · ' : ''}${who.number}` : '' }),
       h('div', { class: 'sp-lc-grid' }, [
