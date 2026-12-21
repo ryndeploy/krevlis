@@ -36,6 +36,7 @@ export function buildStreetProps(L: LevelBuilder, x0: number, x1: number): numbe
   // ---- snow lying on the ground (user request, 2026-12-22): not moulded banks but drifts drawn into a texture and
   //      scattered at random over the pavement and the yard, thicker towards the kerb and the walls, never the same twice
   scatterSnow(L, x0, x1);
+  tracks(L);
 
   // ---- the fire hydrant at the kerb: base flange, body, bonnet, nut, two side outlets; snow on its head
   {
@@ -106,7 +107,7 @@ function driftTextures(L: LevelBuilder, rnd: () => number): THREE.Texture[] {
       const y = S / 2 + Math.sin(a) * d * 0.7;
       const r = S * (0.04 + rnd() * 0.1);
       const g = c.createRadialGradient(x, y, 0, x, y, r);
-      const al = 0.45 + rnd() * 0.4;
+      const al = 0.35 + rnd() * 0.35;
       g.addColorStop(0, `rgba(235,238,238,${al})`);
       g.addColorStop(1, 'rgba(235,238,238,0)');
       c.fillStyle = g;
@@ -156,10 +157,163 @@ function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
   // thicker where the plough left it by the kerb: clusters of patches, larger
   for (const [a, b] of [[-44.5, -42.0], [-37.0, -34.6], [-6.8, -4.6], [0.5, 3.0]])
     for (let k = 0; k < 4; k++) put(a + rnd() * (b - a), -6.85 + rnd() * 0.4, 1.2 + rnd() * 1.5, 0.8 + rnd() * 0.6);
+  // (2026-12-22, more cover) a second, denser pass along the kerb and the yard's edge
+  for (let x = x0; x < x1; x += 0.5 + rnd() * 1.2) put(x, -6.75 - rnd() * 0.3 + rnd() * 0.5, 0.8 + rnd() * 1.8, 0.5 + rnd() * 0.7);
+  for (let x = x0; x < x1; x += 0.6 + rnd() * 1.4) put(x, -3.7 - rnd() * 0.45, 0.8 + rnd() * 1.6, 0.5 + rnd() * 0.7);
+  // the road: banked along both kerbs where the plough threw it, slush in the gutter
+  for (let x = -66; x < 20; x += 0.6 + rnd() * 1.6) if (rnd() < 0.8) put(x, -7.5 - rnd() * 0.35, 1 + rnd() * 2, 0.5 + rnd() * 0.5);
+  for (let x = -66; x < 20; x += 0.6 + rnd() * 1.6) if (rnd() < 0.8) put(x, -14.95 + rnd() * 0.35, 1 + rnd() * 2, 0.5 + rnd() * 0.5);
+  // the yard, all over but the cleared path to the door and the stoop
+  for (let k = 0; k < 140; k++) {
+    const x = x0 + rnd() * (x1 - x0);
+    const z = -3.1 + Math.pow(rnd(), 1.4) * 15;
+    if (Math.abs(x - MAIN_X) < 1.4 && z < 12.6) continue;
+    put(x, z, 0.8 + rnd() * 2.4, 0.6 + rnd() * 1.8);
+  }
   // loose on the pavement, kept off the trodden middle
-  for (let k = 0; k < 26; k++) {
+  for (let k = 0; k < 60; k++) {
     const x = x0 + rnd() * (x1 - x0);
     const z = rnd() < 0.5 ? -6.3 + rnd() * 0.5 : -4.4 + rnd() * 0.6;
     put(x, z, 0.5 + rnd() * 1.4, 0.4 + rnd() * 0.9);
   }
+}
+
+/**
+ * Tyre tracks and footprints (2026-12-22, user request): pressed into the snow as pictures, not geometry.
+ * The road: a thin skin of snow over each lane with the two wheel lines worn through it. The walks: prints in pairs,
+ * not quite straight, from the pavement to the stoop and along the pavement, some of them crossing.
+ */
+function tracks(L: LevelBuilder): void {
+  let seed = 977;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  // ---- a lane: x along the canvas, the lane's width across it; snow everywhere but the wheel lines
+  const lane = (() => {
+    const W = 1024;
+    const H = 128;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const c = cv.getContext('2d')!;
+    for (let k = 0; k < 2600; k++) {
+      const x = rnd() * W;
+      const y = rnd() * H;
+      const r = 2 + rnd() * 9;
+      c.fillStyle = `rgba(205,210,210,${0.05 + rnd() * 0.12})`;
+      c.beginPath();
+      c.ellipse(x, y, r * 2.2, r, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    // the wheel lines (a car is 1.8 m across; the lane plane is 3 m): worn through, edges ragged
+    c.globalCompositeOperation = 'destination-out';
+    for (const v of [0.5 - 0.27, 0.5 + 0.27]) {
+      for (let x = 0; x < W; x += 2) {
+        const w = 10 + Math.sin(x * 0.02) * 2 + rnd() * 3;
+        c.fillStyle = 'rgba(0,0,0,0.9)';
+        c.fillRect(x, v * H - w / 2 + (rnd() - 0.5) * 2, 3, w);
+      }
+    }
+    const t = L.track(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.repeat.set(90 / 30, 1);
+    return t;
+  })();
+  const laneMat = L.mat({ map: lane, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const z of [-10.4, -13.25]) {
+    const m = new THREE.Mesh(L.track(new THREE.PlaneGeometry(90, 3)), laneMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(-23, 0.008, z);
+    m.receiveShadow = true;
+    m.userData.noRay = true;
+    L.root.add(m);
+  }
+
+  // ---- footprints: one boot print, drawn once; laid in pairs along a walk
+  const boot = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 160;
+    const c = cv.getContext('2d')!;
+    // a boot's sole pressed into the snow (user request: the real shape under a shoe): a wide rounded toe, the
+    // ball, a narrow waist under the arch that barely touches, a separate square-ish heel; lugs in the tread
+    const outline = () => {
+      c.beginPath();
+      c.moveTo(32, 4);
+      c.bezierCurveTo(50, 4, 58, 22, 58, 42); // toe round to the outer ball
+      c.bezierCurveTo(58, 62, 52, 78, 46, 92); // outer edge narrowing
+      c.lineTo(42, 100); // waist, outer
+      c.lineTo(24, 100); // waist, inner (the arch side cuts in further)
+      c.bezierCurveTo(16, 84, 7, 62, 7, 42);
+      c.bezierCurveTo(7, 20, 16, 4, 32, 4);
+      c.closePath();
+      // the heel: a separate block, rounded at the back
+      c.moveTo(14, 112);
+      c.lineTo(50, 112);
+      c.bezierCurveTo(52, 140, 46, 156, 32, 156);
+      c.bezierCurveTo(18, 156, 12, 140, 14, 112);
+      c.closePath();
+    };
+    outline();
+    c.fillStyle = 'rgba(168,173,175,0.72)';
+    c.fill();
+    // the arch's faint touch between ball and heel
+    c.fillStyle = 'rgba(160,165,167,0.25)';
+    c.fillRect(24, 100, 18, 12);
+    // tread: chevrons across the forefoot, blocks on the heel, all cut darker into the print
+    c.save();
+    outline();
+    c.clip();
+    c.strokeStyle = 'rgba(78,82,84,0.7)';
+    c.lineWidth = 3.2;
+    for (let y = 14; y < 98; y += 9) {
+      c.beginPath();
+      c.moveTo(4, y + 6);
+      c.lineTo(32, y);
+      c.lineTo(60, y + 6);
+      c.stroke();
+    }
+    c.fillStyle = 'rgba(78,82,84,0.7)';
+    for (let y = 117; y < 154; y += 10) for (let x = 15; x < 50; x += 10) c.fillRect(x + ((y / 10) % 2 ? 4 : 0), y, 5, 5);
+    c.restore();
+    // a soft rim of kicked snow round the whole print
+    outline();
+    c.strokeStyle = 'rgba(205,209,210,0.35)';
+    c.lineWidth = 2.5;
+    c.stroke();
+    const t = L.track(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const bootMat = L.mat({ map: boot, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+  const bootGeo = L.track(new THREE.PlaneGeometry(0.13, 0.32));
+  /** prints from a to b: a stride of 0.7 m, feet 0.16 m apart, the line drifting a little. */
+  const walk = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const dx = (bx - ax) / len;
+    const dz = (bz - az) / len;
+    const yaw = Math.atan2(-dx, -dz);
+    let drift = 0;
+    for (let d = 0, k = 0; d < len; d += 0.35 + (rnd() - 0.5) * 0.05, k++) {
+      drift += (rnd() - 0.5) * 0.04;
+      const side = (k % 2 ? 1 : -1) * 0.08 + drift;
+      const m = new THREE.Mesh(bootGeo, bootMat);
+      m.rotation.order = 'YXZ';
+      m.rotation.set(-Math.PI / 2, yaw + (k % 2 ? -0.12 : 0.12) + (rnd() - 0.5) * 0.1, 0);
+      m.position.set(ax + dx * d - dz * side, 0.02, az + dz * d + dx * side);
+      // left and right feet are mirror images (the arch on the inside)
+      if (k % 2 === 0) m.scale.x = -1;
+      m.userData.noRay = true;
+      L.root.add(m);
+    }
+  };
+  // from the cars to the door, both ways, and along the pavement
+  walk(-24.0, -6.9, MAIN_X - 0.3, -3.3);
+  walk(MAIN_X + 0.25, -3.4, MAIN_X + 0.3, 10.4);
+  walk(MAIN_X - 0.35, 10.4, MAIN_X - 0.25, -3.4);
+  walk(-12.6, -6.9, MAIN_X + 0.6, -3.5);
+  walk(-40, -5.0, -8, -5.3);
+  walk(4, -5.4, -30, -5.0);
 }

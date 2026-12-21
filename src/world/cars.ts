@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
 import { canvasTex } from './kit';
 import { muckTex, treadTex } from './grime';
+import { SnowCaps } from './snowCap';
 
 /**
  * A detailed four-door saloon (design v2.7, 8): the GRAVEHILL POLICE patrol car parked in the street, and the plain
@@ -248,6 +249,20 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     };
     slab(-2.15, 0.875, -1.25, 0.945);
     slab(1.62, 0.965, 2.2, 0.935);
+    // (2026-12-22, user request) soft snow piled over the flat layers: uneven mounds on the roof, drifts down the
+    // bonnet and boot, a rounded lip along the roof's edges; never the same on two cars
+    const caps = new SnowCaps(Math.floor(Math.random() * 1e6) + 1);
+    for (let k = 0; k < 5; k++) caps.lump([(Math.random() - 0.5) * 0.9, 1.48, -0.2 + Math.random() * 0.95], 0.22 + Math.random() * 0.2, 0.18 + Math.random() * 0.14, 0.04 + Math.random() * 0.05, 3, 8);
+    for (const sx of [-1, 1]) caps.ridge([sx * 0.6, 1.48, -0.26], [sx * 0.6, 1.48, 0.82], 0.1, 0.035);
+    const along = (z0: number, y0: number, z1: number, y1: number, n: number) => {
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.3 + Math.random() * 0.4) / n;
+        caps.lump([(Math.random() - 0.5) * 1.1, y0 + (y1 - y0) * t + 0.035, z0 + (z1 - z0) * t], 0.22 + Math.random() * 0.18, 0.16 + Math.random() * 0.1, 0.03 + Math.random() * 0.03, 3, 8);
+      }
+    };
+    along(-2.15, 0.875, -1.25, 0.945, 4);
+    along(1.62, 0.965, 2.2, 0.935, 3);
+    caps.mesh(L, snowMat, g);
   }
 
   const bar: THREE.PointLight[] = [];

@@ -105,7 +105,7 @@ export class SnowCaps {
   }
 
   /** Everything as one mesh. */
-  mesh(L: LevelBuilder, mat: THREE.Material): THREE.Mesh {
+  mesh(L: LevelBuilder, mat: THREE.Material, parent: THREE.Object3D = L.root): THREE.Mesh {
     const g = L.track(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setIndex(this.i);
@@ -113,7 +113,7 @@ export class SnowCaps {
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
     m.userData.noRay = true;
-    L.root.add(m);
+    parent.add(m);
     return m;
   }
 }
