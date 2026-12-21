@@ -23,7 +23,7 @@ import { APPROACH_BUILDING, APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROA
 import type { PaperSpec } from '../../game/paperView';
 import { STREET_ELLIS, buildWorld, shownChain, type World, type Zone } from '../../world/world';
 import { buildTenementZone } from '../../world/tenement/zone';
-import { MAIN_X } from '../../world/tenement/plan';
+import { ENTRANCE, MAIN_X } from '../../world/tenement/plan';
 
 type Mode = 'play' | 'panel' | 'pause' | 'event' | 'done';
 type Where = 'street' | 'building';
@@ -218,13 +218,13 @@ export class Approach implements Layer {
 
   // ================================================================ places
 
-  private enter(where: Where): void {
+  private enter(where: Where, at?: { x: number; z: number; yaw: number }): void {
     this.where = where;
     this.zone = this.world.show(where);
     this.player.colliders = this.zone.L.colliders;
     this.player.surfaces = this.zone.L.surfaces;
     this.player.floorAt = this.zone.floorAt;
-    const s = where === 'street' ? START.street : START.lobby;
+    const s = at ?? (where === 'street' ? START.street : START.lobby);
     this.player.place(s.x, s.z, s.yaw, 0, 0);
     this.player.canMove = true;
     this.player.canLook = true;
@@ -245,6 +245,25 @@ export class Approach implements Layer {
     this.f.approachLobby = true;
     this.enter('building');
     this.ambience?.setPlace('building');
+    this.cctv.renderer.compile(this.world.scene, this.player.camera);
+    await this.wait(250);
+    this.cctv.setDim(1);
+    this.mode = 'play';
+    this.hud.setCrosshair(true);
+  }
+
+  /** Back out of the main door to the street, standing on the stoop facing the road. */
+  private async goOut(): Promise<void> {
+    if (this.mode !== 'play') return;
+    this.mode = 'event';
+    this.hud.setCrosshair(false);
+    this.player.releaseKeys();
+    this.cctv.setDim(0);
+    audio.door(true);
+    await this.wait(900);
+    this.f.approachLobby = false;
+    this.enter('street', { x: ENTRANCE.x, z: ENTRANCE.z - 1.2, yaw: 0 });
+    this.ambience?.setPlace('street');
     this.cctv.renderer.compile(this.world.scene, this.player.camera);
     await this.wait(250);
     this.cctv.setDim(1);
@@ -366,6 +385,8 @@ export class Approach implements Layer {
     noteOf('street', 'patrol', 'patrol', 'investigate');
     noteOf('street', 'carDoor', 'ellisCar');
     add('street', 'entrance', { ko: '건물 현관', en: 'Building entrance' }, 'use', () => void this.goIn());
+    // (2026-12-22, user request) the main door opens both ways: back out to the street, on the stoop
+    add('building', 'front', { ko: '정문', en: 'Main door' }, 'use', () => void this.goOut());
     // the lobby and the stairwell
     add('building', 'scene_log', APPROACH_NOTES.sceneLog.name, 'examine', () => void this.signIn());
     noteOf('building', 'boothDoor', 'boothDoor');

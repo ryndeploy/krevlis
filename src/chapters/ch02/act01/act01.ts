@@ -207,10 +207,7 @@ export class Act01 implements Act {
   private async frontDoor(): Promise<void> {
     const h = this.host;
     if (h.mode !== 'play') return;
-    if (!this.signed) {
-      audio.locked();
-      return;
-    }
+    // never locked (2026-12-22, user request): the door out is open whenever, signed in or not
     await this.changeZone({ zone: 'street', x: ENTRANCE.x, z: ENTRANCE.z - 1.2, yaw: 0 }, () => audio.door(true));
   }
 
