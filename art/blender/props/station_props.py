@@ -57,8 +57,46 @@ def noise_img(name, size, base, amp, seed, scale=8, streak=False):
     return img
 
 
+# Poly Haven CC0 surfaces (2026-12-21, art/textures/polyhaven/, listed in art/textures/CREDITS.md): material name ->
+# asset. Each picture is brought to the material's own colour and roughness on average (its grain, scratches and
+# weave kept), so the props keep the look the design gave them and gain a real surface; one tile covers 1 m.
+PH_DIR = os.path.join(ROOT, 'art', 'textures', 'polyhaven')
+PH = {
+    'desk_top': 'wood_table_001', 'table_top': 'wood_table_001', 'desk_counter': 'wood_table_001',
+    'stmt_top': 'wood_table_001', 'board_frame': 'wood_table_001',
+    'desk_steel': 'blue_metal_plate', 'phone_case': 'blue_metal_plate',
+    'chair_chrome': 'metal_plate_02', 'desk_chrome': 'metal_plate_02', 'board_alu': 'metal_plate_02',
+    'seat_steel': 'metal_plate_02', 'table_steel': 'metal_plate_02', 'stmt_leg': 'metal_plate_02',
+    'rack_wire': 'metal_plate_02',
+    'chair_mesh': 'fabric_pattern_07',
+    'seat_shell': 'weathered_pvc_tank',
+}
+
+
+def ph_img(name, file, target, data):
+    """Loads a Poly Haven map and rescales it so its mean is `target` (per channel for colour, one value for data)."""
+    src = bpy.data.images.load(os.path.join(PH_DIR, file))
+    w, h = src.size
+    a = np.array(src.pixels[:], np.float32).reshape(h, w, 4)
+    bpy.data.images.remove(src)
+    if data:
+        v = a[..., :3].mean(-1, keepdims=True)
+        v = np.clip(v * (target / max(1e-4, float(v.mean()))), 0.35, 1.0)  # a floor: glossy specks glinted white
+        rgb = np.repeat(v, 3, -1)
+    else:
+        mean = a[..., :3].reshape(-1, 3).mean(0)
+        rgb = np.clip(a[..., :3] * (np.array(target, np.float32) / np.maximum(mean, 1e-4)), 0, 1)
+    img = bpy.data.images.new(name, w, h, alpha=False, is_data=data)
+    img.pixels.foreach_set(np.concatenate([rgb, np.ones((h, w, 1), np.float32)], -1).ravel())
+    if data:
+        img.colorspace_settings.is_data = True
+    img.pack()
+    return img
+
+
 def mat(name, color, rough, metal=0.0, tex=None, emit=None):
-    """PBR material; tex = (size, amp, seed[, streak]) adds a base-colour image with fine variation."""
+    """PBR material; tex = (size, amp, seed[, streak]) adds a base-colour image with fine variation. A name in PH
+    takes its Poly Haven colour, roughness and normal maps instead."""
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -68,7 +106,24 @@ def mat(name, color, rough, metal=0.0, tex=None, emit=None):
     b.inputs['Base Color'].default_value = (*color, 1)
     b.inputs['Roughness'].default_value = rough
     b.inputs['Metallic'].default_value = metal
-    if tex:
+    if name in PH:
+        a = PH[name]
+        c = nt.nodes.new('ShaderNodeTexImage')
+        c.image = ph_img(name + '_col', f'{a}_diff_1k.jpg', color, False)
+        nt.links.new(c.outputs['Color'], b.inputs['Base Color'])
+        r = nt.nodes.new('ShaderNodeTexImage')
+        r.image = ph_img(name + '_rough', f'{a}_rough_1k.jpg', rough, True)
+        nt.links.new(r.outputs['Color'], b.inputs['Roughness'])
+        nimg = bpy.data.images.load(os.path.join(PH_DIR, f'{a}_nor_gl_1k.jpg'))
+        nimg.colorspace_settings.is_data = True
+        nimg.pack()
+        nn = nt.nodes.new('ShaderNodeTexImage')
+        nn.image = nimg
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nm.inputs['Strength'].default_value = 0.4  # full strength sparkled at a distance
+        nt.links.new(nn.outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    elif tex:
         img = noise_img(name + '_col', tex[0], color, tex[1], tex[2], streak=len(tex) > 3 and tex[3])
         t = nt.nodes.new('ShaderNodeTexImage')
         t.image = img
@@ -158,7 +213,8 @@ def export(fname, root_name, keep=()):
         lowest = min(lowest, min((o.matrix_world @ v.co).z for v in bm.verts))
         bm.free()
     path = os.path.join(OUT, fname)
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True,
+                              export_image_format='JPEG', export_image_quality=85)  # PNG made the textured props 2-6 MB each
     print(f'[props] {fname}: {tris} tris, lowest y {lowest:.3f}')
     PARTS.clear()
     MATS.clear()

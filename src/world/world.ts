@@ -1478,7 +1478,9 @@ function buildStation(
   // the waiting line on the floor at z 5.6
   {
     const line = sign(L, 'PLEASE WAIT HERE', 3.0, 0.3, { bg: '#c9a227', fg: '#1b1d1c' });
-    line.rotation.x = -Math.PI / 2;
+    // laid flat and turned half round in its own plane (2026-12-21): it read upside down and backwards to someone
+    // waiting south of it and facing the desk (+z)
+    line.rotation.set(-Math.PI / 2, 0, Math.PI);
     line.position.set(0, 0.006, 5.6);
     line.userData.noRay = true;
     L.root.add(line);
