@@ -2088,12 +2088,20 @@ class AudioEngine {
     const ctx = this.ctx;
     if (!ctx) return;
     this.tvStarted = true;
-    // just inside 306's door (east wall of the west corridor, x 1.1, z 2.5..3.5); y 0 is CHAPTER 01's 3F scene and 1F,
-    // y 6 the shared building's 3F in CHAPTER 02
-    for (const y of [0, 6]) {
+    // the flats with a TV on (2026-12-22, user request: some flats have one, the rest are quiet), each just inside its
+    // door (plan.ts, shared building; y is the floor). y 0 is also CHAPTER 01's own 3F scene, so 306 sits there too.
+    for (const [x, z, y] of [
+      [1.5, 3.0, 0], // 306 in CHAPTER 01 (and 106 in the shared building)
+      [1.5, 15.95, 0], // 1F, west corridor east side
+      [-1.5, 8.5, 3], // 2F, west corridor west side
+      [-4.7, 21.7, 3], // 2F, east corridor north side
+      [1.5, 3.0, 6], // 306
+      [-12.3, 18.9, 6], // 3F, by the lobby
+      [1.5, 22.05, 9], // 4F, west corridor east side
+    ] as [number, number, number][]) {
       const g = ctx.createGain();
       g.gain.value = 0.0001;
-      const tv = { g, x: 1.5, z: 3.0, y };
+      const tv = { g, x, z, y };
       this.tvs.push(tv);
       void this.loadClip(CLIPS.tv[0] ?? '').then((buf) => {
         if (!buf) return;

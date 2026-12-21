@@ -1127,6 +1127,9 @@ export function buildTenement(opts: {
           const z1 = zc;
           const z0 = Math.max(16.2, zc - (0.3 + r() * 0.35));
           const w = 0.35 + r() * 0.45;
+          // each stack blocks only its own footprint (2026-12-22: one band over the whole pile stopped the player well
+          // short of the boxes), a little inside the bottom box's faces
+          L.colliders.push(band(f, xStart - w + 0.04, xStart - 0.02, z0 + 0.06, z1 - 0.04));
           let h = 0;
           for (let k = 0; k < 1 + Math.floor(r() * maxStack); k++) {
             const bh = 0.18 + r() * 0.28;
@@ -1140,7 +1143,6 @@ export function buildTenement(opts: {
           zc = z0 - 0.05 - r() * 0.15;
         }
       }
-      L.colliders.push(band(f, -7.9, -5.6, 16.2, 19.25));
     }
 
     // ---- the parcel ledger on a small stand by the west wall
