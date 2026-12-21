@@ -1,3 +1,4 @@
+import aaronIdUrl from '../assets/characters/aaron_id.jpg';
 import { h } from '../core/stage';
 import { t } from '../i18n';
 import { audio } from '../systems/audio';
@@ -134,7 +135,18 @@ export class Inventory extends Panel {
       ? h('button', { class: 'invw-use', type: 'button', text: tr(it.useLabel ?? { ko: '사용', en: 'Use' }), onclick: () => this.useFocused() })
       : h('div', { class: 'invw-nouse', text: it.noUseText ? tr(it.noUseText) : t('inv.noUse') });
     const parts: (HTMLElement | null)[] = [
-      h('div', { class: 'invw-big', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
+      // the police ID shows the card itself, Aaron's ID photo on it (2026-12-21); everything else its icon
+      it.id === 'badge'
+        ? h('div', { class: 'invw-idcard' }, [
+            h('img', { class: 'invw-idcard-photo', src: aaronIdUrl, alt: '' }),
+            h('div', { class: 'invw-idcard-text' }, [
+              h('b', { text: 'GRAVEHILL PD' }),
+              h('span', { text: 'HOMICIDE' }),
+              h('strong', { text: 'AARON MILLER' }),
+              h('span', { text: 'DETECTIVE · No. 4417' }),
+            ]),
+          ])
+        : h('div', { class: 'invw-big', html: ITEM_ICONS[it.id] ?? ITEM_ICONS.default }),
       h('h3', { class: 'invw-name', text: tr(it.name) }),
       it.state ? h('div', { class: 'invw-state', text: tr(it.state) }) : null,
       h('p', { class: 'invw-sum', text: tr(it.summary) }),

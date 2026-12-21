@@ -4721,3 +4721,59 @@ html:lang(ko) .rec-rv-btn {
 .tstrip-hint { margin-top: 6px; text-align: right; font: 400 18px 'Permanent Marker', 'Nanum Pen Script', cursive; opacity: 0.7; }
 .tstrip-pin--end { transform: translateX(-100%); padding: 0 10px 0 0; border-left: 0; border-right: 3px solid #1b1b1b; text-align: right; }
 .tstrip-ko { font-family: 'Nanum Pen Script', cursive; font-size: 1.45em; line-height: 0.8; }
+
+/* the police ID in the inventory: the card itself with Aaron's ID photo (2026-12-21) */
+.invw-idcard {
+  display: flex;
+  gap: 12px;
+  width: 260px;
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: linear-gradient(160deg, #e8e6df, #c9cbc6);
+  color: #1d2224;
+}
+.invw-idcard-photo {
+  width: 72px;
+  height: 90px;
+  object-fit: cover;
+  border: 1px solid #8a8f8c;
+}
+.invw-idcard-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.invw-idcard-text b {
+  color: #233a5a;
+  font-size: 12px;
+}
+.invw-idcard-text strong {
+  margin-top: 10px;
+  font-size: 14px;
+}
+/* the case record: who files it */
+.rec-officer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.rec-officer-photo {
+  width: 44px;
+  height: 55px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+.rec-officer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.rec-officer-text span {
+  opacity: 0.6;
+}

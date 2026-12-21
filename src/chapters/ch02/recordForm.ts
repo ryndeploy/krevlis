@@ -1,3 +1,4 @@
+import aaronIdUrl from '../../assets/characters/aaron_id.jpg';
 import { h } from '../../core/stage';
 import { audio } from '../../systems/audio';
 import type { CaseRecordState } from '../../systems/save';
@@ -25,6 +26,8 @@ export interface RecordSource {
 }
 
 const TX = {
+  officer: { ko: '담당 형사', en: 'Investigating officer' },
+  officerName: { ko: '에런 밀러 · 강력계', en: 'Aaron Miller · Homicide' },
   kind: { ko: '사건 분류', en: 'Case type' },
   evidence: { ko: '증거', en: 'Evidence' },
   fields: { ko: '기록 항목', en: 'Record' },
@@ -71,6 +74,13 @@ export class RecordForm extends Panel {
     r.checks = r.checks.filter((id) => src.followUps.some((f) => f.id === id));
     this.list = h('div', { class: 'rec-list' });
     this.boxes = h('div', { class: 'rec-boxes' });
+    // who files it: Aaron, his ID photo (2026-12-21)
+    this.body.append(
+      h('div', { class: 'rec-officer' }, [
+        h('img', { class: 'rec-officer-photo', src: aaronIdUrl, alt: '' }),
+        h('div', { class: 'rec-officer-text' }, [h('span', { text: tr(TX.officer) }), h('b', { text: tr(TX.officerName) })]),
+      ]),
+    );
     this.body.append(h('div', { class: 'rec-wrap' }, [this.list, this.boxes]));
     this.rows = [
       ...CASE_KINDS.map((k) => ({ kind: 'kind', id: k.id }) as Row),
