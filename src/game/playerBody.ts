@@ -35,8 +35,8 @@ const HOLD_NEAR = new THREE.Vector3(0.02, -0.06, 0.14);
 const SWING = { front: new THREE.Vector3(0.22, -0.2, 0.39), back: new THREE.Vector3(0.32, -0.5, 0.05) };
 /** How far apart the feet are, m, when the arms are at the ends of the swing. */
 const STRIDE = 0.9;
-/** Looking down at his own steps, the leg in the air is raised this much more, radians: the body stands behind the lens, and the bent knee stayed out of view (2026-12-24, user). */
-const KNEE_UP = { thigh: 0.5, knee: 0.3 };
+/** Looking down at his own steps, the leg in the air is raised this much more, radians: the body stands behind the lens, and the bent knee stayed out of view. A little only: 0.5 looked like marching (2026-12-24, user). */
+const KNEE_UP = { thigh: 0.22, knee: 0.08 };
 /** Hands held out need this much room in front of the eye, m; nearer a wall they come back in. */
 const ROOM = { full: 0.8, none: 0.5 };
 /** How far the view may turn before the feet turn with it. */
