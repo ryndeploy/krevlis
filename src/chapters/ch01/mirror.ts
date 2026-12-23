@@ -59,6 +59,8 @@ export interface BathMirror {
   mesh: Reflector;
   /** The player's body: drawn in the mirror even while out of the player's own view. */
   body: THREE.Object3D | null;
+  /** Turns his arm as others see it, just before the mirror is drawn; what it returns puts it back. */
+  pose: (() => (() => void) | null) | null;
   /** The torch: what it throws on the glass comes back into the room (on Aaron's face), as seen in the mirror. */
   torch: THREE.SpotLight | null;
   /** Things the mirror does not show. */
@@ -110,6 +112,7 @@ export function makeBathMirror(w: number, h: number): BathMirror {
   const self: BathMirror = {
     mesh,
     body: null,
+    pose: null,
     torch: null,
     hidden: [],
     level: null,
@@ -137,7 +140,9 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     if (body) body.visible = true;
     shown.forEach((o) => (o.visible = false));
     const putBack = self.torch?.parent ? bounce(self.torch, self.torch.parent) : null;
+    const armBack = self.pose?.() ?? null;
     draw.apply(mesh, a);
+    armBack?.();
     putBack?.();
     if (body) body.visible = was;
     shown.forEach((o) => (o.visible = true));

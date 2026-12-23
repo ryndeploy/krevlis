@@ -35,6 +35,8 @@ const HOLD_NEAR = new THREE.Vector3(0.02, -0.06, 0.14);
 const SWING = { front: new THREE.Vector3(0.33, -0.21, 0.4), back: new THREE.Vector3(0.43, -0.56, -0.06) };
 /** Half way the hand passes this much lower and farther out (an arc, not a line), and it drops this much as a foot lands, m. */
 const SWING_ARC = { low: 0.05, out: 0.03, drop: 0.03 };
+/** In a run the hand with the torch goes this much to the side and down with the steps, m. */
+const TORCH_RUN = { side: 0.014, drop: 0.028 };
 /** How far apart the feet are, m, when the arms are at the ends of the swing. */
 const STRIDE = 0.9;
 /** Looking down at his own steps, the leg in the air is raised this much more, radians: the body stands behind the lens, and the bent knee stayed out of view. A little only: 0.5 looked like marching (2026-12-24, user). */
@@ -75,6 +77,10 @@ export class PlayerBody {
   /** Where each clip carries the head, from the point between the feet (its mean over the clip). */
   private headZ = {} as Record<ClipId, number>;
   private landing = 0;
+  /** The torch gives light: switched on, and up in the hand first (2026-12-24, user: raise it, then light it). In a run too it stays in the hand and shines ahead. */
+  beam = false;
+  /** The switch clicks: the torch is up and lights now. */
+  onBeam: (() => void) | null = null;
   private neck: THREE.Object3D;
   private head: THREE.Object3D;
   private toes: THREE.Object3D[];
@@ -95,7 +101,6 @@ export class PlayerBody {
   private free = 1;
   /** The torch is with him and on. */
   private lit = false;
-  private running = false;
   /** Share of the running arms, 0 .. 1. */
   private run = 0;
   /** Looking ahead: nothing of him is in view but a hand held out. */
@@ -407,9 +412,29 @@ export class PlayerBody {
   /** The flashlight: with him or not, on or off. */
   setTorch(held: boolean, lit: boolean): void {
     this.lit = held && lit;
-    this.torch.set(this.lit && !this.running);
-    if (!this.started) this.torch.snap();
+    this.torch.set(this.lit);
+    if (!this.started) {
+      this.torch.snap();
+      this.beam = this.lit;
+    }
+    if (!this.lit) this.beam = false;
     this.started = true;
+  }
+
+  /** For the drawing of a mirror: his arm as others see it. Returns what puts it back. */
+  mirrored(): (() => void) | null {
+    const back = this.torch.mirrored();
+    if (!back) return null;
+    // the bones were sent to the graphics card for this frame already: send them again
+    const send = (): void => this.root.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh) m.skeleton.update();
+    });
+    send();
+    return () => {
+      back();
+      send();
+    };
   }
 
   /** Where the wrist with the torch is for this tilt of the view: one smooth path through HOLD. */
@@ -506,9 +531,6 @@ export class PlayerBody {
     this.free += (smooth(this.room(), ROOM.none, ROOM.full) - this.free) * soon;
     const fast = smooth(this.speed, NATURAL.walk + 0.3, NATURAL.jog + 0.3) * (1 - c);
     this.run += (fast * this.free - this.run) * soon;
-    // nobody runs with a torch held out: it goes into the coat, and comes back when he slows down (2026-12-24, user)
-    this.running = fast > (this.running ? 0.2 : 0.5);
-    this.torch.set(this.lit && !this.running);
     const lead = THREE.MathUtils.lerp(THREE.MathUtils.lerp(BACK, BACK_TORCH, this.torch.raised * (1 - smooth(-P.pitch, 0.75, 1.1))), BACK_AHEAD, this.run * level);
     // straight back from the view, not from where the feet turn: in a side step the coat's cut waist came into view (2026-12-24, user)
     const off = EYE_FORWARD + lead + BACK_LOW * Math.max(move, Math.min(1, Math.abs(turn) / TWIST)) * (1 - level);
@@ -532,15 +554,22 @@ export class PlayerBody {
     const hold = this.holdAt(P.pitch).addScaledVector(HOLD_NEAR, 1 - this.free);
     hold.x += stride * 0.012 * move;
     hold.y -= Math.abs(stride) * 0.012 * move;
+    // in a run the hand with the torch rides on the steps: lowest as a foot lands, a little to the side of each
+    const ride = Math.cos(this.steps() * Math.PI) * this.run;
+    hold.x += ride * TORCH_RUN.side;
+    hold.y -= Math.abs(ride) * TORCH_RUN.drop;
     hold.applyEuler(new THREE.Euler(Math.max(P.pitch, 0), P.yaw, 0, 'YXZ')).add(P.camera.getWorldPosition(this.v));
     this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, hold);
-    // with the torch up, the other arm stays down (2026-12-24, user): both hands swing into view only without it
-    const swing = this.run * (1 - this.torch.raised);
+    if (this.lit && !this.beam && this.torch.raised > 0.97) {
+      this.beam = true;
+      this.onBeam?.();
+    }
+    this.torch.burning = this.beam;
     // on the beat of the feet: a hand is farthest forward as the other side's foot lands. The feet's own distance gave a
     // swing that stood still at both ends
     const beatNow = Math.cos(this.steps() * Math.PI);
-    this.runArm(this.left, -1, (1 + beatNow) / 2, swing);
-    this.runArm(this.right, 1, (1 - beatNow) / 2, swing);
+    this.runArm(this.left, -1, (1 + beatNow) / 2, this.run);
+    this.runArm(this.right, 1, (1 - beatNow) / 2, this.run * (1 - this.torch.raised)); // the one with the torch keeps it ahead
     P.gait = this.weight.jog > 0.5 ? this.steps() : null;
     // looking level, none of it is in view but the hands held out
     this.ahead = P.pitch >= -0.1;

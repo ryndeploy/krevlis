@@ -222,7 +222,9 @@ export class Chapter01 implements Layer {
     this.world.scene.add(this.dust.points);
     // GPU warm-up with progress (textures, then shaders), see game/warmUp.ts
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
+    if (this.body) this.body.onBeam = () => audio.flashOn();
     this.world.mirror.body = this.body?.root ?? null;
+    this.world.mirror.pose = () => this.body?.mirrored() ?? null;
     await warmUp(this.world.scene, r, this.player.camera);
     hideProgress();
     const loadMs = Math.round(performance.now() - t0);
@@ -441,7 +443,7 @@ export class Chapter01 implements Layer {
     const b = this.st.gear.flashlight.battery;
     // weaker as the cell runs down; nearly flat, the filament breathes slowly (no strobing)
     const breathe = b < GEAR.critical ? 0.9 + 0.1 * Math.sin(t * 1.3) : 1;
-    fl.intensity = this.flashOn ? 22 * (0.35 + 0.65 * this.sceneLevel) * beamLevel(b) * breathe : 0;
+    fl.intensity = this.flashOn && (this.body?.beam ?? true) ? 22 * (0.35 + 0.65 * this.sceneLevel) * beamLevel(b) * breathe : 0;
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(b < GEAR.low ? 0xeedcbc : 0xf1ead8);
   }
@@ -872,7 +874,7 @@ export class Chapter01 implements Layer {
       return;
     } else {
       f.on = true;
-      audio.flashOn();
+      if (!this.body) audio.flashOn(); // else it clicks once the torch is up
     }
     const e = this.st.inventory.find((x) => x.id === 'flashlight');
     if (e) e.used++;
@@ -1000,7 +1002,7 @@ export class Chapter01 implements Layer {
     g.spares -= 1;
     g.flashlight.battery = 100;
     g.flashlight.on = relight;
-    if (relight) audio.flashOn();
+    if (relight && !this.body) audio.flashOn();
     this.swapping = false;
     this.hud.notice(t('gear.swapped'), 'log');
   }

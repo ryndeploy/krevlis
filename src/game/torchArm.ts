@@ -20,11 +20,16 @@ const ELBOW = { right: 0.25, down: 1, back: 0.6 };
 const POCKET = { right: 0.03, down: 0.43, ahead: 0.06 };
 /** On the way up (0 hanging .. 1 held) the hand is at the pocket here; the torch is in the hand from here on. */
 const AT_POCKET = 0.4;
-/** Seconds from hanging to held, and back into the coat (user, 2026-12-24: it came up too late after the click). */
-const DRAW_S = 0.22;
-const STOW_S = 0.45;
+/** Seen in a mirror the upper arm hangs at his side, a little out and ahead, and the forearm goes forward at the waist. The hand held up for his own eyes looked like an arm lifted aside, with that shoulder sunk (2026-12-24, user). */
+const ASIDE = { right: 0.1, down: 1, ahead: 0.12 };
+/** Seconds to the pocket, and from there up to where it is held. The hand sets off at once, but it is lifted as a person lifts it (user, 2026-12-24: 0.22 in all was not human; before that, it came up too late). */
+const REACH_S = 0.15;
+const RAISE_S = 0.45;
+/** Seconds from held back into the coat. */
+const STOW_S = 0.65;
 
 const Y = new THREE.Vector3(0, 1, 0);
+const ease = (x: number): number => THREE.MathUtils.smoothstep(x, 0, 1);
 
 /** Turns a bone (its length runs along +Y) to a world point, with the least twist. */
 function point(b: THREE.Object3D, at: THREE.Vector3): void {
@@ -60,12 +65,19 @@ export function placeHand(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE
  * The torch in Aaron's right hand, held as people hold one: elbow bent at his side, the forearm forward, the four
  * fingers round the barrel from below and the thumb on top. It points where the beam goes; the light itself stays by
  * the eye, where it always was, so the beam and its shadows are unchanged. (Beside the head, the overhand police grip,
- * was tried first and looked overdone: 2026-12-23, user.) Put out, or in a run, it goes into the coat's pocket and the
- * arm hangs with the walk, empty (2026-12-24, user).
+ * was tried first and looked overdone: 2026-12-23, user.) Put out, it goes into the coat's pocket and the arm hangs
+ * with the walk, empty; lit, it stays in the hand in a run too (2026-12-24, user).
  */
 export class TorchArm {
   private up = 0;
   private lit = false;
+  /** The walk's own arm of this frame, and where the torch is held and points: for the mirror. */
+  private readonly walk = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  private readonly aim = new THREE.Vector3();
+  private readonly hold = new THREE.Vector3();
+  private yaw = 0;
+  /** The lamp burns (its glass is bright). */
+  burning = false;
   private readonly arm: THREE.Object3D;
   private readonly fore: THREE.Object3D;
   private readonly hand: THREE.Object3D;
@@ -123,20 +135,41 @@ export class TorchArm {
 
   /** After the walk is posed and the body is in place. aim: the world point where the beam goes; hold: where the wrist is (world). */
   update(dt: number, aim: THREE.Vector3, yaw: number, hold: THREE.Vector3): void {
-    this.up = THREE.MathUtils.clamp(this.up + (this.lit ? dt / DRAW_S : -dt / STOW_S), 0, 1);
+    this.up = THREE.MathUtils.clamp(this.up + (this.lit ? (this.up < AT_POCKET ? (dt / REACH_S) * AT_POCKET : (dt / RAISE_S) * (1 - AT_POCKET)) : -dt / STOW_S), 0, 1);
     this.torch.visible = this.up > AT_POCKET;
     for (const g of this.glass) {
-      g.emissiveIntensity = this.lit ? 6 : 0;
-      g.opacity = this.lit ? 1 : 0.35;
+      g.emissiveIntensity = this.burning ? 6 : 0;
+      g.opacity = this.burning ? 1 : 0.35;
     }
     if (this.up <= 0) return;
-    const ease = (x: number): number => THREE.MathUtils.smoothstep(x, 0, 1);
+    for (const f of this.fingers) f.bone.quaternion.slerp(f.q, ease(this.up / AT_POCKET));
+    [this.arm, this.fore, this.hand].forEach((b, i) => this.walk[i].copy(b.quaternion));
+    this.aim.copy(aim);
+    this.hold.copy(hold);
+    this.yaw = yaw;
+    this.pose(false);
+  }
+
+  /** Turns the arm as others see it, for the drawing of a mirror. Returns what puts it back; null: the arm hangs anyway. */
+  mirrored(): (() => void) | null {
+    if (this.up <= AT_POCKET) return null;
+    const bones = [this.arm, this.fore, this.hand];
+    const eye = bones.map((b) => b.quaternion.clone());
+    bones.forEach((b, i) => b.quaternion.copy(this.walk[i]));
+    this.arm.updateMatrixWorld(true);
+    this.pose(true);
+    return () => {
+      bones.forEach((b, i) => b.quaternion.copy(eye[i]));
+      this.arm.updateMatrixWorld(true);
+    };
+  }
+
+  /** From the walk's own arm to the pocket and up to where it is held. aside: as others see it, else for his own eyes. */
+  private pose(aside: boolean): void {
+    const { aim, hold, yaw, walk } = this;
     const reach = ease(this.up / AT_POCKET); // from the walk's own swing to the pocket
     const raise = ease((this.up - AT_POCKET) / (1 - AT_POCKET)); // from the pocket to where it is held
-    for (const f of this.fingers) f.bone.quaternion.slerp(f.q, reach);
-
     const bones = [this.arm, this.fore, this.hand];
-    const walk = bones.map((b) => b.quaternion.clone());
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const shoulder = this.arm.getWorldPosition(new THREE.Vector3());
@@ -161,8 +194,9 @@ export class TorchArm {
       handQ.multiply(this.slant);
       // from the hand back to the shoulder: the forearm lies as the wrist has it, the upper arm reaches for its end
       const fore = FOREARM.clone().setZ(FOREARM.z + FOREARM_DIP * Math.asin(Math.max(0, -beam.y))).applyQuaternion(handQ).setLength(this.hand.position.length());
-      const upper = hold.clone().sub(fore).sub(shoulder);
-      upper.addScaledVector(Y, Math.min(0, beam.y) * 0.08); // near the shoulder itself, the elbow hangs
+      const upper = aside
+        ? right.clone().multiplyScalar(ASIDE.right).addScaledVector(Y, -ASIDE.down).addScaledVector(ahead, ASIDE.ahead)
+        : hold.clone().sub(fore).sub(shoulder).addScaledVector(Y, Math.min(0, beam.y) * 0.08); // near the shoulder itself, the elbow hangs
       const elbow = upper.clone().setLength(this.fore.position.length());
       placeHand(this.arm, this.fore, this.hand, shoulder.clone().add(elbow).add(fore), handQ, elbow);
       bones.forEach((b, i) => stowed[i].slerp(b.quaternion, raise));

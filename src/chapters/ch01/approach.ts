@@ -158,6 +158,7 @@ export class Approach implements Layer {
     Z.street.L.root.visible = true;
     Z.building.L.root.visible = true;
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
+    if (this.body) this.body.onBeam = () => audio.flashOn();
     await warmUp(this.world.scene, r, this.player.camera, this.world);
     hideProgress();
 
@@ -344,7 +345,7 @@ export class Approach implements Layer {
       }
     }
     const fl = this.world.flashlight;
-    fl.intensity = has && f.on ? 22 * beamLevel(f.battery) : 0;
+    fl.intensity = has && f.on && (this.body?.beam ?? true) ? 22 * beamLevel(f.battery) : 0;
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
@@ -360,7 +361,7 @@ export class Approach implements Layer {
     } else if (f.battery <= 0) audio.flashDead();
     else {
       f.on = true;
-      audio.flashOn();
+      if (!this.body) audio.flashOn(); // else it clicks once the torch is up
     }
   }
 
