@@ -38,7 +38,7 @@ const EVIDENCE_BY_ID = new Map(ALL_EVIDENCE.map((e) => [e.id, e]));
 const ALL_LOG: Record<string, LogDef> = { ...LOG, ...LOG2 };
 /** Radio heard in this act, by the id kept in the save's radio list. */
 const RADIO2: Record<string, Line[]> = { c2_car: LINES2.carRadio };
-const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station' };
+const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station', sawmill: 'street' };
 
 /** The clock at each beat of the act (it does not run with play time: the act is a fixed 44 minutes). */
 const CLOCK: Record<string, string> = {
@@ -77,7 +77,7 @@ export class Chapter02 implements Layer {
   private mode: Mode = 'play';
   private interactables: Zoned[] = [];
   private byHit = new Map<THREE.Object3D, Zoned>();
-  private rayTargets: Record<ZoneId, THREE.Object3D[]> = { building: [], street: [], car: [], station: [] };
+  private rayTargets: Record<ZoneId, THREE.Object3D[]> = { building: [], street: [], car: [], station: [], sawmill: [] };
   private raycaster = new THREE.Raycaster();
   private focused: Zoned | null = null;
   private gameTime = 0;

@@ -22,6 +22,8 @@ export interface GameAmbience {
 }
 
 /** The world's bed: one set of layers whose mix follows the place (see AudioEngine.startPlaceAmbience). */
+/** A neighbour's TV, metres from its door (2026-12-24, user: only right at the door, fading out as he leaves it): whole this near, gone this far. */
+const TV_NEAR = { full: 0.8, none: 2.4 };
 export type AmbiencePlace = 'building' | 'street' | 'car' | 'station' | 'quiet';
 export interface PlaceAmbience extends GameAmbience {
   setPlace(p: AmbiencePlace, sec?: number): void;
@@ -2076,8 +2078,8 @@ class AudioEngine {
     if (!this.tvStarted) this.startTvs();
     for (const tv of this.tvs) {
       const d = Math.hypot(x - tv.x, z - tv.z);
-      const k = Math.abs(floorY - tv.y) < 1.5 ? Math.max(0, Math.min(1, 1 - (d - 1) / 6)) : 0;
-      tv.g.gain.setTargetAtTime(0.0001 + 0.4 * k * k, t, 0.3);
+      const k = Math.abs(floorY - tv.y) < 1.5 ? Math.max(0, Math.min(1, 1 - (d - TV_NEAR.full) / (TV_NEAR.none - TV_NEAR.full))) : 0;
+      tv.g.gain.setTargetAtTime(0.0001 + 0.28 * k * k, t, 0.6);
     }
   }
 

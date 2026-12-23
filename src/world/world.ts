@@ -27,6 +27,7 @@ export interface StationDoor extends SwingDoor {
   press: number;
 }
 import { loadAssets } from '../game/assets';
+import { buildSawmill } from './sawmill';
 import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y, STOOP, STOOP_AREA, yardFloor } from './tenement/exterior';
@@ -44,13 +45,14 @@ import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
  *   street    In front of the tenement: snow, the patrol car, Ellis and her car.
  *   car       Inside Ellis's car; the street outside slides past.
  *   station   Gravehill PD: the car park, the front desk, Homicide, the briefing room.
+ *   sawmill   Gravehill Sawmill (sawmill.ts), built only for CHAPTER 02 ACT 03.
  *
  * Moved here from chapters/ch02/world.ts (2026-12-18, user request), names and paths only.
  * Everything is code-built (the HANDOFF rule: stand-ins are marked). People are PLACEHOLDER figures until character
  * models exist.
  */
 
-export type ZoneId = 'building' | 'street' | 'car' | 'station';
+export type ZoneId = 'building' | 'street' | 'car' | 'station' | 'sawmill';
 
 export interface Zone {
   id: ZoneId;
@@ -87,6 +89,9 @@ export interface World {
   setStationTime(minutes: number): void;
   /** The station's doors (설계안 경찰서): open ones swing about their hinge; locked ones stay shut. Not saved. */
   stationDoors: StationDoor[];
+  /** The sawmill's doors (their anchors are `door:<id>` too), and the hand on one: false when it is locked. */
+  sawmillDoors: StationDoor[];
+  useSawmillDoor(d: StationDoor): boolean;
   /** Opens or shuts a door; false (nothing happens) when it is locked. */
   useStationDoor(d: StationDoor): boolean;
   show(id: ZoneId): Zone;
@@ -2224,11 +2229,13 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
   const station: ReturnType<typeof buildStation> = places.includes('station')
     ? buildStation(scene, quality)
     : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
+  const sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
     street: buildStreet(scene, quality),
     car: places.includes('car') ? buildCar(scene, quality, ride) : emptyZone('car'),
     station: station.zone,
+    sawmill: sawmill?.zone ?? emptyZone('sawmill'),
   };
   // the block across the road gets a copy of the building's rooms behind its windows (lights left out: scenery only)
   const opposite = zones.street.L.root.userData.opposite as THREE.Group | undefined;
@@ -2271,6 +2278,12 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     setStationWeather: station.setWeather,
     setStationTime: station.setTime,
     stationDoors: station.doors,
+    sawmillDoors: sawmill?.doors ?? [],
+    useSawmillDoor: (d) => {
+      d.press = 1;
+      if (!d.locked) setDoorOpen(zones.sawmill.L.colliders, d, !d.open);
+      return !d.locked;
+    },
     useStationDoor: station.useDoor,
     show(id) {
       for (const z of Object.values(zones)) z.L.root.visible = z.id === id;

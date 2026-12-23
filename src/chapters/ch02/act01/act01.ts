@@ -537,7 +537,7 @@ export class Act01 implements Act {
       sound();
       await h.wait(700);
       h.enter(at);
-      h.setPlace(at.zone);
+      h.setPlace(at.zone === 'sawmill' ? 'street' : at.zone);
       await h.wait(200);
     });
   }

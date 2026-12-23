@@ -17,3 +17,14 @@ The case board's cork has no Poly Haven match and keeps its generated texture.
 
 ## Generated
 - `src/assets/station/*.jpg`, `art/blender/props/tex/cooler_body.jpg`: drawn with OpenAI's image model for KREVLIS.
+
+### Gravehill Sawmill (downloaded 2026-12-24 at 1k, colour maps only, saved as WebP in `src/assets/sawmill/`)
+| Asset | Used for |
+|---|---|
+| [rusty_corrugated_iron](https://polyhaven.com/a/rusty_corrugated_iron) | iron.webp → the mill hall's walls and sliding door |
+| [concrete_block_wall](https://polyhaven.com/a/concrete_block_wall) | block.webp → the break building's walls |
+| [distressed_painted_planks](https://polyhaven.com/a/distressed_painted_planks) | planks.webp → the guard booth's walls |
+| [snow_02](https://polyhaven.com/a/snow_02) | snow.webp → the ground |
+| [snow_03](https://polyhaven.com/a/snow_03) | trampled.webp → where trucks and people go |
+| [asphalt_snow](https://polyhaven.com/a/asphalt_snow) | asphalt.webp → the road |
+| [pine_bark](https://polyhaven.com/a/pine_bark) | bark.webp → the log piles |

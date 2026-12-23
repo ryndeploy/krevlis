@@ -119,10 +119,12 @@ type ActFactory = (st: GameState) => Promise<Act>;
 const ACTS: Record<number, ActFactory> = {
   1: async (st) => new (await import('./act01/act01')).Act01(st),
   2: async (st) => new (await import('./act02/act02')).Act02(st),
+  // being built: nothing in the game leads to it yet (act03/act03.ts)
+  3: async (st) => new (await import('./act03/act03')).Act03(st),
 };
 
 const RAY_FAR = 2.4;
-const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station' };
+const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station', sawmill: 'street' };
 
 interface Placed extends Interactable {
   zone: ZoneId;
@@ -183,7 +185,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
     this.act = await make(this.st);
     const quality = this.cctv.getQuality();
-    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone);
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone, this.st.ch02.act >= 3 ? ['car', 'station', 'sawmill'] : undefined);
 
     const r = this.cctv.renderer;
     r.shadowMap.enabled = true;
@@ -312,6 +314,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
           audio.locked();
           this.hud.notice(tr({ ko: '잠김', en: 'Locked' }));
         }
+      });
+    for (const d of this.world.sawmillDoors)
+      this.add('sawmill', `door:${d.id}`, d.name, 'use', () => {
+        if (this.world.useSawmillDoor(d)) audio.door();
+        else audio.locked();
       });
   }
 
