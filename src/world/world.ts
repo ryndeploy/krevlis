@@ -7,6 +7,7 @@ import benIdUrl from '../assets/characters/ben_id.jpg';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
 import { floorTexture } from '../render/textures';
+import { StillShadows } from '../render/lighter';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
 import { dressPerson } from './person';
@@ -436,6 +437,12 @@ function crossingSignals(L: LevelBuilder): { update(t: number): void } {
 }
 
 /**
+ * Where a thing with lamps waits when it is not about: far below, never hidden. Hiding a lamp changes how many shine, and
+ * every shader of the place is made again for the new number: the game stopped each time a car came by (2026-12-24).
+ */
+const AWAY = -500;
+
+/**
  * Cars that sometimes pass on the road in front of the building (design v2.7, 8): a street at five in the morning in
  * the snow, so one every 20 to 40 seconds, slowly (about 25 km/h), lamps on, with the hiss of wet tyres. They keep to
  * the far lanes of the road (the parked patrol car and Ellis's car stand in the near lane), come out of the dark past
@@ -452,7 +459,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   // (2026-12-22, user request: more traffic) up to six cars about, one every 2-4 s
   const pool: Sedan[] = [...paints, paints[0]].map((paint, k) => {
     const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
-    car.g.visible = false;
+    car.g.position.y = AWAY;
     L.root.add(car.g);
     return car;
   });
@@ -515,7 +522,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
       wait -= dt;
       if (wait <= 0) {
         wait = 2 + Math.random() * 2;
-        const car = pool.find((c) => !c.g.visible);
+        const car = pool.find((c) => c.g.position.y === AWAY);
         if (car) {
           const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
           // one lane each way: heading +x in the near lane (kept to the centre line, clear of the parked cars),
@@ -525,7 +532,6 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
           ((car.g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(paint);
           car.g.position.set(dir === 1 ? TO : FROM, 0, z);
           car.g.rotation.y = dir === 1 ? -Math.PI / 2 : Math.PI / 2;
-          car.g.visible = true;
           // the recording, timed so that it is loudest as the car passes the player (about; the car slows at the crossing)
           const x0 = car.g.position.x;
           const tNear = ((eye.x - x0) * dir) / SPEED;
@@ -547,7 +553,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
         r.sound.set(r.rec ? 0 : 0.6 * near * near * (v / SPEED), 0);
         if ((r.dir === 1 && r.x > FROM) || (r.dir === -1 && r.x < TO)) {
           r.sound.stop();
-          r.car.g.visible = false;
+          r.car.g.position.y = AWAY;
           runs.splice(i, 1);
         }
       }
@@ -687,7 +693,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
     const p = new THREE.PointLight(0xff5a5a, 6, 14, 1.4);
     p.position.set(7.6, 3, 0);
     g.add(p);
-    g.visible = false;
+    g.position.y = AWAY;
     scroll.add(g);
     marks.ruby = g;
   }
@@ -707,7 +713,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
     g.add(p);
     // a canopy with two pumps
     L.box([-8, 4.2, -5], [-3.5, 4.4, 5], shop, { parent: g, shadow: false });
-    g.visible = false;
+    g.position.y = AWAY;
     scroll.add(g);
     marks.quik = g;
   }
@@ -738,7 +744,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
         const z = ride.marks[id];
         if (z === undefined) continue;
         ride.marks[id] = z + v * dt;
-        g.visible = ride.marks[id] < 45;
+        g.position.y = ride.marks[id] < 45 ? 0 : AWAY;
         g.position.z = ride.marks[id];
       }
       roadTex.offset.y = (roadTex.offset.y + (v * dt) / (260 / 60)) % 1;
@@ -2053,6 +2059,7 @@ function buildStation(
   rain.userData.on = false;
   L.root.add(rain);
 
+  let still: StillShadows | null = null;
   const zone: Zone = {
     id: 'station',
     L,
@@ -2090,7 +2097,9 @@ function buildStation(
         sarge.userData.attend = sarge.userData.talk === true || (d < 2.7 && eye.z < 7 && sargeLook > 0);
         sargeStep(dt);
       }
+      const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0));
       swingDoors(doors, dt);
+      (still ??= new StillShadows(L.root)).update(dt, swinging);
       // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
       for (const d of doors) {
         if (d.press <= 0) continue;
@@ -2224,6 +2233,11 @@ function buildStation(
   // (2026-12-24, less lag) as the street: what never moves and is never used, one mesh per material. Left alone: the
   // cars, the people, the doors with their levers, and the interaction anchors
   mergeLevel(L.root, [parked.g, pool.g, ...patrols, ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
+  // a door's fittings, one mesh a leaf (its levers, which turn, one each)
+  for (const d of doors) {
+    for (const lv of d.levers) mergeScenery(lv, (g) => L.track(g));
+    for (const l of d.leaves) mergeLevel(l.g, [...d.levers, ...Object.values(anchors)], (g) => L.track(g), true);
+  }
   loadStationModel(L, doors);
   return {
     zone,
@@ -2334,7 +2348,15 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     },
     useStationDoor: station.useDoor,
     show(id) {
-      for (const z of Object.values(zones)) z.L.root.visible = z.id === id;
+      for (const z of Object.values(zones)) {
+        const root = z.L.root;
+        root.visible = z.id === id;
+        // places not in use: their thousands of nodes are not gone through every frame either
+        if (root.visible) {
+          delete (root as { updateMatrixWorld?: unknown }).updateMatrixWorld;
+          root.updateMatrixWorld(true);
+        } else root.updateMatrixWorld = (force) => void (force && THREE.Object3D.prototype.updateMatrixWorld.call(root, true));
+      }
       const z = zones[id];
       scene.background = new THREE.Color(z.bg);
       scene.fog = new THREE.FogExp2(z.fog, z.fogDensity);

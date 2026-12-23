@@ -158,7 +158,7 @@ export class Approach implements Layer {
     Z.street.L.root.visible = true;
     Z.building.L.root.visible = true;
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
-    await warmUp(this.world.scene, r, this.player.camera);
+    await warmUp(this.world.scene, r, this.player.camera, this.world);
     hideProgress();
 
     this.hud = new Hud(this.stage);
@@ -345,6 +345,7 @@ export class Approach implements Layer {
     }
     const fl = this.world.flashlight;
     fl.intensity = has && f.on ? 22 * beamLevel(f.battery) : 0;
+    fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
     this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });

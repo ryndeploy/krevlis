@@ -34,6 +34,21 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
   mergeLevel(tb.L.root, keep, (g) => tb.L.track(g));
   tb.L.root.visible = false;
   scene.add(tb.L.root);
+  // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A
+  // changed number has every shader of the building made again: the game stopped on the stairs (2026-12-24)
+  const lampsOf = (g?: THREE.Object3D): number => {
+    let n = 0;
+    g?.traverse((o) => void ((o as THREE.PointLight).isPointLight && n++));
+    return n;
+  };
+  const lampsAt = FLOOR_IDS.map((_, here) => FLOOR_IDS.reduce((n, f, i) => n + (Math.abs(i - here) <= NEAR ? lampsOf(tb.floors[f]) : 0), 0));
+  const most = Math.max(...lampsAt);
+  const spares = Array.from({ length: most }, () => {
+    const p = new THREE.PointLight(0, 0, 0.01);
+    p.position.y = -500;
+    tb.L.root.add(p);
+    return p;
+  });
   const zone: Zone = {
     id: 'building',
     L: tb.L,
@@ -51,6 +66,8 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
         const g = tb.floors[f];
         if (g) g.visible = Math.abs(i - here) <= NEAR;
       });
+      const short = most - (lampsAt[here] ?? 0);
+      spares.forEach((p, i) => (p.visible = i < short));
       tb.update(dt, t);
     },
   };

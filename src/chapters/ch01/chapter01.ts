@@ -442,6 +442,7 @@ export class Chapter01 implements Layer {
     // weaker as the cell runs down; nearly flat, the filament breathes slowly (no strobing)
     const breathe = b < GEAR.critical ? 0.9 + 0.1 * Math.sin(t * 1.3) : 1;
     fl.intensity = this.flashOn ? 22 * (0.35 + 0.65 * this.sceneLevel) * beamLevel(b) * breathe : 0;
+    fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(b < GEAR.low ? 0xeedcbc : 0xf1ead8);
   }
 

@@ -5,8 +5,18 @@ import { nextPaint, showProgress } from './loadProgress';
  * GPU warm-up before the first frame: upload every texture and compile every material now, so the
  * first time a model comes into view does not stall the game. Shows its progress (textures n / total,
  * then shaders) and yields to the browser every few textures so that line actually paints.
+ *
+ * A shader is made for its circumstances: how many lamps shine, the fog, the picture it is drawn into. They are made
+ * here as the game will use them, place by place (`world`), into a target like the game's. Until 2026-12-24 they were
+ * made with every place's lamps on at once and for the screen itself: none was ever used, and the first step into
+ * each place stopped the game for a second or more while they were made again.
  */
-export async function warmUp(scene: THREE.Scene, r: THREE.WebGLRenderer, camera: THREE.Camera): Promise<void> {
+export async function warmUp(
+  scene: THREE.Scene,
+  r: THREE.WebGLRenderer,
+  camera: THREE.Camera,
+  world?: { zones: Record<string, { L: { root: THREE.Object3D }; update(dt: number, t: number, eye: THREE.Vector3): void }>; show(id: never): unknown },
+): Promise<void> {
   try {
     const textures = new Set<THREE.Texture>();
     scene.traverse((o) => {
@@ -29,7 +39,38 @@ export async function warmUp(scene: THREE.Scene, r: THREE.WebGLRenderer, camera:
     }
     showProgress('shaders');
     await nextPaint();
-    await r.compileAsync(scene, camera);
+    const target = new THREE.WebGLRenderTarget(16, 9, { type: THREE.HalfFloatType });
+    const places = Object.entries(world?.zones ?? {}).filter(([, z]) => z.L.root.children.length > 0);
+    /** Runs `fn` with this place alone in the scene, shown as the game shows it. */
+    const alone = <T>(i: number, fn: () => T): T => {
+      const away = places.filter((_, k) => k !== i).map(([, z]) => ({ root: z.L.root, parent: z.L.root.parent }));
+      if (places.length) {
+        world!.show(places[i][0] as never);
+        places[i][1].update(0, 0, camera.getWorldPosition(new THREE.Vector3())); // the storeys and lamps in use
+      }
+      for (const a of away) a.root.removeFromParent();
+      r.setRenderTarget(target);
+      try {
+        return fn();
+      } finally {
+        r.setRenderTarget(null);
+        for (const a of away) a.parent?.add(a.root);
+      }
+    };
+    const turns = places.length ? places.map((_, i) => i) : [0];
+    await Promise.all(turns.map((i) => alone(i, () => r.compileAsync(scene, camera))));
+    for (const i of turns) {
+      // everything drawn once, also what is behind him: the shadows' own shaders, and every mesh is on the card
+      alone(i, () => {
+        const culled: THREE.Object3D[] = [];
+        scene.traverseVisible((o) => void (o.frustumCulled && culled.push(o)));
+        for (const o of culled) o.frustumCulled = false;
+        r.render(scene, camera);
+        for (const o of culled) o.frustumCulled = true;
+      });
+      await nextPaint();
+    }
+    target.dispose();
   } catch (e) {
     console.warn('[warm-up] skipped', e);
   }

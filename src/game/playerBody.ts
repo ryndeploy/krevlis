@@ -31,8 +31,10 @@ const HOLD = [
 ] as const;
 /** With a wall in front the hand comes in by this much. */
 const HOLD_NEAR = new THREE.Vector3(0.02, -0.06, 0.14);
-/** The wrists in a run, from the eye (outward, up, ahead, m): at the front of the swing and at the back. */
-const SWING = { front: new THREE.Vector3(0.22, -0.2, 0.39), back: new THREE.Vector3(0.32, -0.5, 0.05) };
+/** The wrists in a run, from the eye (outward, up, ahead, m): at the front of the swing and at the back. Held wide, and right out of view at the back: close in, both stayed in the picture (2026-12-24, user). */
+const SWING = { front: new THREE.Vector3(0.33, -0.21, 0.4), back: new THREE.Vector3(0.43, -0.56, -0.06) };
+/** Half way the hand passes this much lower and farther out (an arc, not a line), and it drops this much as a foot lands, m. */
+const SWING_ARC = { low: 0.05, out: 0.03, drop: 0.03 };
 /** How far apart the feet are, m, when the arms are at the ends of the swing. */
 const STRIDE = 0.9;
 /** Looking down at his own steps, the leg in the air is raised this much more, radians: the body stands behind the lens, and the bent knee stayed out of view. A little only: 0.5 looked like marching (2026-12-24, user). */
@@ -72,6 +74,7 @@ export class PlayerBody {
   private weight: Record<ClipId, number> = { idle: 1, walk: 0, jog: 0, crouch: 0, down: 0 };
   /** Where each clip carries the head, from the point between the feet (its mean over the clip). */
   private headZ = {} as Record<ClipId, number>;
+  private landing = 0;
   private neck: THREE.Object3D;
   private head: THREE.Object3D;
   private toes: THREE.Object3D[];
@@ -157,6 +160,7 @@ export class PlayerBody {
       this.act[id] = a;
     }
     for (const id of CLIPS) this.headZ[id] = this.meanHeadZ(id);
+    this.landing = this.rightLands();
     this.torch = new TorchArm(bone, torch);
     this.tails = new CoatTails(model, bone);
     this.left = { arm: bone('LeftArm'), fore: bone('LeftForeArm'), hand: bone('LeftHand'), thigh: bone('LeftUpLeg'), knee: bone('LeftLeg') };
@@ -317,6 +321,9 @@ export class PlayerBody {
     const out = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)).multiplyScalar(side);
     const ahead = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
     const t = SWING.back.clone().lerp(SWING.front, front);
+    const arc = Math.sin(front * Math.PI);
+    t.x += SWING_ARC.out * arc;
+    t.y -= SWING_ARC.low * arc + SWING_ARC.drop * (1 - Math.abs(Math.sin(this.steps() * Math.PI)));
     const wrist = P.camera.position.clone().addScaledVector(out, t.x).addScaledVector(ahead, t.z);
     wrist.y += t.y;
     // the fingers point ahead and up, more so at the front; the palm faces in
@@ -324,7 +331,7 @@ export class PlayerBody {
     const along = ahead.clone().multiplyScalar(Math.cos(rise)).setY(Math.sin(rise));
     const palm = out.clone().negate();
     const handQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().cross(palm), along, palm));
-    placeHand(b.arm, b.fore, b.hand, wrist, handQ, out.multiplyScalar(0.7).addScaledVector(ahead, -0.6).setY(-1).normalize());
+    placeHand(b.arm, b.fore, b.hand, wrist, handQ, out.multiplyScalar(0.95).addScaledVector(ahead, -0.6).setY(-1).normalize());
     bones.forEach((o, i) => o.quaternion.copy(was[i].slerp(o.quaternion, share)));
     b.arm.updateMatrixWorld(true);
   }
@@ -346,6 +353,33 @@ export class PlayerBody {
       turn(thigh, -KNEE_UP.thigh * up);
       turn(knee, KNEE_UP.knee * up);
     }
+  }
+
+  /** Steps of the run so far, 0 .. 2: whole as a foot lands (0 the right one). */
+  private steps(): number {
+    const half = this.act.jog.getClip().duration / 2;
+    return (this.act.jog.time / half - this.landing + 4) % 2;
+  }
+
+  /** When the right foot lands in the jog, in steps: first down on the floor after it was farthest ahead of the left one. */
+  private rightLands(): number {
+    const a = this.act.jog;
+    const len = a.getClip().duration;
+    a.setEffectiveWeight(1);
+    const N = 48;
+    const seen = Array.from({ length: N }, (_, i) => {
+      a.time = (i / N) * len;
+      this.mixer.update(0);
+      this.root.updateMatrixWorld(true);
+      const [l, r] = this.toes.map((t) => this.root.worldToLocal(t.getWorldPosition(new THREE.Vector3())));
+      return { ahead: r.z - l.z, y: r.y };
+    });
+    a.setEffectiveWeight(0);
+    a.time = 0;
+    const floor = Math.min(...seen.map((k) => k.y)) + 0.012;
+    let i = seen.indexOf(seen.reduce((m, k) => (k.ahead > m.ahead ? k : m)));
+    for (let n = 0; n < N / 2 && seen[i % N].y > floor; n++) i++;
+    return ((i % N) / N) * 2;
   }
 
   private lowestToe(): number {
@@ -502,8 +536,12 @@ export class PlayerBody {
     this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, hold);
     // with the torch up, the other arm stays down (2026-12-24, user): both hands swing into view only without it
     const swing = this.run * (1 - this.torch.raised);
-    this.runArm(this.left, -1, (1 + stride) / 2, swing);
-    this.runArm(this.right, 1, (1 - stride) / 2, swing);
+    // on the beat of the feet: a hand is farthest forward as the other side's foot lands. The feet's own distance gave a
+    // swing that stood still at both ends
+    const beatNow = Math.cos(this.steps() * Math.PI);
+    this.runArm(this.left, -1, (1 + beatNow) / 2, swing);
+    this.runArm(this.right, 1, (1 - beatNow) / 2, swing);
+    P.gait = this.weight.jog > 0.5 ? this.steps() : null;
     // looking level, none of it is in view but the hands held out
     this.ahead = P.pitch >= -0.1;
     this.root.visible = !this.ahead || this.torch.raised > 0 || this.run > 0.01;

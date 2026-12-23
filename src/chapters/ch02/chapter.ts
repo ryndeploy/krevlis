@@ -222,7 +222,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // every zone shown once for the GPU warm-up, then only the one in use
     for (const z of Object.values(this.world.zones)) z.L.root.visible = true;
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
-    await warmUp(this.world.scene, r, this.player.camera);
+    await warmUp(this.world.scene, r, this.player.camera, this.world);
     hideProgress();
     this.enter(this.act.spawn());
 
@@ -517,7 +517,12 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.updateGear(dt);
     this.zone.update(dt, tt, this.player.camera.position);
     this.act.update?.(dt, tt);
-    this.updateFocus();
+    // what he looks at: 40 looks a second are enough, a faster screen need not search the room on every frame
+    this.focusIn -= dt;
+    if (this.focusIn <= 0) {
+      this.focusIn = 1 / 40;
+      this.updateFocus();
+    }
     this.runQueue();
     this.cctv.setShake(Math.sin(tt * 0.7) * 0.0006, Math.cos(tt * 0.53) * 0.0006);
     this.cctv.render(this.world.scene, this.player.camera, tt, dt);
@@ -546,6 +551,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }
     const fl = this.world.flashlight;
     fl.intensity = has && f.on ? 22 * beamLevel(f.battery) : 0;
+    fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
     this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });
@@ -582,6 +588,8 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.rayTargets[z.id] = list;
     }
   }
+
+  private focusIn = 0;
 
   private updateFocus(): void {
     let found: Placed | null = null;

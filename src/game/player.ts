@@ -14,6 +14,8 @@ const EYE_CROUCH = 1.12;
 const SPEED_WALK = 1.65;
 const SPEED_RUN = 2.9;
 const SPEED_CROUCH = 0.85;
+/** One step of the run, m (the jog clip's). */
+const RUN_STEP = 0.99;
 const PITCH_LIMIT = 1.45;
 /** Looking down stops at 70 degrees: further down his own chest fills the view. */
 const PITCH_DOWN = THREE.MathUtils.degToRad(70);
@@ -66,6 +68,9 @@ export class Player {
 
   private held = new Set<string>();
   private eye = EYE;
+  /** Running: how many steps the body has taken, 0 .. 2 (whole number: a foot lands, 0 the right one). Null: not running, or no body. */
+  gait: number | null = null;
+  private gait0 = 0;
   private bob = 0;
   private stride = 0;
   private fovKick = 0;
@@ -296,7 +301,17 @@ export class Player {
     audio.listen(this.pos.x, this.pos.y, this.floorY, this.yaw);
 
     // footsteps every ~0.68 m (longer strides when running)
-    if (moved > 0) {
+    if (moved > 0 && speed >= SPEED_RUN && this.gait !== null) {
+      // a run has one beat, that of the feet: the step is heard and the view is lowest as a foot lands (2026-12-24, user)
+      const TAU = Math.PI * 2;
+      const was = Math.floor(this.gait0);
+      const off = this.gait * Math.PI - this.bob;
+      this.bob += moved * (Math.PI / RUN_STEP);
+      this.bob += (off - TAU * Math.round(off / TAU)) * Math.min(1, dt * 10);
+      if (Math.floor(this.gait) !== was) this.onStep(this.surfaceAt(this.pos.x, this.pos.y), 1.25);
+      this.gait0 = this.gait;
+      this.stride = 0;
+    } else if (moved > 0) {
       const strideLen = speed >= SPEED_RUN ? 0.86 : speed <= SPEED_CROUCH ? 0.55 : 0.68;
       this.stride += moved;
       this.bob += moved * (Math.PI / strideLen);

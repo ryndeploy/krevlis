@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setMaxAnisotropy } from '../world/kit';
 import { DESIGN_ASPECT, STAGE_RESIZE, frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
+import { loopLamps } from './lighter';
 
 /**
  * The one WebGL renderer of the game and its CCTV post process.
@@ -223,6 +224,7 @@ export class CctvView {
   private onFrame: FrameFn | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
+    loopLamps();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x050607);
     setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
