@@ -11,12 +11,13 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
 import { canvasTex } from './kit';
+import { textures } from '../game/textures';
 import rustUrl from '../assets/street/rust.jpg';
 import plasticUrl from '../assets/street/plastic.jpg';
 import treadUrl from '../assets/street/tread.jpg';
-import driftUrl from '../assets/street/drift.png';
-import crossingUrl from '../assets/street/crossing.png';
-import muckUrl from '../assets/street/muck.png';
+import driftUrl from '../assets/street/drift.webp';
+import crossingUrl from '../assets/street/crossing.webp';
+import muckUrl from '../assets/street/muck.webp';
 
 /** A small seeded random (mulberry32): the same street every build. */
 function rng(seed: number): () => number {
@@ -64,9 +65,8 @@ export function stainTex(L: LevelBuilder, seed = 23): THREE.CanvasTexture {
   });
 }
 
-const loader = new THREE.TextureLoader();
 function photo(L: LevelBuilder, url: string, repeat = true): THREE.Texture {
-  const t = L.track(loader.load(url));
+  const t = L.track(textures.load(url));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;

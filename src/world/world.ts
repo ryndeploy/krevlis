@@ -31,7 +31,7 @@ import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y, STOOP, STOOP_AREA, yardFloor } from './tenement/exterior';
 import { buildStreetProps } from './streetProps';
-import { mergeLevel } from '../game/mergeLevel';
+import { mergeLevel, mergeScenery } from '../game/mergeLevel';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
 
 /**
@@ -226,7 +226,11 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
     const n0 = L.root.children.length;
     const c0 = L.colliders.length;
     buildTenement(L, { across: OPP_FRONT, x });
-    for (const o of L.root.children.slice(n0)) across.add(o);
+    // (2026-12-24, less lag) scenery: one mesh per material, each block for itself
+    const block = new THREE.Group();
+    across.add(block);
+    for (const o of L.root.children.slice(n0)) block.add(o);
+    mergeScenery(block, (g) => L.track(g));
     L.colliders.length = c0;
   }
   L.colliders.push({ minX: W1, maxX: W0, minZ: -20.05, maxZ: -19.45 });
@@ -403,6 +407,7 @@ function crossingSignals(L: LevelBuilder): { update(t: number): void } {
             mats[m.name] = m;
           }
         });
+        mergeScenery(root, (g) => L.track(g)); // the lamps blink by their materials: nothing in it moves
       },
     },
   });
@@ -834,11 +839,13 @@ function buildStation(
   yard.add(pool.g);
   L.colliders.push({ minX: 8.0, maxX: 10.2, minZ: -11.15, maxZ: -6.35 });
   // two patrol cars, their light bars dark (no light of their own)
+  const patrols: THREE.Group[] = [];
   for (const x of [-11.3, -14.1]) {
     const pc = buildSedan(L, { paint: 0x111214, police: true, plate: x < -12 ? 'GPD 31' : 'GPD 19', snowy: true });
     pc.g.position.set(x, 0, -11.75);
     for (const p of pc.bar) p.removeFromParent();
     yard.add(pc.g);
+    patrols.push(pc.g);
     L.colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: -14.15, maxZ: -9.35 });
   }
   const ellisLot = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, long: true, longHair: true });
@@ -1516,14 +1523,25 @@ function buildStation(
       focus: {},
       bind: {
         [id]: (root) => {
-          spots.forEach((sp, i) => {
-            const c = i === 0 ? root : root.clone();
+          const all = new THREE.Group();
+          for (const sp of spots) {
+            const c = root.clone();
             c.position.set(sp.x, sp.y, sp.z);
             c.rotation.y = sp.ry;
-            if (i > 0) L.root.add(c);
             c.updateMatrixWorld(true);
             each?.(c, sp);
-          });
+            all.add(c);
+          }
+          root.clear();
+          // the copies never move and are not used: one mesh per material and storey
+          for (const up of [false, true]) {
+            const here = all.children.filter((c) => c.position.y >= 4.4 === up);
+            if (!here.length) continue;
+            const storey = new THREE.Group();
+            storey.add(...here);
+            mergeScenery(storey, (g) => L.track(g));
+            L.root.add(storey);
+          }
         },
       },
     });
@@ -2110,12 +2128,16 @@ function buildStation(
     focus: {},
     bind: {
       stationChair: (root) => {
-        stationChairs.forEach(({ x, y, z, ry }, i) => {
-          const c = i === 0 ? root : root.clone();
+        const all = new THREE.Group();
+        for (const { x, y, z, ry } of stationChairs) {
+          const c = root.clone();
           c.position.set(x, y, z);
           c.rotation.y = ry;
-          if (i > 0) L.root.add(c);
-        });
+          all.add(c);
+        }
+        root.clear();
+        mergeScenery(all, (g) => L.track(g));
+        L.root.add(all);
       },
     },
   });
@@ -2146,6 +2168,9 @@ function buildStation(
       }
     });
   });
+  // (2026-12-24, less lag) as the street: what never moves and is never used, one mesh per material. Left alone: the
+  // cars, the people, the doors with their levers, and the interaction anchors
+  mergeLevel(L.root, [parked.g, pool.g, ...patrols, ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
   loadStationModel(L, doors);
   return {
     zone,
@@ -2187,14 +2212,22 @@ export function shownChain(o: THREE.Object3D | null): boolean {
 /** The building zone: built first after the station, into the same scene, like the other zones. */
 export type BuildingZone = (scene: THREE.Scene, quality: Quality) => Zone;
 
-export function buildWorld(quality: Quality, buildBuilding: BuildingZone): World {
+/** A place this chapter never goes to: nothing in it, nothing loaded for it. */
+function emptyZone(id: ZoneId): Zone {
+  return { id, L: new LevelBuilder(), floorAt: null, anchors: {}, people: {}, bg: 0, fog: 0, fogDensity: 0, update: () => {} };
+}
+
+/** `places`: which of the places beside the building and the street are built (2026-12-24: CHAPTER 01's walk in uses neither). */
+export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places: ZoneId[] = ['car', 'station']): World {
   const scene = new THREE.Scene();
   const ride = { speed: 0, marks: {} as Record<string, number> };
-  const station = buildStation(scene, quality);
+  const station: ReturnType<typeof buildStation> = places.includes('station')
+    ? buildStation(scene, quality)
+    : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
     street: buildStreet(scene, quality),
-    car: buildCar(scene, quality, ride),
+    car: places.includes('car') ? buildCar(scene, quality, ride) : emptyZone('car'),
     station: station.zone,
   };
   // the block across the road gets a copy of the building's rooms behind its windows (lights left out: scenery only)
@@ -2208,13 +2241,9 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone): World
     for (const n of lights) n.removeFromParent();
     rooms.visible = true;
     opposite.add(lookOnly(rooms));
-    // (2026-12-22, less lag) the whole block across the road is scenery: merge it per material, then mark it look-only
-    // again (mergeLevel leaves tagged nodes alone, so the tags come off first)
-    opposite.traverse((n) => {
-      if (n.userData.noRay) delete n.userData.noRay;
-    });
-    mergeLevel(opposite, [], (g) => zones.street.L.track(g));
+    // (2026-12-24, less lag) the whole block across the road is scenery, its doors and rooms too: one mesh per material
     lookOnly(opposite);
+    mergeScenery(opposite, (g) => zones.street.L.track(g));
   }
   const shadowSize = quality === 'high' ? 1024 : 512;
   const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);

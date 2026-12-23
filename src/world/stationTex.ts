@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
+import { textures } from '../game/textures';
 import { texAniso } from './kit';
 import linoUrl from '../assets/station/lino.jpg';
 import lobbyUrl from '../assets/station/lobby.jpg';
@@ -29,14 +30,13 @@ const TILE: Record<keyof typeof URL, [number, number]> = {
   stone: [2.4, 1.6],
 };
 
-const loader = new THREE.TextureLoader();
 
 /**
  * The solid doors' painted steel (2026-12-21). Unlike the walls it is laid on the leaf's own faces (box UVs), not in
  * world metres: a leaf turns about its hinge, and a world-laid picture would slide over it as it opened.
  */
 export function stationDoorMat(L: LevelBuilder): THREE.MeshStandardMaterial {
-  const tex = L.track(loader.load(doorUrl));
+  const tex = L.track(textures.load(doorUrl));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = texAniso();
@@ -44,7 +44,7 @@ export function stationDoorMat(L: LevelBuilder): THREE.MeshStandardMaterial {
 }
 
 export function stationMat(L: LevelBuilder, kind: keyof typeof URL, o: { tint?: number; low?: number; roughness?: number } = {}): THREE.MeshStandardMaterial {
-  const tex = L.track(loader.load(URL[kind]));
+  const tex = L.track(textures.load(URL[kind]));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = texAniso();

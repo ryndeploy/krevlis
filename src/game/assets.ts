@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LevelBuilder } from './level';
+import { textures } from './textures';
 import type { Collider } from './types';
 
 /**
@@ -64,7 +65,7 @@ function getLoader(): GLTFLoader {
     // Decode embedded textures through TextureLoader (<img>) in every build, as the artifact always did.
     // ImageBitmapLoader decodes on the main thread in a way that stalled the live site while playing.
     loader.register((parser) => {
-      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+      parser.textureLoader = textures as unknown as THREE.TextureLoader;
       return { name: 'krevlis_img_textures' };
     });
   }

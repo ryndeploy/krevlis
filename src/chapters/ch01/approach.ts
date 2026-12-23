@@ -131,7 +131,7 @@ export class Approach implements Layer {
     const quality = this.cctv.getQuality();
     // the shared world, with the WEST TENEMENTS building as its 'building' zone (B1, 1F and the stairwell; the 1F stair
     // door wedged open, the way up)
-    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'], liftsOut: APPROACH_BUILDING.liftsOut }).zone);
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'], liftsOut: APPROACH_BUILDING.liftsOut }).zone, []);
     const Z = this.world.zones;
     // 04:35, before CHAPTER 02's 05:10: Ellis is upstairs with a witness, so she is not on the street
     Z.street.people.ellis.visible = false;

@@ -2,7 +2,8 @@ import { rustTex, plasticTex, stainTex } from '../grime';
 import * as THREE from 'three';
 import type { LevelBuilder } from '../../game/level';
 import brickNUrl from '../../assets/street/brick_n.jpg';
-import shrubUrl from '../../assets/street/shrub.png';
+import { textures } from '../../game/textures';
+import shrubUrl from '../../assets/street/shrub.webp';
 import facadeUrl from '../../assets/street/facade.jpg';
 import walkUrl from '../../assets/street/walk.jpg';
 import walkNUrl from '../../assets/street/walk_n.jpg';
@@ -336,9 +337,8 @@ export interface ExteriorOut {
 }
 
 export function buildExterior(L: LevelBuilder): ExteriorOut {
-  const loader = new THREE.TextureLoader();
   const tex = (url: string, color: boolean) => {
-    const t = L.track(loader.load(url));
+    const t = L.track(textures.load(url));
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;

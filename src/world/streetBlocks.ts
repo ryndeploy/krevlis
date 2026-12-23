@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
+import { textures } from '../game/textures';
 import facadeUrl from '../assets/street/facade.jpg';
 import facadeNUrl from '../assets/street/facade_n.jpg';
 import facadeEmitUrl from '../assets/street/facade_emit.jpg';
@@ -9,7 +10,7 @@ import walkUrl from '../assets/street/walk.jpg';
 import walkNUrl from '../assets/street/walk_n.jpg';
 import roadUrl from '../assets/street/road.jpg';
 import roadNUrl from '../assets/street/road_n.jpg';
-import shrubUrl from '../assets/street/shrub.png';
+import shrubUrl from '../assets/street/shrub.webp';
 
 /**
  * The photographic blocks along the street (moved here from chapters/ch02/tenement.ts, 2026-12-19, design v2.6 STEP 9).
@@ -101,9 +102,8 @@ function place(
   });
 }
 
-const loader = new THREE.TextureLoader();
 function tex(L: LevelBuilder, url: string, color: boolean, rx = 1, ry = 1): THREE.Texture {
-  const t = L.track(loader.load(url));
+  const t = L.track(textures.load(url));
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);

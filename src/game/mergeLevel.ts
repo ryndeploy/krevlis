@@ -34,6 +34,8 @@ export function mergeLevel(
   root: THREE.Object3D,
   keep: Iterable<THREE.Object3D>,
   track: (g: THREE.BufferGeometry) => void,
+  /** Merge what is only tagged `noRay` too, among itself; the merged mesh keeps the tag. */
+  noRay = false,
 ): MergeReport {
   root.updateMatrixWorld(true);
   const kept = new Set<THREE.Object3D>();
@@ -43,7 +45,7 @@ export function mergeLevel(
     for (let n: THREE.Object3D | null = m; n && n !== root; n = n.parent) {
       if (!n.visible || kept.has(n)) return true;
       // GLTFLoader copies every node's original name into userData.name: that alone is not a reason
-      if (Object.keys(n.userData).some((k) => k !== 'name')) return true;
+      if (Object.keys(n.userData).some((k) => k !== 'name' && !(noRay && k === 'noRay'))) return true;
       if (n.name && KEEP_NAME.test(n.name)) return true;
     }
     return false;
@@ -62,7 +64,7 @@ export function mergeLevel(
     if (blocked(m)) return;
     const g = m.geometry;
     const attrs = Object.keys(g.attributes).sort().join(',');
-    const key = [m.parent.uuid, mat.uuid, m.castShadow, m.receiveShadow, m.frustumCulled, g.index ? 'i' : 'n', attrs, g.morphAttributes && Object.keys(g.morphAttributes).length].join('|');
+    const key = [m.parent.uuid, noRay && !!m.userData.noRay, mat.uuid, m.castShadow, m.receiveShadow, m.frustumCulled, g.index ? 'i' : 'n', attrs, g.morphAttributes && Object.keys(g.morphAttributes).length].join('|');
     const list = groups.get(key);
     if (list) list.push(m);
     else groups.set(key, [m]);
@@ -92,6 +94,7 @@ export function mergeLevel(
       mesh.name = 'merged';
       mesh.castShadow = first.castShadow;
       mesh.receiveShadow = first.receiveShadow;
+      if (noRay && first.userData.noRay) mesh.userData.noRay = true;
       first.parent!.add(mesh);
       for (const m of list) m.removeFromParent();
       removed += list.length - 1;
@@ -99,6 +102,58 @@ export function mergeLevel(
     }
   }
   return { meshesBefore: before, meshesAfter: before - removed, groups: merges };
+}
+
+/**
+ * Things that only ever stand there (the block across the road with its rooms and doors; the copies of one chair or
+ * desk): everything under `root` with the same material becomes one mesh, whatever group, name or tag it had. Never
+ * for anything that is used, moves or is hidden later. Hidden, skinned and see-through meshes stay as they are.
+ */
+export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeometry) => void): number {
+  if (NO_MERGE) return 0;
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const groups = new Map<string, THREE.Mesh[]>();
+  root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.morphTargetInfluences || m.children.length) return;
+    if (Array.isArray(m.material) || !m.material.visible || m.material.transparent || m.renderOrder !== 0) return;
+    const g = m.geometry;
+    const key = [m.material.uuid, m.castShadow, m.receiveShadow, !!m.userData.noRay, g.index ? 'i' : 'n', Object.keys(g.attributes).sort().join()].join('|');
+    const list = groups.get(key);
+    if (list) list.push(m);
+    else groups.set(key, [m]);
+  });
+  let removed = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((m) => {
+      const g = m.geometry.clone();
+      g.clearGroups();
+      const at = inv.clone().multiply(m.matrixWorld);
+      g.applyMatrix4(at);
+      if (at.determinant() < 0 && g.index) for (let i = 0; i < g.index.count; i += 3) { // a mirrored copy: its faces turn round
+        const a = g.index.getX(i);
+        g.index.setX(i, g.index.getX(i + 1));
+        g.index.setX(i + 1, a);
+      }
+      return g;
+    });
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    track(merged);
+    const mesh = new THREE.Mesh(merged, list[0].material);
+    mesh.name = 'merged-scenery';
+    mesh.castShadow = list[0].castShadow;
+    mesh.receiveShadow = list[0].receiveShadow;
+    if (list[0].userData.noRay) mesh.userData.noRay = true;
+    root.add(mesh);
+    for (const m of list) m.removeFromParent();
+    removed += list.length - 1;
+  }
+  return removed;
 }
 
 /**
