@@ -114,6 +114,7 @@ LINES = {
     'aaron_26': "[tired] She'll have it.",
     'ellis_21': "[casually] Go on in. I'll grab coffee.",
     'sergeant_01': "[gruff] Miller. Ward's already in.",
+    'sergeant_02': '[gruff] [warm, respectful] Detective Aaron Miller. Keep up the good work.',  # CH.02 front desk, 2026-12-24, take 2 of 2
     'helena_01': '[firmly] Nathan Cole, forty-one. Locked from inside, chain on. Talk to me.',
     'aaron_27': '[tired] [matter of fact] Blunt force, back of the head. A sentence on the wall. A tape.',
     'helena_02': '[matter of fact] Filed as a homicide. Good.',

@@ -1557,6 +1557,9 @@ function buildStation(
   // the middle and a slot under it for papers
   L.colliders.push({ minX: -2.6, maxX: 2.6, minZ: 6.5, maxZ: 7.5, yMin: 0, yMax: 1.1 });
   placeModel('front_desk.glb', [{ x: 0, y: 0, z: 7, ry: 0 }]);
+  // what stands on it and behind it (user, 2026-12-24: the desk was bare); written in the lobby's own coordinates
+  placeModel('front_desk_items.glb', [{ x: 0, y: 0, z: 0, ry: 0 }]);
+  placeModel('desk_phone.glb', [{ x: -0.4, y: 1.1, z: 7.17, ry: Math.PI }]);
   {
     const pane = L.mat({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18 });
     const frameM = L.mat({ color: 0x3a3d40, roughness: 0.4, metalness: 0.6 });

@@ -23,6 +23,7 @@ import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS } from '../ch01/data';
 import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
 import { buildTenementZone, type TenementZoneOpts } from '../../world/tenement/zone';
+import SERGEANT_02 from '../../assets/voice/sergeant_02.mp3';
 
 /**
  * CHAPTER 02 — THE MONSTER: what every ACT of the chapter shares (2026-12-19, 룡 approved structure).
@@ -128,11 +129,11 @@ const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'st
 
 /**
  * The desk sergeant, Frank Doyle (named 2026-12-24 at the user's request): he greets Aaron when spoken to, in every
- * ACT. A subtitle only, no recording.
+ * ACT (recorded 2026-12-24, tools/voice_elevenlabs.py).
  */
 const SERGEANT: Tx = { ko: '프랭크 도일 경사', en: 'Sgt. Frank Doyle' };
 const SERGEANT_HELLO: Line[] = [
-  { who: 'npc', name: SERGEANT, text: { ko: '에런 밀러 형사님, 수고하십니다.', en: 'Detective Aaron Miller. Keep up the good work.' } },
+  { who: 'npc', name: SERGEANT, text: { ko: '에런 밀러 형사님, 수고하십니다.', en: 'Detective Aaron Miller. Keep up the good work.' }, voice: SERGEANT_02 },
 ];
 
 interface Placed extends Interactable {

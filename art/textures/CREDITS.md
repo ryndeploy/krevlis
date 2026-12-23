@@ -31,3 +31,5 @@ The case board's cork has no Poly Haven match and keeps its generated texture.
 | [snow_03](https://polyhaven.com/a/snow_03) | trampled.webp → where trucks and people go |
 | [asphalt_snow](https://polyhaven.com/a/asphalt_snow) | asphalt.webp → the road |
 | [pine_bark](https://polyhaven.com/a/pine_bark) | bark.webp → the log piles |
+
+The front desk's props (`art/blender/props/front_desk_items.py`) use blue_metal_plate and metal_plate_02; their labels, forms, notices and posters are our own drawing (`art/blender/props/front_desk_atlas.py`).
