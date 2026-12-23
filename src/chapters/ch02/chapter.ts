@@ -126,6 +126,15 @@ const ACTS: Record<number, ActFactory> = {
 const RAY_FAR = 2.4;
 const PLACE: Record<ZoneId, AmbiencePlace> = { building: 'building', street: 'street', car: 'car', station: 'station', sawmill: 'street' };
 
+/**
+ * The desk sergeant, Frank Doyle (named 2026-12-24 at the user's request): he greets Aaron when spoken to, in every
+ * ACT. A subtitle only, no recording.
+ */
+const SERGEANT: Tx = { ko: '프랭크 도일 경사', en: 'Sgt. Frank Doyle' };
+const SERGEANT_HELLO: Line[] = [
+  { who: 'npc', name: SERGEANT, text: { ko: '에런 밀러 형사님, 수고하십니다.', en: 'Detective Aaron Miller. Keep up the good work.' } },
+];
+
 interface Placed extends Interactable {
   zone: ZoneId;
 }
@@ -206,6 +215,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.dialogue = new Dialogue(this.hud);
     this.act.setup(this);
     this.addDoors();
+    this.addSergeant();
     this.collectRayTargets();
 
     // every zone shown once for the GPU warm-up, then only the one in use
@@ -322,6 +332,17 @@ export class Chapter02Shell implements Layer, ChapterHost {
       });
   }
 
+  /** The desk sergeant at the station's front desk: he looks up from his log and says hello (nothing is recorded). */
+  private addSergeant(): void {
+    const sarge = this.world.zones.station.people.sarge;
+    this.add('station', 'sarge', SERGEANT, 'check', () => {
+      sarge.userData.talk = true;
+      void this.run(async () => {
+        await this.say(SERGEANT_HELLO);
+      }).finally(() => (sarge.userData.talk = false));
+    }, () => sarge.visible && !this.dialogue.busy);
+  }
+
   setWeather(w: Weather): void {
     this.weather = w;
     this.world.setStationWeather(w);
@@ -343,6 +364,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.act = await make(this.st);
     this.act.setup(this);
     this.addDoors();
+    this.addSergeant();
     this.collectRayTargets();
     // no cut between ACTs (룡 2026-12-20: an ACT is a planning unit): the player stays where he is when the
     // next ACT starts in the same place; only a different zone moves him

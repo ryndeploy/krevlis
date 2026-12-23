@@ -2084,7 +2084,7 @@ function buildStation(
         const d = Math.hypot(eye.x - 0.8, eye.z - 8.07);
         if (d > 4) sargeLook = 3.5;
         else if (d < 2.7 && eye.z < 7) sargeLook = Math.max(0, sargeLook - dt);
-        sarge.userData.attend = d < 2.7 && eye.z < 7 && sargeLook > 0;
+        sarge.userData.attend = sarge.userData.talk === true || (d < 2.7 && eye.z < 7 && sargeLook > 0);
         sargeStep(dt);
       }
       swingDoors(doors, dt);
