@@ -1,4 +1,4 @@
-"""Aaron's duty flashlight: a black aluminium police torch, 16.5 cm long (writes flashlight.glb into --outdir).
+"""Aaron's duty flashlight: a black aluminium police torch, 19 cm long, the grip 3.6 cm across (writes flashlight.glb into --outdir).
 
 Built like the real thing, from the front: a crenellated bezel, a flat glass lens, a polished reflector with the
 emitter at its foot, a finned head, a neck, a barrel with a cut diamond grip, a rubber push button on the side,
@@ -6,14 +6,16 @@ a waisted tail and a tail cap with a lanyard hole.
 
   "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/blender/flashlight.py -- --outdir public/assets/models [--shot out.png]
 
-Blender +Y is the beam (glTF -Z); the origin is the middle of the grip; the glass is at y = 0.095 (GRIP_TO_LENS in
-src/game/playerBody.ts).
+Blender +Y is the beam (glTF -Z); the origin is the middle of the grip; the glass is at y = 0.109. The
+numbers below are the first, slimmer torch's (2.6 cm); THICK and LONG make it the size it is (2026-12-24, user: too thin).
+src/game/torchArm.ts holds the fingers for a 1.8 cm radius: change both together.
 """
 import bpy, bmesh, sys, math
 from mathutils import Vector
 A = sys.argv[sys.argv.index('--') + 1:]; arg = lambda k, d=None: A[A.index(k) + 1] if k in A else d
 bpy.ops.wm.read_factory_settings(use_empty=True)
 SEG = 24
+THICK, LONG = 1.4, 1.15
 
 def mat(name, col, metal, rough, emit=0, alpha=1):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
@@ -72,6 +74,8 @@ if sum(p.normal.y for p in r.polygons) < 0: r.flip_normals()
 bpy.ops.object.select_all(action='DESELECT')
 for o in parts: o.select_set(True)
 bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); T = bpy.context.object; T.name = 'flashlight'
+for v in T.data.vertices: v.co.x *= THICK; v.co.z *= THICK; v.co.y *= LONG
+T.data.update()
 T.data.calc_loop_triangles(); print('TRIS', len(T.data.loop_triangles), 'SIZE', [round(x, 4) for x in T.dimensions])
 bpy.ops.export_scene.gltf(filepath=arg('--outdir', '.') + '/flashlight.glb', export_format='GLB', use_selection=True, export_apply=True, export_texcoords=False)
 if arg('--shot'):

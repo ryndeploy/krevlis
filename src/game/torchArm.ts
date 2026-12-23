@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 
 /** Where the grip lies in the right hand, from the wrist: along the palm, and off it. */
-const IN_HAND = new THREE.Vector3(0, 0.075, 0.031);
-/** Bend of the fingers round the barrel, radians about each joint (knuckle, middle, tip). */
-const FINGER = [1.0, 1.35, 0.75];
+const IN_HAND = new THREE.Vector3(0, 0.075, 0.037);
+/** Bend of each finger round the barrel (1.8 cm radius), radians about each joint (knuckle, middle, tip): the barrel lies at a slant, so each closes differently. */
+const FINGER = { Index: [0.2, 0.8, 1.15], Middle: [0.75, 1.2, 1.05], Ring: [1.05, 1.1, 1.05], Pinky: [1.3, 0.5, 1.1] };
+/** The thumb's three joints, lying along the top of the barrel toward the beam (fitted to it: 2026-12-24). The clips move it: left to them it wobbled off the torch. */
+const THUMB = [[0.169, -0.331, -0.2238, 0.901], [0.029, -0.0091, 0.103, 0.9942], [-0.0588, 0, 0, 0.9983]] as const;
 /** The barrel lies across the palm at a slant: this far from square to the fingers, toward them (radians). */
 const SLANT = 0.75;
 /** The wrist gives this much toward the little finger, as it does round a torch; the rest is the forearm following the beam (radians). */
@@ -77,11 +79,10 @@ export class TorchArm {
     this.arm = bone('RightArm');
     this.fore = bone('RightForeArm');
     this.hand = bone('RightHand');
-    for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) {
-      for (let i = 1; i <= 3; i++) {
-        this.fingers.push({ bone: bone(`RightHand${f}${i}`), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), FINGER[i - 1]) });
-      }
+    for (const [f, bend] of Object.entries(FINGER)) {
+      bend.forEach((a, i) => this.fingers.push({ bone: bone(`RightHand${f}${i + 1}`), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a) }));
     }
+    THUMB.forEach((q, i) => this.fingers.push({ bone: bone(`RightHandThumb${i + 1}`), q: new THREE.Quaternion(...q).normalize() }));
     // the hand's axes: +Y to the fingers, +Z out of the palm, +X to the side of the first finger, where the beam goes
     torch.position.copy(IN_HAND);
     const beam = new THREE.Vector3(Math.cos(SLANT), Math.sin(SLANT), 0);

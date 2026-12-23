@@ -234,11 +234,12 @@ function buildFloor(f: FloorId): PlanFloor {
     marks.push(mark(-21.75, -22.1, 17.05, 18.79, '우편함', 'east'));
     marks.push(mark(-19.5, -21.7, 18.8, 19.15, '우편함'));
     doors.push(door('dST1', 'z', 14.97, -1.9, -2.7, 'locked'));
-    doors.push(door('dOP', 'x', -5.52, 13.2, 13.95, 'staff'));
+    // both staff doors 1.0 m wide, as the units' are (2026-12-24, user: 0.75 and 0.8 looked too narrow to walk through)
+    doors.push(door('dOP', 'x', -5.52, 13.05, 14.05, 'staff'));
     rooms.push(room('BO', -20.5, -22.15, 12.55, 15.3, 'booth', '경비실'));
     doors.push(door('dOF', 'z', 19.32, -2.8, -3.7, 'locked'));
     doors.push(door('main', 'z', 12.4, -18.55, -20.35, 'main', '정문'));
-    doors.push(door('dBO', 'z', 15.3, -20.9, -21.7, 'staff', '직원 전용'));
+    doors.push(door('dBO', 'z', 15.3, -20.8, -21.8, 'staff', '직원 전용'));
     doors.push(door('rear', 'z', 27.6, -0.5, 0.5, 'rear', '뒷문'));
     windows.push(win('x', -20.5, 13.2, 14.6), win('z', 12.4, -20.95, -21.75), win('z', 12.4, -12.3, -13.3));
     marks.push(mark(-21.99, -22.15, 15.45, 16.9, '게시판'));

@@ -226,6 +226,8 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (this.weather) this.ambience.setWeather(this.weather);
     this.ambience.setTension(0.3);
     this.ambience.setPlace(PLACE[this.zoneId], 0.1);
+    // dev server only: for measuring and jumping to a spot from the console (stripped from builds)
+    if (import.meta.env.DEV) (window as unknown as { __krev: unknown }).__krev = { player: this.player, ch: this };
   }
 
   begin(): void {

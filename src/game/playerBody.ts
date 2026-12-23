@@ -22,8 +22,11 @@ const BACK = 0.2;
 const BACK_AHEAD = -0.1;
 /** The wrist with the torch held out, looking ahead (2026-12-24, user): from the eye, to the right, up, ahead, m. */
 const HOLD = new THREE.Vector3(0.18, -0.25, -0.41);
+/** Looking down, the torch stays held out until here (radians: starts to come in, is at his side), and the hand does not follow the view lower than HOLD_PITCH: it would go into the coat (2026-12-24, user: at 45 degrees it was out of view). */
+const HOLD_DOWN = { from: 0.85, to: 1.2 };
+const HOLD_PITCH = -0.6;
 /** The wrists in a run, from the eye (outward, up, ahead, m): at the front of the swing and at the back. */
-const SWING = { front: new THREE.Vector3(0.13, -0.2, 0.4), back: new THREE.Vector3(0.25, -0.5, 0.05) };
+const SWING = { front: new THREE.Vector3(0.22, -0.2, 0.39), back: new THREE.Vector3(0.32, -0.5, 0.05) };
 /** How far apart the feet are, m, when the arms are at the ends of the swing. */
 const STRIDE = 0.9;
 /** Hands held out need this much room in front of the eye, m; nearer a wall they come back in. */
@@ -306,7 +309,7 @@ export class PlayerBody {
     const along = ahead.clone().multiplyScalar(Math.cos(rise)).setY(Math.sin(rise));
     const palm = out.clone().negate();
     const handQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().cross(palm), along, palm));
-    placeHand(b.arm, b.fore, b.hand, wrist, handQ, out.multiplyScalar(0.35).addScaledVector(ahead, -0.6).setY(-1).normalize());
+    placeHand(b.arm, b.fore, b.hand, wrist, handQ, out.multiplyScalar(0.7).addScaledVector(ahead, -0.6).setY(-1).normalize());
     bones.forEach((o, i) => o.quaternion.copy(was[i].slerp(o.quaternion, share)));
     b.arm.updateMatrixWorld(true);
   }
@@ -417,10 +420,11 @@ export class PlayerBody {
     const smooth = THREE.MathUtils.smoothstep;
     const soon = dt === 0 ? 1 : Math.min(1, dt * 10);
     const level = 1 - smooth(-P.pitch, 0.15, 0.55);
+    const holds = 1 - smooth(-P.pitch, HOLD_DOWN.from, HOLD_DOWN.to);
     const free = smooth(this.room(), ROOM.none, ROOM.full);
-    this.out += ((this.torch.raised > 0 ? level * free : 0) - this.out) * soon;
+    this.out += ((this.torch.raised > 0 ? holds * free : 0) - this.out) * soon;
     this.run += (smooth(this.speed, NATURAL.walk + 0.3, NATURAL.jog + 0.3) * (1 - c) * free - this.run) * soon;
-    const off = z + EYE_FORWARD + THREE.MathUtils.lerp(BACK, BACK_AHEAD, Math.max(this.out, this.run * level));
+    const off = z + EYE_FORWARD + THREE.MathUtils.lerp(BACK, BACK_AHEAD, Math.max(this.out, this.run) * level);
     // forward is -Z at yaw 0; the model faces +Z
     this.root.rotation.y = this.yaw + Math.PI;
     this.root.position.set(P.pos.x + s * off, P.floorY, P.pos.y + co * off);
@@ -440,7 +444,7 @@ export class PlayerBody {
     const hold = HOLD.clone();
     hold.x += stride * 0.012 * move;
     hold.y -= Math.abs(stride) * (0.012 + 0.02 * this.run) * move;
-    P.camera.localToWorld(hold);
+    hold.applyEuler(new THREE.Euler(Math.max(P.pitch, HOLD_PITCH), P.yaw, 0, 'YXZ')).add(P.camera.getWorldPosition(this.v));
     this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, P.pitch, c, hold, this.out);
     // with the torch up, the other arm stays down (2026-12-24, user): both hands swing into view only without it
     const swing = this.run * (1 - this.torch.raised);
