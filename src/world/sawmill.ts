@@ -17,7 +17,7 @@ import { swingDoors } from './tenement/build';
 import type { StationDoor, Zone } from './world';
 
 /**
- * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제재소). Step ②: the ground, the fence, the buildings'
+ * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Step ②: the ground, the fence, the buildings'
  * shells and what the body cannot walk through. The rooms' contents are steps ③ and ④, the yard's and the mill's
  * details ⑤, light and weather ⑥.
  *

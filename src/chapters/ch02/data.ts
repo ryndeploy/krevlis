@@ -93,7 +93,7 @@ export const CH02_EVIDENCE: EvidenceDef[] = [
     name: { ko: '307호 우편함', en: 'Mailbox 307' },
     summary: { ko: '2월 9일 소인부터 우편물이 그대로 쌓여 있다.', en: 'Mail left in it from the February 9 postmark on.' },
     detail: {
-      ko: '우편함 307, 이름표 "N. COLE". 잠금이 헐거워 문이 조금 열려 있다.\n전기 요금 고지서, 전단 몇 장, 제재소 급여 명세 봉투. 가장 오래된 소인은 2월 9일.\n9일부터 아무도 우편물을 꺼내지 않았다.',
+      ko: '우편함 307, 이름표 "N. COLE". 잠금이 헐거워 문이 조금 열려 있다.\n전기 요금 고지서, 전단 몇 장, 제분소 급여 명세 봉투. 가장 오래된 소인은 2월 9일.\n9일부터 아무도 우편물을 꺼내지 않았다.',
       en: 'Mailbox 307, name tag "N. COLE". The lock is loose; the door hangs open a little.\nAn electric bill, a few flyers, a pay envelope from the mill. The oldest postmark is February 9.\nNobody has taken the mail out since the 9th.',
     },
   },
