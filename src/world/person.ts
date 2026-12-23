@@ -3,12 +3,17 @@ import { loadModel } from '../game/assets';
 import type { LevelBuilder } from '../game/level';
 
 /**
- * Puts a real person (a skinned model with a standing clip, made on Aaron's skeleton) in place of a stand-in figure
+ * Puts a real person (a skinned model with one looping clip, made on Aaron's skeleton) in place of a stand-in figure
  * (kit.ts `figure`). The figure's group keeps its place, turn and visibility, so whoever moves or hides it need not
  * know; if the file does not load, the stand-in stays. Returns the clip's step.
+ * `attendAt`: the second of the clip in which the person looks up; while `stand.userData.attend` is set they are held
+ * in that pose (someone has come up to them), eased in and out over half a second.
  */
-export function dressPerson(L: LevelBuilder, stand: THREE.Group, file: string): (dt: number) => void {
+export function dressPerson(L: LevelBuilder, stand: THREE.Group, file: string, attendAt?: number): (dt: number) => void {
   let mixer: THREE.AnimationMixer | null = null;
+  let work: THREE.AnimationAction | null = null;
+  let attend: THREE.AnimationAction | null = null;
+  let share = 0;
   void loadModel(file)
     .then((gltf) => {
       const body = gltf.scene;
@@ -30,11 +35,24 @@ export function dressPerson(L: LevelBuilder, stand: THREE.Group, file: string): 
       const clip = gltf.animations[0];
       if (!clip) return;
       mixer = new THREE.AnimationMixer(body);
-      mixer.clipAction(clip).play();
+      work = mixer.clipAction(clip).play();
+      if (attendAt !== undefined) {
+        attend = mixer.clipAction(clip.clone()).play();
+        attend.paused = true;
+        attend.time = attendAt;
+        attend.setEffectiveWeight(0);
+      }
       mixer.update(0);
     })
     .catch((e) => console.error(`[person] ${file} failed to load: the stand-in stays`, e));
   return (dt) => {
-    if (mixer && stand.visible) mixer.update(dt);
+    if (!mixer || !stand.visible) return;
+    if (work && attend) {
+      share = THREE.MathUtils.clamp(share + (stand.userData.attend ? 2 : -2) * dt, 0, 1);
+      const k = share * share * (3 - 2 * share);
+      attend.setEffectiveWeight(k);
+      work.setEffectiveWeight(1 - k);
+    }
+    mixer.update(dt);
   };
 }

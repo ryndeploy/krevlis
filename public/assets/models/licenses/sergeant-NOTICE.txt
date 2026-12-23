@@ -9,4 +9,4 @@ KREVLIS uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark 
 in the United States of America and elsewhere.
 Unreal(R) Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
 
-The uniform, the hair and the insignia were made for KREVLIS. The motion clip is from Adobe Mixamo.
+The uniform, the hair, the insignia, the pen and the motion were made for KREVLIS.

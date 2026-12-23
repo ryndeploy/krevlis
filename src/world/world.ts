@@ -1584,14 +1584,48 @@ function buildStation(
   // the half door at the desk's west end (z 7, x 2.6..3.8): waist high, it swings north like any other door
   door('gate', { ko: '반문', en: 'Counter gate' }, 'x', 7, 2.6, 3.8, { h: 1.0, dir: -1, double: true });
   const sarge = figure(L, { coat: 0x1a2232, pants: 0x161a24, hair: 0x5a5148, height: 1.8 });
-  sarge.position.set(0.8, 0, 8.1);
+  sarge.position.set(0.8, 0, 8.07);
   L.root.add(sarge);
   people.sarge = sarge;
-  // a real person since 2026-12-24 (user): navy uniform, moustache, breathing where he stands
-  const sargeStep = dressPerson(L, sarge, 'sergeant.glb');
-  anchors.sarge = L.proxy([0.8, 1.1, 7.9], [0.7, 1.9, 0.7]);
+  // a real person since 2026-12-24 (user), at work: on his chair, writing on the counter's lower work top (y 0.76, its
+  // near edge z 7.75), looking up at the lobby now and then, and for a moment at whoever comes up to the counter
+  let sargeLook = 3.5;
+  const sargeStep = dressPerson(L, sarge, 'sergeant.glb', 8.3);
+  officeChairs.push({ x: 0.8, y: 0, z: 8.13, ry: Math.PI });
+  {
+    const form = L.mat({ roughness: 0.95, map: canvasTex(L, 256, 330, (c) => {
+      c.fillStyle = '#cfcab9';
+      c.fillRect(0, 0, 256, 330);
+      c.fillStyle = '#23262b';
+      c.font = 'bold 19px "Courier New", monospace';
+      c.fillText('DESK LOG', 82, 30);
+      c.strokeStyle = '#8b897f';
+      for (let y = 50; y < 320; y += 18) c.strokeRect(14, y, 228, 18);
+      c.strokeStyle = '#2a3354';
+      const h = rng(12);
+      for (let y = 60; y < 200; y += 18) {
+        c.beginPath();
+        for (let x = 20; x < 90 + h() * 140; x += 3) c.lineTo(x, y + (h() - 0.5) * 8);
+        c.stroke();
+      }
+    }) });
+    const sheet = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.21, 0.27)), form);
+    sheet.rotation.set(-Math.PI / 2, 0, Math.PI + 0.12); // read from his side
+    sheet.position.set(0.85, 0.7625, 7.585);
+    L.root.add(sheet);
+    const manila = L.mat({ color: 0x9c8a62, roughness: 0.9 });
+    const paper = L.mat({ color: 0xc9c5b6, roughness: 0.95 });
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Group();
+      f.position.set(0.28 + (i % 2) * 0.012, 0.761 + i * 0.012, 7.585);
+      f.rotation.y = 0.06 * (i - 1.5);
+      L.box([-0.115, 0, -0.15], [0.115, 0.010, 0.15], i === 3 ? manila : paper, { parent: f });
+      L.root.add(f);
+    }
+  }
+  anchors.sarge = L.proxy([0.8, 1.05, 7.95], [0.7, 1.0, 0.7]);
   anchors.sargeHead = new THREE.Object3D();
-  anchors.sargeHead.position.set(0.8, 1.7, 8.1);
+  anchors.sargeHead.position.set(0.8, 1.27, 7.88);
   L.root.add(anchors.sargeHead);
   L.colliders.push({ minX: 0.45, maxX: 1.15, minZ: 7.75, maxZ: 8.45, yMin: 0, yMax: 2 });
 
@@ -2045,7 +2079,14 @@ function buildStation(
         a.needsUpdate = true;
       }
       if (fl.points.visible) fl.update(dt, eye);
-      if (eye.y < 5 && eye.z > -8) sargeStep(dt);
+      if (eye.y < 5 && eye.z > -8) {
+        // someone at the counter: he looks up for 3.5 s, then goes on writing until they have left and come back
+        const d = Math.hypot(eye.x - 0.8, eye.z - 8.07);
+        if (d > 4) sargeLook = 3.5;
+        else if (d < 2.7 && eye.z < 7) sargeLook = Math.max(0, sargeLook - dt);
+        sarge.userData.attend = d < 2.7 && eye.z < 7 && sargeLook > 0;
+        sargeStep(dt);
+      }
       swingDoors(doors, dt);
       // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
       for (const d of doors) {
