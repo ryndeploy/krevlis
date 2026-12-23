@@ -203,14 +203,19 @@ export async function loadAssets(
   return reports;
 }
 
+/** One model file as it is, for things that are not level furniture (the player's body). */
+export function loadModel(file: string): Promise<GLTF> {
+  const url = MODEL_BASE + file + (ARTIFACT ? '.json' : '');
+  return ARTIFACT ? loadWrapped(url) : getLoader().loadAsync(url);
+}
+
 async function loadOne(def: AssetDef, t: AssetTargets): Promise<AssetReport> {
-  const url = MODEL_BASE + def.file + (ARTIFACT ? '.json' : '');
   let gltf: GLTF;
   try {
-    gltf = ARTIFACT ? await loadWrapped(url) : await getLoader().loadAsync(url);
+    gltf = await loadModel(def.file);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    console.error(`[assets] ${def.id} (${url}) failed to load — keeping the code-built fallback.`, e);
+    console.error(`[assets] ${def.id} (${def.file}) failed to load — keeping the code-built fallback.`, e);
     return { id: def.id, ok: false, placeholder: def.placeholder, error };
   }
 

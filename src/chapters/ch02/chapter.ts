@@ -14,6 +14,7 @@ import { Choice } from '../../game/choice';
 import { Hud } from '../../game/hud';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
+import { PlayerBody } from '../../game/playerBody';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
@@ -130,6 +131,7 @@ interface Placed extends Interactable {
 export class Chapter02Shell implements Layer, ChapterHost {
   world!: World;
   player!: Player;
+  private body: PlayerBody | null = null;
   hud!: Hud;
   dialogue!: Dialogue;
   st: GameState;
@@ -206,6 +208,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
     // every zone shown once for the GPU warm-up, then only the one in use
     for (const z of Object.values(this.world.zones)) z.L.root.visible = true;
+    this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
     await warmUp(this.world.scene, r, this.player.camera);
     hideProgress();
     this.enter(this.act.spawn());
@@ -244,6 +247,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.pause?.close(false, false);
     this.panel?.close(false);
     this.hud.dispose();
+    this.body?.dispose();
     this.player.dispose();
     this.cctv.detachCamera(this.player.camera);
     this.world.dispose();
@@ -476,6 +480,8 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.hud.setDock(dock > 0, false);
     }
     this.player.update(dt);
+    this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
+    this.body?.update(dt);
     this.updateGear(dt);
     this.zone.update(dt, tt, this.player.camera.position);
     this.act.update?.(dt, tt);

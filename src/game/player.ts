@@ -15,6 +15,8 @@ const SPEED_WALK = 1.65;
 const SPEED_RUN = 2.9;
 const SPEED_CROUCH = 0.85;
 const PITCH_LIMIT = 1.45;
+/** Looking down stops at 70 degrees: further down his own chest fills the view. */
+const PITCH_DOWN = THREE.MathUtils.degToRad(70);
 /** Radians per mouse pixel at sensitivity 5. */
 const LOOK_BASE = 0.0021;
 /**
@@ -181,6 +183,11 @@ export class Player {
     this.camera.updateProjectionMatrix();
   }
 
+  /** How far down the player is: 0 standing, 1 crouched (follows the eye). */
+  get crouch(): number {
+    return THREE.MathUtils.clamp((EYE - this.eye) / (EYE - EYE_CROUCH), 0, 1);
+  }
+
   get locked(): boolean {
     return document.pointerLockElement === this.lockTarget;
   }
@@ -235,7 +242,7 @@ export class Player {
     const k = LOOK_BASE * (c.sensitivity / 5);
     this.yaw -= e.movementX * k;
     this.pitch -= e.movementY * k * (c.invertY ? -1 : 1);
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -PITCH_DOWN, PITCH_LIMIT);
   }
 
   private down(action: GameAction): boolean {
@@ -256,7 +263,7 @@ export class Player {
       const lx = (this.held.has('ArrowLeft') ? 1 : 0) - (this.held.has('ArrowRight') ? 1 : 0);
       const ly = (this.held.has('ArrowUp') ? 1 : 0) - (this.held.has('ArrowDown') ? 1 : 0);
       this.yaw += lx * KEY_LOOK * dt;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + ly * KEY_LOOK * 0.6 * dt, -PITCH_LIMIT, PITCH_LIMIT);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + ly * KEY_LOOK * 0.6 * dt, -PITCH_DOWN, PITCH_LIMIT);
     }
 
     let mx = 0;

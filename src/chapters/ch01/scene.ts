@@ -7,6 +7,7 @@ import { concreteTexture, tileTexture } from '../../render/textures';
 import * as P from './props';
 import { placeBlood } from './blood';
 import { buildOutside, type Outside } from './outside';
+import { makeBathMirror, type BathMirror } from './mirror';
 
 /**
  * West Tenements, 3rd floor: a short corridor and apartment 307.
@@ -50,6 +51,8 @@ export interface Ch01Scene {
   /** Inspect models (separate instances from the ones in the room). */
   models: Record<string, THREE.Object3D>;
   noah: THREE.Mesh;
+  /** The bathroom mirror: a real reflection, with the player's body in it. */
+  mirror: BathMirror;
   /** Two-door fridge; its doors swing open and shut. */
   fridge: P.Fridge;
   /** Hooks run when a model loads (asset id → handler); see game/assets.ts. */
@@ -638,11 +641,11 @@ export function buildCh01(quality: Quality): Ch01Scene {
   anchors.tub = L.proxy([-7.7, 0.4, 1.9], [0.8, 0.5, 1.6]);
   bathFittings(L, metal);
   // mirror over the sink
+  const mirror = makeBathMirror(0.55, 0.72);
   {
-    const mirror = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.55, 0.72)), L.mat({ color: 0x1a1e1f, roughness: 0.04, metalness: 1 }));
-    mirror.position.set(-7.05, 1.52, 3.505);
-    mirror.rotation.y = Math.PI;
-    L.root.add(mirror);
+    mirror.mesh.position.set(-7.05, 1.52, 3.505);
+    mirror.mesh.rotation.y = Math.PI;
+    L.root.add(mirror.mesh);
     anchors.mirror = L.proxy([-7.05, 1.5, 3.45], [0.6, 0.8, 0.12]);
     focus.mirror = new THREE.Vector3(-7.05, 1.52, 3.52);
   }
@@ -870,6 +873,9 @@ export function buildCh01(quality: Quality): Ch01Scene {
   noah.rotation.y = Math.PI / 2;
   noah.visible = false;
   scene.add(noah);
+  mirror.torch = flashlight;
+  mirror.level = L.root;
+  mirror.hidden.push(noah); // "only me in it" (data.ts, OBSERVATIONS.mirror)
 
   // ---------------------------------------------------------------- inspect models
   const models: Record<string, THREE.Object3D> = {
@@ -912,10 +918,12 @@ export function buildCh01(quality: Quality): Ch01Scene {
       widenTree(root, new WeakSet());
     },
     noah,
+    mirror,
     spares,
     animate,
     outside,
     dispose() {
+      mirror.dispose();
       L.dispose();
       scene.clear();
     },

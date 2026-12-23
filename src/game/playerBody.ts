@@ -1,0 +1,388 @@
+import * as THREE from 'three';
+import { loadModel } from './assets';
+import type { Player } from './player';
+import { CoatTails } from './coatTails';
+import { placeHand, TorchArm } from './torchArm';
+
+const FILE = 'aaron_player.glb';
+const TORCH = 'flashlight.glb';
+/**
+ * Not drawn for the player's own eyes: the head (it would sit on the lens), the shirt, tie and jacket, and the coat's
+ * body above COAT_CUT. Mirrors and the torch's shadow still have all of him; the sleeves belong to the coat and stay.
+ */
+const NOT_FOR_EYE = /^(Head|Jacket|Shirt)/;
+const COAT_CUT = 1.06;
+/** Ground speed each moving clip was made for, m/s, on Aaron's legs. */
+const NATURAL = { walk: 1.64, jog: 2.37, crouch: 1.88 };
+/** The eyes are this far in front of the head bone. */
+const EYE_FORWARD = 0.09;
+/** The body stands this much behind the lens, so the feet come into view when looking down. */
+const BACK = 0.2;
+/** How far the view may turn before the feet turn with it. */
+const TWIST = 0.6;
+/** Share of the crouch walk mixed into the still crouch: the full clip strides too far for the game's crouch speed. */
+const CROUCH_STEP = 0.6;
+/** How far into the standing-to-crouched clip the game's crouch goes: there the head is as high as the eye. */
+const CROUCH_DEPTH = 0.6;
+/** Neck and head lifted this much each (radians) in the crouch: the clips look at the floor. */
+const CROUCH_LOOK = 0.33;
+/** The backs and outer sides of the thighs, always under the coat, are drawn in this much, m: standing and crouched. They came through it. */
+const TUCK = { stand: 0.045, crouch: 0.055 };
+/** Crouched, the left hand rests on the thigh: this far along it, and this far off its middle line (the coat lies between), m. */
+const HAND_ON_THIGH = { along: 0.62, off: 0.165 };
+
+/** The clips let the shoulders hang (15 degrees down on the left, 24 on the right): they are held at this slope, with this share of the clip's own movement. */
+const SHOULDER = { slope: -0.05, clip: -0.27, follow: 0.1 };
+
+type ClipId = 'idle' | 'walk' | 'jog' | 'crouch' | 'down';
+const CLIPS: ClipId[] = ['idle', 'walk', 'jog', 'crouch', 'down'];
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Aaron's own body under the camera: looking down shows the coat, the trousers and the shoes, moving with the
+ * player's steps. The camera never follows the body; the body is hung under the camera, so the eye height, the
+ * speed and the controls stay as they were.
+ */
+export class PlayerBody {
+  readonly root = new THREE.Group();
+  private mixer: THREE.AnimationMixer;
+  private act = {} as Record<ClipId, THREE.AnimationAction>;
+  private weight: Record<ClipId, number> = { idle: 1, walk: 0, jog: 0, crouch: 0, down: 0 };
+  /** Where each clip carries the head, from the point between the feet (its mean over the clip). */
+  private headZ = {} as Record<ClipId, number>;
+  private neck: THREE.Object3D;
+  private head: THREE.Object3D;
+  private toes: THREE.Object3D[];
+  /** Bones turned further after the clips, and what the clips gave them: the mixer skips a bone whose clip stands still. */
+  private posed: { bone: THREE.Object3D; clip: THREE.Quaternion }[];
+  private toeRest: number;
+  private torch: TorchArm;
+  private tails: CoatTails;
+  private left: Record<'arm' | 'fore' | 'hand' | 'thigh' | 'knee', THREE.Object3D>;
+  private shoulders: { shoulder: THREE.Object3D; arm: THREE.Object3D }[];
+  private readonly tuck = { value: 0 };
+  /** Mesh units in a metre. */
+  private tuckMax = 0;
+  private started = false;
+  private yaw: number;
+  private speed = 0;
+  private lift = 0;
+  private last = new THREE.Vector2();
+  private readonly v = new THREE.Vector3();
+
+  static async create(player: Player, scene: THREE.Scene, light: THREE.SpotLight): Promise<PlayerBody | null> {
+    try {
+      const [gltf, torch] = await Promise.all([loadModel(FILE), loadModel(TORCH)]);
+      return new PlayerBody(player, scene, gltf.scene, gltf.animations, torch.scene, light);
+    } catch (e) {
+      // the game plays the same without it
+      console.error('[body] the player body failed to load', e);
+      return null;
+    }
+  }
+
+  private constructor(
+    private player: Player,
+    scene: THREE.Scene,
+    model: THREE.Object3D,
+    clips: THREE.AnimationClip[],
+    torch: THREE.Object3D,
+    private light: THREE.SpotLight,
+  ) {
+    this.root.name = 'player-body';
+    this.root.add(model);
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.frustumCulled = false; // the bounds are those of the bind pose
+      m.receiveShadow = true;
+      this.torchShadow(m);
+      for (let n: THREE.Object3D | null = m; n && n !== model; n = n.parent) if (NOT_FOR_EYE.test(n.name)) this.hideFromEye(m, Infinity);
+    });
+    const bone = (n: string): THREE.Object3D => {
+      const b = model.getObjectByName(`mixamorig${n}`);
+      if (!b) throw new Error(`no bone ${n}`);
+      return b;
+    };
+    this.neck = bone('Neck');
+    this.head = bone('Head');
+    this.toes = [bone('LeftToeBase'), bone('RightToeBase')];
+    this.root.updateMatrixWorld(true);
+    this.toeRest = this.lowestToe();
+    const coat = model.getObjectByName('Coat') as THREE.SkinnedMesh | undefined;
+    if (coat?.isSkinnedMesh) this.hideFromEye(coat, this.chestFirst(coat));
+    const trousers = model.getObjectByName('Trousers') as THREE.SkinnedMesh | undefined;
+    if (trousers?.isSkinnedMesh) this.tuckThighs(trousers);
+    this.mixer = new THREE.AnimationMixer(model);
+    for (const id of CLIPS) {
+      const clip = THREE.AnimationClip.findByName(clips, id);
+      if (!clip) throw new Error(`no clip ${id}`);
+      const a = this.mixer.clipAction(clip);
+      a.play();
+      a.setEffectiveWeight(0);
+      this.act[id] = a;
+    }
+    for (const id of CLIPS) this.headZ[id] = this.meanHeadZ(id);
+    this.torch = new TorchArm(bone, torch);
+    this.tails = new CoatTails(model, bone);
+    this.left = { arm: bone('LeftArm'), fore: bone('LeftForeArm'), hand: bone('LeftHand'), thigh: bone('LeftUpLeg'), knee: bone('LeftLeg') };
+    this.shoulders = ['Left', 'Right'].map((s) => ({ shoulder: bone(`${s}Shoulder`), arm: bone(`${s}Arm`) }));
+    const turned = ['Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b) => s + b))];
+    this.posed = turned.map((n) => ({ bone: bone(n), clip: bone(n).quaternion.clone() }));
+    this.yaw = player.yaw;
+    this.last.copy(player.pos);
+    scene.add(this.root);
+    this.update(0);
+    this.root.visible = true; // drawn once by the warm-up
+  }
+
+  /** Casts a shadow in the torch's beam only: the ceiling lights draw theirs once and would keep him in it. */
+  private torchShadow(m: THREE.Mesh): void {
+    m.castShadow = true;
+    m.onBeforeShadow = (_r, _o, _c, shadowCamera, g) => {
+      if (shadowCamera !== this.light.shadow.camera) g.setDrawRange(0, 0);
+    };
+    m.onAfterShadow = (_r, _o, _c, _s, g) => g.setDrawRange(0, Infinity);
+  }
+
+  /** The player's own camera skips the first `count` indices of a mesh (Infinity: all of it). */
+  private hideFromEye(m: THREE.Mesh, count: number): void {
+    m.onBeforeRender = (_r, _s, camera, g) => {
+      if (camera === this.player.camera) g.setDrawRange(count === Infinity ? 0 : count, count === Infinity ? 0 : Infinity);
+    };
+    m.onAfterRender = (_r, _s, _c, g) => g.setDrawRange(0, Infinity);
+  }
+
+  /** Sorts the coat's triangles: its body above COAT_CUT first, then the skirt and the sleeves. Returns how many indices come first. */
+  private chestFirst(m: THREE.SkinnedMesh): number {
+    const g = m.geometry;
+    const index = g.index;
+    if (!index) return 0;
+    const arm = m.skeleton.bones.map((b) => /(Arm|Hand)/.test(b.name));
+    const bones = g.attributes.skinIndex;
+    const weights = g.attributes.skinWeight;
+    const p = new THREE.Vector3();
+    const chest: boolean[] = [];
+    for (let i = 0; i < g.attributes.position.count; i++) {
+      let sleeve = 0;
+      for (let k = 0; k < 4; k++) if (arm[bones.getComponent(i, k)]) sleeve += weights.getComponent(i, k);
+      chest.push(sleeve < 0.3 && this.root.worldToLocal(m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld)).y > COAT_CUT);
+    }
+    const first: number[] = [];
+    const rest: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      (t.every((v) => chest[v]) ? first : rest).push(...t);
+    }
+    [...first, ...rest].forEach((v, i) => index.setX(i, v));
+    index.needsUpdate = true;
+    return first.length;
+  }
+
+  /** Marks the backs and outer sides of the thighs, and the tops where the coat laps over (in the rest pose), and lets the shader draw them in by `tuck`: toward the middle of the leg, not along the normals, which point inward inside the pockets. */
+  private tuckThighs(m: THREE.SkinnedMesh): void {
+    const n = m.geometry.attributes.position.count;
+    const inward = new Float32Array(n * 3);
+    const dir = new THREE.Vector3();
+    const normal = m.geometry.attributes.normal;
+    const p = new THREE.Vector3();
+    const smooth = THREE.MathUtils.smoothstep;
+    for (let i = 0; i < n; i++) {
+      this.root.worldToLocal(m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld));
+      const back = smooth(-normal.getZ(i), -0.35, 0.25);
+      const wide = Math.abs(p.x);
+      const out = Math.max(smooth(normal.getX(i) * Math.sign(p.x), 0.2, 0.7) * smooth(wide, 0.1, 0.14), smooth(wide, 0.125, 0.16));
+      const lap = smooth(wide, 0.09, 0.115) * smooth(p.y, 0.7, 0.77); // the front edge of the coat lies here
+      const mark = smooth(p.y, 0.5, 0.6) * Math.max(back * (1 - smooth(p.y, 1.0, 1.06)), Math.max(out, lap) * (1 - smooth(p.y, 1.07, 1.13)));
+      // the middle of the thigh, and above the crotch the middle of the hips (the mesh has the model's own axes)
+      const axis = Math.sign(p.x) * 0.09 * (1 - smooth(p.y, 0.85, 1));
+      dir.set(axis - p.x, 0, -p.z).normalize().multiplyScalar(mark).toArray(inward, i * 3);
+    }
+    m.geometry.setAttribute('tuck', new THREE.BufferAttribute(inward, 3));
+    this.tuckMax = 1 / m.getWorldScale(p).x; // the mesh is stored in its own units
+    const mat = m.material as THREE.MeshStandardMaterial;
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uTuck = this.tuck;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 tuck;\nuniform float uTuck;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += tuck * uTuck;');
+    };
+    mat.customProgramCacheKey = () => 'trousers-tuck';
+  }
+
+  /** Turns each collarbone up to SHOULDER.slope; the arm keeps its own direction. */
+  private liftShoulders(): void {
+    for (const { shoulder, arm } of this.shoulders) {
+      const armQ = arm.getWorldQuaternion(new THREE.Quaternion());
+      const d = arm.getWorldPosition(new THREE.Vector3()).sub(shoulder.getWorldPosition(this.v)).normalize();
+      const flat = Math.hypot(d.x, d.z);
+      const slope = SHOULDER.slope + (Math.asin(d.y) - SHOULDER.clip) * SHOULDER.follow;
+      const want = new THREE.Vector3((d.x / flat) * Math.cos(slope), Math.sin(slope), (d.z / flat) * Math.cos(slope));
+      const q = shoulder.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromUnitVectors(d, want));
+      shoulder.quaternion.copy(shoulder.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      shoulder.updateMatrixWorld(true);
+      arm.quaternion.copy(q.invert().multiply(armQ));
+      arm.updateMatrixWorld(true);
+    }
+  }
+
+  /** Crouched, the left elbow bends and the hand lies on the thigh; the clips let the arm hang to the floor. */
+  private restLeftHand(share: number): void {
+    const { arm, fore, hand, thigh, knee } = this.left;
+    const bones = [arm, fore, hand];
+    const was = bones.map((b) => b.quaternion.clone());
+    const hip = thigh.getWorldPosition(new THREE.Vector3());
+    const along = knee.getWorldPosition(new THREE.Vector3()).sub(hip);
+    const wrist = hip.addScaledVector(along, HAND_ON_THIGH.along);
+    along.normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.quaternion); // the model's +X: his left
+    const off = along.clone().cross(right).normalize(); // up from the thigh
+    wrist.addScaledVector(off, HAND_ON_THIGH.off);
+    // fingers toward the knee, the palm on the cloth
+    const palm = off.clone().negate();
+    const turned = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().cross(palm), along, palm));
+    const back = new THREE.Vector3(0, 0, -1).applyQuaternion(this.root.quaternion);
+    placeHand(arm, fore, hand, wrist, turned, back.addScaledVector(right, 0.7).setY(-0.3));
+    const k = THREE.MathUtils.smoothstep(share, 0, 1);
+    bones.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, k)));
+    arm.updateMatrixWorld(true);
+  }
+
+  private lowestToe(): number {
+    return Math.min(...this.toes.map((t) => this.root.worldToLocal(t.getWorldPosition(this.v)).y));
+  }
+
+  private meanHeadZ(id: ClipId): number {
+    const a = this.act[id];
+    const len = a.getClip().duration;
+    // the crouch is a pose, not a loop: its deepest point is what counts
+    const at = id === 'down' ? [len * CROUCH_DEPTH] : [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((k) => k * len);
+    a.setEffectiveWeight(1);
+    let sum = 0;
+    for (const t of at) {
+      a.time = Math.min(t, len - 1e-3);
+      this.mixer.update(0);
+      this.root.updateMatrixWorld(true);
+      sum += this.root.worldToLocal(this.head.getWorldPosition(this.v)).z;
+    }
+    a.setEffectiveWeight(0);
+    a.time = 0;
+    return sum / at.length;
+  }
+
+  /** The flashlight: with him or not, on or off. */
+  setTorch(held: boolean, lit: boolean): void {
+    this.torch.set(held, lit);
+    if (!this.started) this.torch.snap();
+    this.started = true;
+  }
+
+  /** After Player.update. */
+  update(dt: number): void {
+    const P = this.player;
+    const dx = P.pos.x - this.last.x;
+    const dz = P.pos.y - this.last.y;
+    this.last.copy(P.pos);
+    const step = Math.hypot(dx, dz);
+    const jumped = step > 0.6; // placed somewhere else (a door, a cutscene), not walked
+    const now = dt > 0 && !jumped ? step / dt : 0;
+    this.speed += (now - this.speed) * Math.min(1, dt * 12);
+    if (this.speed < 0.02) this.speed = 0;
+
+    // the feet: they follow the walk when moving (turned toward a side step, walked backwards when backing off), and
+    // when standing they wait until the view has turned far enough
+    let back = false;
+    if (jumped || dt === 0) this.yaw = P.yaw;
+    else if (now > 0.1) {
+      let side = wrap(Math.atan2(-dx, -dz) - P.yaw);
+      back = Math.abs(side) > Math.PI / 2 + 0.05;
+      if (back) side = wrap(side + Math.PI);
+      const want = P.yaw + THREE.MathUtils.clamp(side, -TWIST, TWIST);
+      this.yaw += wrap(want - this.yaw) * Math.min(1, dt * 9);
+    }
+    const twist = wrap(P.yaw - this.yaw);
+    if (Math.abs(twist) > TWIST) this.yaw = P.yaw - Math.sign(twist) * TWIST;
+
+    // how far down (0 standing … 1 crouched), as far as the eye has gone
+    const c = P.crouch;
+    const move = Math.min(1, this.speed / 0.7);
+    const jog = THREE.MathUtils.clamp((this.speed - NATURAL.walk - 0.1) / 0.8, 0, 1);
+    const sink = Math.min(1, c * 3); // the crouch clip starts from standing, so it takes over at once
+    const w: Record<ClipId, number> = {
+      idle: (1 - sink) * (1 - move),
+      walk: (1 - sink) * move * (1 - jog),
+      jog: (1 - sink) * move * jog,
+      crouch: sink * c * move * CROUCH_STEP,
+      down: 0,
+    };
+    w.down = 1 - w.idle - w.walk - w.jog - w.crouch;
+    const k = dt === 0 ? 1 : Math.min(1, dt * 12);
+    const dir = back ? -1 : 1;
+    let z = 0;
+    for (const id of CLIPS) {
+      this.weight[id] += (w[id] - this.weight[id]) * k;
+      this.act[id].setEffectiveWeight(this.weight[id]);
+      z += this.weight[id] * this.headZ[id];
+    }
+    // step length follows the ground covered, so the soles do not slide
+    // (walk and jog share one beat: the same foot lands in both)
+    const wd = this.act.walk.getClip().duration;
+    const jd = this.act.jog.getClip().duration;
+    const onFoot = this.weight.walk + this.weight.jog;
+    const cycle = onFoot > 0.02 ? (this.weight.walk * NATURAL.walk * wd + this.weight.jog * NATURAL.jog * jd) / onFoot : NATURAL.walk * wd;
+    const beat = (dir * this.speed) / cycle;
+    this.act.walk.timeScale = beat * wd;
+    this.act.jog.timeScale = beat * jd;
+    this.act.crouch.timeScale = (dir * this.speed) / (NATURAL.crouch * CROUCH_STEP);
+    this.act.down.timeScale = 0;
+    this.tuck.value = THREE.MathUtils.lerp(TUCK.stand, TUCK.crouch, c) * this.tuckMax;
+    this.act.down.time = c * CROUCH_DEPTH * (this.act.down.getClip().duration - 1e-3);
+    for (const p of this.posed) p.bone.quaternion.copy(p.clip);
+    this.mixer.update(dt);
+    for (const p of this.posed) p.clip.copy(p.bone.quaternion);
+
+    // the head looks where the player looks (seen in a mirror)
+    const turn = wrap(P.yaw - this.yaw);
+    for (const b of [this.neck, this.head]) {
+      b.rotateY(turn / 2);
+      b.rotateX(-P.pitch * 0.42 - sink * c * CROUCH_LOOK);
+    }
+
+    const s = Math.sin(this.yaw);
+    const co = Math.cos(this.yaw);
+    const off = z + EYE_FORWARD + BACK;
+    // forward is -Z at yaw 0; the model faces +Z
+    this.root.rotation.y = this.yaw + Math.PI;
+    this.root.position.set(P.pos.x + s * off, P.floorY, P.pos.y + co * off);
+    this.root.updateMatrixWorld(true);
+    // mixed poses can lift or sink the feet: put the lower one back on the floor (a jog does leave it)
+    const gap = (this.toeRest - this.lowestToe()) * (1 - this.weight.jog);
+    this.lift += (gap - this.lift) * (dt === 0 ? 1 : Math.min(1, dt * 15));
+    this.root.position.y += this.lift;
+    this.root.updateMatrixWorld(true);
+    this.liftShoulders();
+    if (jumped) this.tails.reset();
+    this.tails.update(dt, this.root.quaternion);
+    if (c > 0.02) this.restLeftHand(c);
+    P.camera.updateWorldMatrix(true, true); // the light hangs on the camera
+    this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, P.pitch, c);
+    // looking level, none of it is in view
+    this.root.visible = P.pitch < -0.1;
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      if (m.isSkinnedMesh) m.skeleton.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+        mat.dispose();
+      }
+    });
+  }
+}

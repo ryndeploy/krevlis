@@ -1,0 +1,12 @@
+aaron_player.glb
+
+The hands and the skeleton (bones and skin weights) are Epic Games MetaHuman content, "Licensed Technology"
+under the Unreal Engine End User License Agreement (Unreal-Engine-EULA.txt in this folder).
+You are licensed to use them only as Licensed Technology under the terms of that Agreement.
+They are not covered by any other licence of this repository.
+
+KREVLIS uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc.
+in the United States of America and elsewhere.
+Unreal(R) Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
+
+The head and the clothes were made by the author of KREVLIS with Tripo. The motion clips are from Adobe Mixamo.

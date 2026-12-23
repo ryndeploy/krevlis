@@ -41,6 +41,27 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
             'Opening evidence photos · paper · wall — processed from AI-generated images (GPT Image); no real persons',
           ],
   },
+  {
+    role: { ko: '에런 밀러 모델', en: 'Aaron Miller model' },
+    names:
+      lang === 'ko'
+        ? [
+            '머리 · 옷 — Tripo로 제작',
+            '손 · 뼈대 — Epic Games MetaHuman (Unreal Engine EULA)',
+            '동작 — Adobe Mixamo',
+            'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
+            'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',
+            '위 Epic Games 자료는 어떠한 보증도 없이 있는 그대로 제공되며, Epic Games는 이 게임에 대해 책임지지 않습니다.',
+          ]
+        : [
+            'Head · clothes — made with Tripo',
+            'Hands · skeleton — Epic Games MetaHuman (Unreal Engine EULA)',
+            'Motion — Adobe Mixamo',
+            'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
+            'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',
+            'The Epic Games material above is provided as is, without warranty of any kind; Epic Games accepts no liability for this game.',
+          ],
+  },
 ];
 
 /** Full-screen scrolling credits. Any key / click returns. */

@@ -20,6 +20,7 @@ import type { CallRec, Photo } from '../../game/smartphone/types';
 import { preloadPhonePhotos, type PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
+import { PlayerBody } from '../../game/playerBody';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { CallCard, type Caller } from '../../game/myPhone';
@@ -87,6 +88,7 @@ const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' |
 export class Chapter01 implements Layer {
   private world!: Ch01Scene;
   private player!: Player;
+  private body: PlayerBody | null = null;
   private hud!: Hud;
   private dialogue!: Dialogue;
   private inspect!: InspectView;
@@ -194,7 +196,7 @@ export class Chapter01 implements Layer {
         if (box.setFromObject(m).max.x < -1.1) m.receiveShadow = true;
       });
     }
-    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
+    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, W.mirror.mesh, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
     r.shadowMap.enabled = true;
@@ -219,6 +221,8 @@ export class Chapter01 implements Layer {
     this.dust = new BeamDust();
     this.world.scene.add(this.dust.points);
     // GPU warm-up with progress (textures, then shaders), see game/warmUp.ts
+    this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
+    this.world.mirror.body = this.body?.root ?? null;
     await warmUp(this.world.scene, r, this.player.camera);
     hideProgress();
     const loadMs = Math.round(performance.now() - t0);
@@ -311,6 +315,7 @@ export class Chapter01 implements Layer {
     this.davidRetry++;
     this.hud.dispose();
     this.endRoot?.remove();
+    this.body?.dispose();
     this.player.dispose();
     this.cctv.detachCamera(this.player.camera);
     this.dust?.dispose();
@@ -389,6 +394,8 @@ export class Chapter01 implements Layer {
       this.hud.setDock(dock > 0, dock === 2);
     }
     this.player.update(dt);
+    this.body?.setTorch(this.hasItem('flashlight'), this.flashOn);
+    this.body?.update(dt);
     this.inspect.update(dt);
     this.inboxCheckIn -= dt;
     if (this.inboxCheckIn <= 0) {

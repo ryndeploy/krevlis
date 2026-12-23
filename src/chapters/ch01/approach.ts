@@ -13,6 +13,7 @@ import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
+import { PlayerBody } from '../../game/playerBody';
 import { tr, type Tx } from '../../game/text';
 import type { InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
@@ -70,6 +71,7 @@ export class Approach implements Layer {
   private zone!: Zone;
   private where: Where = 'street';
   private player!: Player;
+  private body: PlayerBody | null = null;
   private hud!: Hud;
   private dialogue!: Dialogue;
   private ambience: PlaceAmbience | null = null;
@@ -155,6 +157,7 @@ export class Approach implements Layer {
     // the two places in use, shown once for the GPU warm-up (the car and the station stay hidden)
     Z.street.L.root.visible = true;
     Z.building.L.root.visible = true;
+    this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
     await warmUp(this.world.scene, r, this.player.camera);
     hideProgress();
 
@@ -205,6 +208,7 @@ export class Approach implements Layer {
     this.panel?.close(false);
     this.closeNote(false);
     this.hud.dispose();
+    this.body?.dispose();
     this.player.dispose();
     this.cctv.detachCamera(this.player.camera);
     this.world.dispose();
@@ -314,6 +318,8 @@ export class Approach implements Layer {
       this.hud.setDock(dock > 0, false);
     }
     this.player.update(dt);
+    this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
+    this.body?.update(dt);
     this.updateGear(dt);
     this.zone.update(dt, tt, this.player.camera.position);
     this.updateFocus();
