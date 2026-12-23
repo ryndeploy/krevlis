@@ -13,6 +13,9 @@ colour and roughness and pack them into the GLBs in `public/assets/models/`.
 | [fabric_pattern_07](https://polyhaven.com/a/fabric_pattern_07) (col_1) | chair_mesh → office chair seat and back |
 | [weathered_pvc_tank](https://polyhaven.com/a/weathered_pvc_tank) | seat_shell → waiting-room plastic seats |
 
+The guard booth's props (`art/blender/props/sawmill_booth.py`) use wood_table_001, blue_metal_plate, metal_plate_02 and
+weathered_pvc_tank too; its monitor pictures are shots of the game itself.
+
 The case board's cork has no Poly Haven match and keeps its generated texture.
 
 ## Generated

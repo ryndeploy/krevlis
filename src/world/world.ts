@@ -9,6 +9,7 @@ import type { Quality } from '../systems/settings';
 import { floorTexture } from '../render/textures';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { canvasTex, figure, rng, sign, snow } from './kit';
+import { dressPerson } from './person';
 import { stationMat, stationDoorMat } from './stationTex';
 import { buildSedan, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
@@ -1586,6 +1587,8 @@ function buildStation(
   sarge.position.set(0.8, 0, 8.1);
   L.root.add(sarge);
   people.sarge = sarge;
+  // a real person since 2026-12-24 (user): navy uniform, moustache, breathing where he stands
+  const sargeStep = dressPerson(L, sarge, 'sergeant.glb');
   anchors.sarge = L.proxy([0.8, 1.1, 7.9], [0.7, 1.9, 0.7]);
   anchors.sargeHead = new THREE.Object3D();
   anchors.sargeHead.position.set(0.8, 1.7, 8.1);
@@ -2042,6 +2045,7 @@ function buildStation(
         a.needsUpdate = true;
       }
       if (fl.points.visible) fl.update(dt, eye);
+      if (eye.y < 5 && eye.z > -8) sargeStep(dt);
       swingDoors(doors, dt);
       // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
       for (const d of doors) {

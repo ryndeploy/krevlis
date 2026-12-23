@@ -6,6 +6,7 @@ import ironUrl from '../assets/sawmill/iron.webp';
 import planksUrl from '../assets/sawmill/planks.webp';
 import snowUrl from '../assets/sawmill/snow.webp';
 import trampledUrl from '../assets/sawmill/trampled.webp';
+import { loadAssets } from '../game/assets';
 import { LevelBuilder } from '../game/level';
 import { mergeLevel } from '../game/mergeLevel';
 import { textures } from '../game/textures';
@@ -17,9 +18,9 @@ import { swingDoors } from './tenement/build';
 import type { StationDoor, Zone } from './world';
 
 /**
- * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Step ②: the ground, the fence, the buildings'
- * shells and what the body cannot walk through. The rooms' contents are steps ③ and ④, the yard's and the mill's
- * details ⑤, light and weather ⑥.
+ * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Steps ② and ③: the ground, the fence, the
+ * buildings' shells, what the body cannot walk through, and the guard booth's inside. The break building's inside is
+ * step ④, the yard's and the mill's details ⑤, light and weather ⑥.
  *
  * Its own coordinates: the origin is the middle of the gate's boom, +z north (into the yard), -x east, y up, metres.
  * The site is x 24..-24, z 0..40; the road runs south of it, z -9..-1.5.
@@ -191,6 +192,12 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     L.root.add(s);
   };
 
+  /** A Blender model standing at a place, turned `ry`. */
+  const place = (file: string, x: number, y: number, z: number, ry: number) => {
+    const id = file.replace('.glb', '');
+    void loadAssets([{ id, file, placeholder: false, position: [x, y, z], rotationY: ry }], { L, anchors: {}, focus: {} });
+  };
+
   // ================================================================ the ground
   L.plane(-90, -70, 90, 100, -0.02, worldMat(L, 'snow', 0.8));
   L.plane(-90, -9, 90, -1.5, -0.005, worldMat(L, 'asphalt', 0.62, 0.7));
@@ -306,6 +313,14 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     // the camera on its corner
     L.box([6.07, 2.28, 4.52], [6.3, 2.33, 4.57], darkSteel);
     L.box([6.2, 2.1, 4.6], [6.32, 2.22, 4.86], L.mat({ color: 0xa9aaa4, roughness: 0.5 }));
+    // inside (step ③): art/blender/props/sawmill_booth.py, in the site's own coordinates; the station's chair and phone
+    place('sawmill_booth.glb', 0, 0, 0, 0);
+    place('chair_office.glb', 3.46, 0.012, 2.72, -Math.PI / 2 - 0.35);
+    place('desk_phone.glb', 5.72, 0.725, 4.17, Math.PI / 2);
+    solid(2.07, 3.05, 1.75, 4.43, 0, 1.6); // the desk
+    solid(3.24, 3.7, 2.5, 2.94, 0, 1.05); // the chair
+    solid(5.27, 5.93, 1.57, 1.8, 0, 0.65); // the heater
+    solid(5.48, 5.93, 3.84, 4.43, 0, 0.9); // the phone's table
   }
 
   // ================================================================ the break building, x 15..5, z 14..20, ceiling 2.7
