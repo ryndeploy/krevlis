@@ -327,7 +327,7 @@ export const STRINGS = {
     'prologue.saved': '자동 저장됨',
     'prologue.continue': 'ESC 타이틀로',
 
-    'op.skip': 'ESC 건너뛰기',
+    'op.skip': 'ENTER 건너뛰기',
     'op.skipConfirm': '한 번 더 누르면 건너뜁니다',
     'op.time': '그레이브힐 — 오전 4시 12분',
     'op.call': '발신자 정보 없음',
@@ -699,7 +699,7 @@ export const STRINGS = {
     'prologue.saved': 'Autosaved',
     'prologue.continue': 'ESC Title',
 
-    'op.skip': 'ESC Skip',
+    'op.skip': 'ENTER Skip',
     'op.skipConfirm': 'Press again to skip',
     'op.time': 'GRAVEHILL — 4:12 A.M.',
     'op.call': 'No caller ID',

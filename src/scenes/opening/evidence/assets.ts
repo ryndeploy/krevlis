@@ -51,7 +51,7 @@ export function preloadOpeningImages(): void {
 
 export const ko = () => getLang() === 'ko';
 
-/** What the opening's timeline lends a shot: its clock, and whether ESC skipped it. */
+/** What the opening's timeline lends a shot: its clock, and whether it was skipped. */
 export interface ShotCtx {
   /** Waits until `sec` seconds into the opening (returns at once when skipped). */
   until(sec: number): Promise<void>;

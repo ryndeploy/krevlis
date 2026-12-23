@@ -10,10 +10,14 @@ const SLANT = 0.75;
 const WRIST = 0.45;
 /** The palm faces in, and this much up: the four fingers go round the barrel from below, the thumb lies on top. */
 const PALM_UP = 0.45;
+/** Held out ahead the palm lies further up, so the forearm comes from below with the wrist nearly straight. */
+const PALM_UP_AHEAD = 1.45;
 /** Which way the upper arm hangs from the shoulder: to the right, down, ahead. Looking level, at the floor, crouched. */
 const UPPER = { right: 0.12, down: 1, ahead: -0.22 };
 const UPPER_DOWN = { right: 0.7, down: 1, ahead: 1 };
 const UPPER_CROUCH = { right: 0.35, down: 1, ahead: 0.1 };
+/** Held out ahead, the elbow hangs this much lower than straight behind the hand. */
+const ELBOW_DROP = 0.2;
 /** Seconds the arm takes to come up or go down. */
 const RAISE_S = 0.45;
 
@@ -106,13 +110,18 @@ export class TorchArm {
     this.lit = held && lit;
   }
 
+  /** How far the arm is up, 0 .. 1. */
+  get raised(): number {
+    return this.up;
+  }
+
   /** At once, without the movement (a scene that starts with the torch on). */
   snap(): void {
     this.up = this.lit ? 1 : 0;
   }
 
-  /** After the walk is posed and the body is in place. aim: the world point where the beam goes. */
-  update(dt: number, aim: THREE.Vector3, yaw: number, pitch: number, crouch: number): void {
+  /** After the walk is posed and the body is in place. aim: the world point where the beam goes; hold: where the wrist is when held out ahead (world); out: 0 at his side .. 1 there. */
+  update(dt: number, aim: THREE.Vector3, yaw: number, pitch: number, crouch: number, hold: THREE.Vector3, out: number): void {
     this.up = THREE.MathUtils.clamp(this.up + ((this.lit ? 1 : -1) * dt) / RAISE_S, 0, 1);
     this.torch.visible = this.held;
     for (const g of this.glass) {
@@ -135,14 +144,19 @@ export class TorchArm {
     const upper = right.clone().multiplyScalar(at('right')).addScaledVector(Y, -at('down')).addScaledVector(ahead, at('ahead')).normalize();
     const elbow = this.arm.getWorldPosition(new THREE.Vector3()).addScaledVector(upper, this.fore.position.length());
     // the beam gives the hand its turn, and the hand gives the forearm its direction: the wrist stays nearly straight
-    const beam = aim.clone().sub(elbow).normalize();
+    const beam = aim.clone().sub(elbow.clone().lerp(hold, out)).normalize();
     const up = right.clone().cross(beam).normalize();
-    const palm = beam.clone().cross(up).multiplyScalar(-Math.cos(PALM_UP)).addScaledVector(up, Math.sin(PALM_UP));
+    const turn = THREE.MathUtils.lerp(PALM_UP, PALM_UP_AHEAD, out);
+    const palm = beam.clone().cross(up).multiplyScalar(-Math.cos(turn)).addScaledVector(up, Math.sin(turn));
     const handQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(beam, palm.clone().cross(beam), palm));
     handQ.multiply(this.slant);
     const along = new THREE.Vector3(Math.sin(WRIST), Math.cos(WRIST), 0).applyQuaternion(handQ);
-    const wrist = elbow.clone().addScaledVector(along, this.hand.position.length());
-    placeHand(this.arm, this.fore, this.hand, wrist, handQ, upper);
+    const reach = this.hand.position.length();
+    const wrist = elbow.clone().addScaledVector(along, reach).lerp(hold, out);
+    // the elbow goes where the forearm lies straight behind the hand (at his side: just the upper arm's direction)
+    const pole = wrist.clone().addScaledVector(along, -reach).sub(this.arm.getWorldPosition(new THREE.Vector3())).normalize();
+    pole.addScaledVector(Y, -ELBOW_DROP * out).normalize(); // straight behind the hand it stood out sideways, across the view
+    placeHand(this.arm, this.fore, this.hand, wrist, handQ, pole);
 
     [this.arm, this.fore, this.hand].forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, i === 0 ? lift : bend)));
     this.arm.updateMatrixWorld(true);

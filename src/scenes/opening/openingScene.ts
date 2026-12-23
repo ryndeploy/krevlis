@@ -10,7 +10,7 @@ import { preloadTape, tapeShot } from './evidence/tapeShot';
 
 /**
  * Opening cinematic, rendered in real time (three.js corridor + DOM layers +
- * synthesized sound). Plays once when a new game starts; ESC twice skips.
+ * synthesized sound). Plays once when a new game starts; ENTER twice skips (2026-12-24, user request: not ESC).
  *
  *  0–8s    phone call at 4:12 a.m.            (black)
  *  8–20s   CCTV corridor, a figure vanishes   (3D, cctv camera)
@@ -285,7 +285,7 @@ export class OpeningScene implements Layer {
   }
 
   onKey(e: KeyboardEvent): boolean {
-    if (['Escape', 'Enter', 'Space', 'NumpadEnter'].includes(e.code)) this.requestSkip();
+    if (['Enter', 'NumpadEnter', 'Space'].includes(e.code)) this.requestSkip();
     return true;
   }
 }
