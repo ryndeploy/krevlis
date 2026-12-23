@@ -35,6 +35,8 @@ const HOLD_NEAR = new THREE.Vector3(0.02, -0.06, 0.14);
 const SWING = { front: new THREE.Vector3(0.22, -0.2, 0.39), back: new THREE.Vector3(0.32, -0.5, 0.05) };
 /** How far apart the feet are, m, when the arms are at the ends of the swing. */
 const STRIDE = 0.9;
+/** Looking down at his own steps, the leg in the air is raised this much more, radians: the body stands behind the lens, and the bent knee stayed out of view (2026-12-24, user). */
+const KNEE_UP = { thigh: 0.5, knee: 0.3 };
 /** Hands held out need this much room in front of the eye, m; nearer a wall they come back in. */
 const ROOM = { full: 0.8, none: 0.5 };
 /** How far the view may turn before the feet turn with it. */
@@ -79,6 +81,7 @@ export class PlayerBody {
   private torch: TorchArm;
   private spine: THREE.Object3D[];
   private tails: CoatTails;
+  private legs: Record<'thigh' | 'knee' | 'foot', THREE.Object3D>[];
   private left: Record<'arm' | 'fore' | 'hand' | 'thigh' | 'knee', THREE.Object3D>;
   private right: Record<'arm' | 'fore' | 'hand', THREE.Object3D>;
   private shoulders: { shoulder: THREE.Object3D; arm: THREE.Object3D }[];
@@ -160,7 +163,8 @@ export class PlayerBody {
     this.right = { arm: bone('RightArm'), fore: bone('RightForeArm'), hand: bone('RightHand') };
     this.shoulders = ['Left', 'Right'].map((s) => ({ shoulder: bone(`${s}Shoulder`), arm: bone(`${s}Arm`) }));
     this.spine = ['Spine', 'Spine1', 'Spine2'].map(bone);
-    const turned = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b) => s + b))];
+    this.legs = ['Left', 'Right'].map((s) => ({ thigh: bone(`${s}UpLeg`), knee: bone(`${s}Leg`), foot: bone(`${s}Foot`) }));
+    const turned = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg'].map((b) => s + b))];
     this.posed = turned.map((n) => ({ bone: bone(n), clip: bone(n).quaternion.clone() }));
     this.yaw = player.yaw;
     this.last.copy(player.pos);
@@ -325,6 +329,25 @@ export class PlayerBody {
     b.arm.updateMatrixWorld(true);
   }
 
+  /** Lifts the leg that is in the air (its knee is the bent one) farther ahead; the leg he stands on keeps its pose. */
+  private raiseKnees(share: number): void {
+    if (share < 0.01) return;
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.quaternion);
+    const turn = (b: THREE.Object3D, angle: number): void => {
+      const q = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(left, angle));
+      b.quaternion.copy(b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      b.updateMatrixWorld(true);
+    };
+    for (const { thigh, knee, foot } of this.legs) {
+      const at = knee.getWorldPosition(new THREE.Vector3());
+      const shin = foot.getWorldPosition(new THREE.Vector3()).sub(at);
+      const bent = at.sub(thigh.getWorldPosition(this.v)).angleTo(shin);
+      const up = THREE.MathUtils.smoothstep(bent, 0.25, 1.1) * share;
+      turn(thigh, -KNEE_UP.thigh * up);
+      turn(knee, KNEE_UP.knee * up);
+    }
+  }
+
   private lowestToe(): number {
     return Math.min(...this.toes.map((t) => this.root.worldToLocal(t.getWorldPosition(this.v)).y));
   }
@@ -459,6 +482,7 @@ export class PlayerBody {
     this.root.rotation.y = this.yaw + Math.PI;
     this.root.position.set(P.pos.x + s * z + Math.sin(P.yaw) * off, P.floorY, P.pos.y + co * z + Math.cos(P.yaw) * off);
     this.root.updateMatrixWorld(true);
+    this.raiseKnees((1 - level) * this.weight.walk);
     // mixed poses can lift or sink the feet: put the lower one back on the floor (a jog does leave it)
     const gap = (this.toeRest - this.lowestToe()) * (1 - this.weight.jog);
     this.lift += (gap - this.lift) * (dt === 0 ? 1 : Math.min(1, dt * 15));
