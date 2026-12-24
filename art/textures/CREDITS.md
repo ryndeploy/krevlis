@@ -31,5 +31,11 @@ The case board's cork has no Poly Haven match and keeps its generated texture.
 | [snow_03](https://polyhaven.com/a/snow_03) | trampled.webp → where trucks and people go |
 | [asphalt_snow](https://polyhaven.com/a/asphalt_snow) | asphalt.webp → the road |
 | [pine_bark](https://polyhaven.com/a/pine_bark) | bark.webp → the log piles |
+| [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | floor.webp → the break building's floor |
+| [ceiling_interior](https://polyhaven.com/a/ceiling_interior) | ceiling.webp → its ceiling |
+| [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | tiles.webp → its toilet's walls |
+
+The break building's props (`art/blender/props/sawmill_break.py`) use wood_table_001, blue_metal_plate, metal_plate_02
+and weathered_pvc_tank; its posters, paper and labels are our own drawing (`art/blender/props/sawmill_break_atlas.py`).
 
 The front desk's props (`art/blender/props/front_desk_items.py`) use blue_metal_plate and metal_plate_02; their labels, forms, notices and posters are our own drawing (`art/blender/props/front_desk_atlas.py`).

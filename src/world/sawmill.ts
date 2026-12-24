@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import asphaltUrl from '../assets/sawmill/asphalt.webp';
+import ceilingUrl from '../assets/sawmill/ceiling.webp';
+import floorUrl from '../assets/sawmill/floor.webp';
 import barkUrl from '../assets/sawmill/bark.webp';
 import blockUrl from '../assets/sawmill/block.webp';
 import ironUrl from '../assets/sawmill/iron.webp';
 import planksUrl from '../assets/sawmill/planks.webp';
 import snowUrl from '../assets/sawmill/snow.webp';
+import tilesUrl from '../assets/sawmill/tiles.webp';
 import trampledUrl from '../assets/sawmill/trampled.webp';
 import { loadAssets } from '../game/assets';
 import { LevelBuilder } from '../game/level';
@@ -18,9 +21,9 @@ import { swingDoors } from './tenement/build';
 import type { StationDoor, Zone } from './world';
 
 /**
- * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Steps ② and ③: the ground, the fence, the
- * buildings' shells, what the body cannot walk through, and the guard booth's inside. The break building's inside is
- * step ④, the yard's and the mill's details ⑤, light and weather ⑥.
+ * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Steps ② to ④: the ground, the fence, the
+ * buildings' shells, what the body cannot walk through, the guard booth's and the break building's insides. The yard's
+ * and the mill's details are step ⑤, light and weather ⑥.
  *
  * Its own coordinates: the origin is the middle of the gate's boom, +z north (into the yard), -x east, y up, metres.
  * The site is x 24..-24, z 0..40; the road runs south of it, z -9..-1.5.
@@ -31,8 +34,8 @@ const FENCE_H = 2.4;
 const T = 0.14;
 
 /** Metres one picture covers. */
-const TILE = { iron: 2, block: 2, planks: 1.6, snow: 6, trampled: 3.2, asphalt: 3 };
-const URL = { iron: ironUrl, block: blockUrl, planks: planksUrl, snow: snowUrl, trampled: trampledUrl, asphalt: asphaltUrl };
+const TILE = { iron: 2, block: 2, planks: 1.6, snow: 6, trampled: 3.2, asphalt: 3, floor: 2, ceiling: 2, tiles: 1.27 };
+const URL = { iron: ironUrl, block: blockUrl, planks: planksUrl, snow: snowUrl, trampled: trampledUrl, asphalt: asphaltUrl, floor: floorUrl, ceiling: ceilingUrl, tiles: tilesUrl };
 
 /** A picture laid over the world in metres, so walls cut into pieces and floors of any size carry it unbroken. */
 function worldMat(L: LevelBuilder, kind: keyof typeof URL, bright = 1, roughness = 0.95, metalness = 0): THREE.MeshStandardMaterial {
@@ -339,9 +342,36 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     wall('x', 17, 12.6 - T / 2, 15 - T / 2, H, block);
     wall('z', 12.6, 17 + T / 2, 20 - T / 2, H, block, [[17.6, 18.4, 0, 2.1]]);
     door('toilet', { ko: '화장실 문', en: 'Toilet door' }, 'z', 12.6, 17.6, 18.4, -1);
-    L.plane(5, 14, 15, 20, 0.012, L.mat({ color: 0x5a5b57, roughness: 0.8 }));
+    L.plane(5, 14, 15, 20, 0.012, worldMat(L, 'floor', 1.5, 0.75));
+    L.box([5 + T / 2, H - 0.01, 14 + T / 2], [15 - T / 2, H, 20 - T / 2], worldMat(L, 'ceiling', 1.35), { shadow: false });
     L.surface(5, 15, 14, 20, 'tile');
     flatRoof(5, 15, 14, 20, H, 0.35);
+    // the toilet's tiles, 1.41 m up its walls, stopping at the door's lining
+    const tiled = worldMat(L, 'tiles', 0.62, 0.4);
+    const t = 0.008;
+    const [tx0, tx1, tz0, tz1] = [12.6 + T / 2, 15 - T / 2, 17 + T / 2, 20 - T / 2];
+    L.box([tx0, 0.012, tz0], [tx1, 1.41, tz0 + t], tiled, { shadow: false });
+    L.box([tx0, 0.012, tz1 - t], [tx1, 1.41, tz1], tiled, { shadow: false });
+    L.box([tx1 - t, 0.012, tz0 + t], [tx1, 1.41, tz1 - t], tiled, { shadow: false });
+    L.box([tx0, 0.012, tz0 + t], [tx0 + t, 1.41, 17.57], tiled, { shadow: false });
+    L.box([tx0, 0.012, 18.43], [tx0 + t, 1.41, tz1 - t], tiled, { shadow: false });
+    // inside (step ④): art/blender/props/sawmill_break.py, in the site's own coordinates. Nathan's locker is its node
+    // DOOR_NATHAN (hinge at x 9, opens to the room); how it opens, and Noah's place before the lockers (x 7.6, z 18.4),
+    // belong to ACT 03
+    place('sawmill_break.glb', 0, 0, 0, 0);
+    solid(5.5, 12.5, 19.5, 19.93, 0, 2.2); // the lockers
+    solid(6.5, 11.5, 17.3, 17.7, 0, 0.46); // the bench
+    solid(5.07, 5.62, 14.07, 15.32, 0, 1.35); // the coffee corner
+    solid(5.13, 5.47, 15.43, 15.77, 0, 0.55); // its bin
+    solid(5.07, 5.2, 16.4, 18.8, 0, 2.05); // the vests on their hooks
+    solid(5.07, 5.36, 18.4, 18.8, 1.5, 2.05); // the hat on the last hook
+    solid(12.9, 14.6, 14.62, 15.98, 0, 0.8); // the table
+    for (const [x, z] of [[13.35, 16.22], [14.15, 16.34], [12.62, 15.25], [13.8, 14.5]]) solid(x - 0.21, x + 0.21, z - 0.23, z + 0.23, 0, 0.85);
+    solid(11.1, 12.88, 14.07, 14.16, 0, 0.75); // the heater
+    solid(8.03, 8.22, 14.07, 14.29, 0, 1.12); // the extinguisher
+    solid(14.2, 14.93, 17.4, 17.84, 0, 0.8); // the toilet
+    solid(14.43, 14.93, 18.83, 19.33, 0, 0.95); // the basin
+    solid(14.13, 14.39, 19.61, 19.87, 0, 0.36); // the towels' bin
     board('EMPLOYEES ONLY', 1.5, 0.24, 9, 2.4, 14 - T / 2 - 0.012, { bg: '#d2cdba', fg: '#26231d' });
   }
 

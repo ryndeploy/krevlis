@@ -6,7 +6,7 @@ import type { TenementZoneOpts } from '../../../world/tenement/zone';
 import type { Act, ChapterHost, Spawn } from '../chapter';
 
 /**
- * CHAPTER 02 · ACT 03, the sawmill. BEING BUILT (step ③ of 7: the place's shell and the guard booth): nothing in the game leads here yet;
+ * CHAPTER 02 · ACT 03, the sawmill. BEING BUILT (step ④ of 7: the place's shell, the guard booth, the break building): nothing in the game leads here yet;
  * ACT 02 still ends on its own card. No line, event or evidence is in it.
  */
 export class Act03 implements Act {
