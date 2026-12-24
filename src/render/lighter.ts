@@ -43,14 +43,14 @@ export function loopLamps(): void {
  * six pictures of the room; drawing the station's two every frame was more than half of all it drew.
  */
 export class StillShadows {
-  private readonly lamps: THREE.PointLight[] = [];
+  private readonly lamps: (THREE.PointLight | THREE.DirectionalLight)[] = [];
   private last = NaN;
   private wait = 0;
 
   constructor(private root: THREE.Object3D) {
     root.traverse((o) => {
       const l = o as THREE.PointLight;
-      if (!l.isPointLight || !l.castShadow) return;
+      if (!(l.isPointLight || (o as THREE.DirectionalLight).isDirectionalLight) || !l.castShadow) return;
       l.shadow.autoUpdate = false;
       l.shadow.needsUpdate = true;
       this.lamps.push(l);

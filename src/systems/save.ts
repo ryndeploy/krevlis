@@ -180,6 +180,14 @@ export interface ExportFile {
 /** The weathers of CHAPTER 02 ACT 02 (C-03). */
 export const WEATHERS = ['snow', 'sleet', 'overcast'] as const;
 
+/** This play's weather: the one picked when the game was started; a save from before the pick gets one now, and keeps it. */
+export function playWeather(st: GameState): (typeof WEATHERS)[number] {
+  const f = st.ch02.flags;
+  const w = WEATHERS.find((k) => f[`weather.${k}`]) ?? WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+  f[`weather.${w}`] = true;
+  return w;
+}
+
 export function newGameState(): GameState {
   return {
     chapter: 'ch01',

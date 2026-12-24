@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { applyI18n } from '../../../i18n';
 import { h as el, input, type Layer } from '../../../core/stage';
 import { audio } from '../../../systems/audio';
-import { WEATHERS, type GameState } from '../../../systems/save';
+import { playWeather, type GameState } from '../../../systems/save';
 import type { Weather } from '../../../systems/audio';
 import { tr, type Tx } from '../../../game/text';
 import { SignLog } from '../../../game/signLog';
@@ -20,7 +19,7 @@ import {
  * CHAPTER 02 · ACT 02 "THE CASE FILE" (design: ACT 02 세부 설계). In the station ACT 01 built: the evidence goes to
  * Maya on a signed custody form (E-19), Ellis brings coffee and the desk log (choice 3), David phones the preliminary
  * (E-20), the time of death goes up on the case board's timeline (choice 4), Helena's one line on the way out, the
- * pool car's keys, the car: ACT 02's closing.
+ * pool car's keys, the car: on to the sawmill (ACT 03).
  *
  * Steps: start → handover_done → ellis_done → call_done → board_done → done. A loaded game restarts at its step.
  */
@@ -50,11 +49,7 @@ export class Act02 implements Act {
    * the weather was built) gets one now, kept in its flags from here on, so it is not picked again.
    */
   private weather(): Weather {
-    const have = WEATHERS.find((w) => this.f[`weather.${w}`]);
-    if (have) return have;
-    const w = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
-    this.f[`weather.${w}`] = true;
-    return w;
+    return playWeather(this.st);
   }
 
   private has(id: string): boolean {
@@ -136,11 +131,9 @@ export class Act02 implements Act {
   }
 
   begin(): void {
-    const h = this.host;
     // no card here: an ACT is a unit of planning, the player goes straight on from the briefing (룡, 2026-12-20)
     this.f['a02.started'] = true;
     if (this.step === 'ellis_done') this.startRinging();
-    if (this.step === 'done') h.queue(() => this.closingCard());
   }
 
   // ================================================================ per frame
@@ -275,53 +268,23 @@ export class Act02 implements Act {
     this.host.hud.notice(tr({ ko: '공용차 열쇠', en: 'Pool car keys' }));
   }
 
+  /**
+   * The pool car: to dark on its door and engine, and out at the sawmill (design: 전환 화면 없이 제분소에서 차에서 내리는
+   * 짧은 장면). From here on it is ACT 03 (act03.ts), which begins with him getting out.
+   */
   private async car(): Promise<void> {
     this.busy = true;
-    audio.carDoor();
-    this.step = 'done';
-    await this.closingCard();
-    this.busy = false;
-  }
-
-  /** CHECK-ONLY (확인용): marks where the built story ends for now (ACT 03 is not built). Goes when CHAPTER 02 is bundled. */
-  private async closingCard(): Promise<void> {
     const h = this.host;
-    h.setDone(true);
-    audio.boom();
-    const root = el('div', { class: 'ch-end' }, [
-      el('div', { class: 'ch-end-label', i18n: 'end.act02.label' }),
-      el('div', { class: 'ch-end-title', i18n: 'end.act02.title' }),
-      el('div', { class: 'ch-end-rule' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act02.next' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act01.save' }),
-      el('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' }),
-    ]);
-    applyI18n(root);
-    h.stage.append(root);
-    requestAnimationFrame(() => root.classList.add('is-on'));
-    await new Promise<void>((done) => {
-      const finish = () => {
-        window.removeEventListener('keydown', onKey);
-        done();
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
-        e.preventDefault();
-        finish();
-      };
-      window.addEventListener('keydown', onKey);
-      root.querySelector('.ch-end-btn--next')!.addEventListener('click', finish);
+    await h.run(async () => {
+      audio.carDoor();
+      await h.fade(0);
+      await h.fade(0, true);
+      h.setPlace('car');
+      h.drive(1);
+      this.step = 'done';
+      await h.wait(1800);
+      await h.nextAct(3);
     });
-    audio.select();
-    root.classList.remove('is-on');
-    setTimeout(() => root.remove(), 600);
-    // ACT 03 is not built: back in the lot by the car, to save
-    h.enter(this.spawnDone());
-    h.setDone(false);
-  }
-
-  private spawnDone(): Spawn {
-    return { zone: 'station', x: 6.9, z: -8.8, yaw: -Math.PI / 2, y: -0.45 };
   }
 
   // ================================================================ act contract

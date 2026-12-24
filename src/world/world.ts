@@ -47,7 +47,7 @@ import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
  *   street    In front of the tenement: snow, the patrol car, Ellis and her car.
  *   car       Inside Ellis's car; the street outside slides past.
  *   station   Gravehill PD: the car park, the front desk, Homicide, the briefing room.
- *   sawmill   Gravehill Sawmill (sawmill.ts), built only for CHAPTER 02 ACT 03.
+ *   sawmill   Gravehill Sawmill (sawmill.ts), built for CHAPTER 02 ACT 03 only: when it starts there, or on the way in from ACT 02.
  *
  * Moved here from chapters/ch02/world.ts (2026-12-18, user request), names and paths only.
  * Everything is code-built (the HANDOFF rule: stand-ins are marked). People are PLACEHOLDER figures until character
@@ -87,6 +87,8 @@ export interface World {
   openBriefDoor(): void;
   /** CHAPTER 02 ACT 02's weather (C-03), at the station only: the car park's fall, the Homicide windows, the sky. Snow is how the station always was. */
   setStationWeather(w: Weather): void;
+  /** The same weather over the sawmill's yard. */
+  setSawmillWeather(w: Weather): void;
   /** The station's dawn by the story's clock, minutes after midnight (05:15 = 315 .. 07:00 = 420). */
   setStationTime(minutes: number): void;
   /** The station's doors (설계안 경찰서): open ones swing about their hinge; locked ones stay shut. Not saved. */
@@ -94,6 +96,8 @@ export interface World {
   /** The sawmill's doors (their anchors are `door:<id>` too), and the hand on one: false when it is locked. */
   sawmillDoors: StationDoor[];
   useSawmillDoor(d: StationDoor): boolean;
+  /** Builds the sawmill if this world has none yet (the drive there from ACT 02); resolves when its models are in. */
+  addSawmill(): Promise<void>;
   /** Opens or shuts a door; false (nothing happens) when it is locked. */
   useStationDoor(d: StationDoor): boolean;
   show(id: ZoneId): Zone;
@@ -2291,7 +2295,7 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
   const station: ReturnType<typeof buildStation> = places.includes('station')
     ? buildStation(scene, quality)
     : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
-  const sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
+  let sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
     street: buildStreet(scene, quality),
@@ -2340,7 +2344,18 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     setStationWeather: station.setWeather,
     setStationTime: station.setTime,
     stationDoors: station.doors,
-    sawmillDoors: sawmill?.doors ?? [],
+    get sawmillDoors() {
+      return sawmill?.doors ?? [];
+    },
+    async addSawmill() {
+      if (!sawmill) {
+        sawmill = buildSawmill(scene, quality);
+        sawmill.zone.L.root.visible = false;
+        zones.sawmill = sawmill.zone;
+      }
+      await sawmill.ready;
+    },
+    setSawmillWeather: (w) => sawmill?.setWeather(w),
     useSawmillDoor: (d) => {
       d.press = 1;
       if (!d.locked) setDoorOpen(zones.sawmill.L.colliders, d, !d.open);

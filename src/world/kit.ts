@@ -251,6 +251,54 @@ export function snow(L: LevelBuilder, count = 900, size = 14, height = 7, opacit
   };
 }
 
+/**
+ * Snow or sleet that does not fall indoors: nothing of it is drawn inside these boxes (world metres, [x0, y0, z0, x1, y1, z1]),
+ * so it is still seen through a window from inside, and not in a room seen from outside.
+ */
+export function keepOut(o: THREE.Object3D, rooms: readonly (readonly [number, number, number, number, number, number])[]): void {
+  const f = (n: number) => n.toFixed(3);
+  const test = rooms.map(([x0, y0, z0, x1, y1, z1]) => `if (all(greaterThan(vAir, vec3(${f(x0)}, ${f(y0)}, ${f(z0)}))) && all(lessThan(vAir, vec3(${f(x1)}, ${f(y1)}, ${f(z1)})))) discard;`).join('\n');
+  o.traverse((c) => {
+    const m = (c as THREE.Points).material as THREE.Material | undefined;
+    if (!m) return;
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAir;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAir = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAir;').replace('void main() {', `void main() {\n${test}`);
+    };
+    m.customProgramCacheKey = () => `air:${test}`;
+  });
+}
+
+/** Sleet: thin grey streaks falling fast in a box that follows a point (the eye). */
+export function sleet(L: LevelBuilder, count = 900, size = 16, height = 7): { lines: THREE.LineSegments; update(dt: number, at: THREE.Vector3): void } {
+  const pos = new Float32Array(count * 6);
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() - 0.5) * size;
+    const y = Math.random() * height;
+    const z = (Math.random() - 0.5) * size;
+    pos.set([x, y, z, x - 0.03, y + 0.32, z], i * 6);
+  }
+  const geo = L.track(new THREE.BufferGeometry());
+  const a = new THREE.BufferAttribute(pos, 3);
+  geo.setAttribute('position', a);
+  const lines = new THREE.LineSegments(geo, L.track(new THREE.LineBasicMaterial({ color: 0xaeb8c0, transparent: true, opacity: 0.45, depthWrite: false })));
+  lines.frustumCulled = false;
+  lines.userData.noRay = true;
+  return {
+    lines,
+    update(dt, at) {
+      lines.position.set(at.x, 0, at.z);
+      for (let i = 0; i < count; i++) {
+        let y = pos[i * 6 + 1] - dt * 7.5 * (1 + (i % 5) * 0.08);
+        if (y < 0) y += height;
+        pos[i * 6 + 1] = y;
+        pos[i * 6 + 4] = y + 0.32;
+      }
+      a.needsUpdate = true;
+    },
+  };
+}
+
 /** Seeded random for repeatable layouts. */
 export function rng(seed: number): () => number {
   let s = seed >>> 0;

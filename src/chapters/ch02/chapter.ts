@@ -81,7 +81,11 @@ export interface ChapterHost {
   showPanel(p: Panel): Promise<void>;
   /** The car's engine and road: 0 idling .. 1 cruising. */
   drive(v: number): void;
-  /** The station's weather and its sound (ACT 02, C-03). */
+  /** What is on screen now, kept as this evidence's photo (as in CHAPTER 01). */
+  photograph(id: string): string | undefined;
+  /** The picture to dark (0) or back (1); `now` without easing. Resolves when it is there. */
+  fade(v: 0 | 1, now?: boolean): Promise<void>;
+  /** The weather where the ACTs from 02 on are, and its sound (C-03). */
   setWeather(w: Weather): void;
   /** Secures a piece of evidence (once), at a game clock time. */
   addEvidence(id: string, at: string): void;
@@ -120,7 +124,6 @@ type ActFactory = (st: GameState) => Promise<Act>;
 const ACTS: Record<number, ActFactory> = {
   1: async (st) => new (await import('./act01/act01')).Act01(st),
   2: async (st) => new (await import('./act02/act02')).Act02(st),
-  // being built: nothing in the game leads to it yet (act03/act03.ts)
   3: async (st) => new (await import('./act03/act03')).Act03(st),
 };
 
@@ -191,6 +194,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   async start(): Promise<void> {
     showProgress('merge');
+    // a save from when ACT 02 ended on its own card (step 'done'): the pool car has gone, he arrives at the sawmill
+    if (this.st.ch02.act === 2 && this.st.ch02.step === 'done') {
+      this.st.ch02.act = 3;
+      this.st.ch02.step = '';
+    }
     const make = ACTS[this.st.ch02.act] ?? ACTS[1];
     if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
     this.act = await make(this.st);
@@ -348,6 +356,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
   setWeather(w: Weather): void {
     this.weather = w;
     this.world.setStationWeather(w);
+    this.world.setSawmillWeather(w);
     this.ambience?.setWeather(w);
   }
 
@@ -364,6 +373,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.focused = null;
     this.hud.setPrompt(null);
     this.act = await make(this.st);
+    // the sawmill is not in the world while he is at the station: put up now, in the dark of the drive
+    const far = this.act.spawn().zone === 'sawmill' && !this.world.sawmillDoors.length;
+    if (far) await this.world.addSawmill();
+    if (this.disposed) return;
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();
@@ -372,9 +385,21 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // next ACT starts in the same place; only a different zone moves him
     const at = this.act.spawn();
     if (at.zone !== this.zoneId) this.enter(at);
+    if (far) {
+      await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, 'sawmill');
+      if (this.disposed) return;
+    }
     this.ambience?.setPlace(PLACE[this.zoneId]);
     this.setObjective();
     this.act.begin();
+  }
+
+  async fade(v: 0 | 1, now = false): Promise<void> {
+    if (now) this.cctv.setDimNow(v);
+    else {
+      this.cctv.setDim(v);
+      await this.wait(1100);
+    }
   }
 
   setPlace(place: AmbiencePlace): void {
@@ -414,6 +439,26 @@ export class Chapter02Shell implements Layer, ChapterHost {
         done();
       };
     });
+  }
+
+  photograph(id: string): string | undefined {
+    const W = 768;
+    const H = 432;
+    try {
+      this.cctv.render(this.world.scene, this.player.camera, this.gameTime, 0);
+      const src = this.cctv.renderer.domElement;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      // the middle of the picture, where the thing he looks at is
+      const sw = Math.min(src.width, (src.height * W) / H) * 0.6;
+      const sh = (sw * H) / W;
+      c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+      this.st.photos[id] = c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      // no picture, as before
+    }
+    return this.st.photos[id];
   }
 
   addEvidence(id: string, at: string): void {

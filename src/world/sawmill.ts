@@ -3,27 +3,30 @@ import asphaltUrl from '../assets/sawmill/asphalt.webp';
 import ceilingUrl from '../assets/sawmill/ceiling.webp';
 import floorUrl from '../assets/sawmill/floor.webp';
 import barkUrl from '../assets/sawmill/bark.webp';
+import firUrl from '../assets/sawmill/fir.webp';
 import blockUrl from '../assets/sawmill/block.webp';
 import ironUrl from '../assets/sawmill/iron.webp';
 import planksUrl from '../assets/sawmill/planks.webp';
 import snowUrl from '../assets/sawmill/snow.webp';
 import tilesUrl from '../assets/sawmill/tiles.webp';
 import trampledUrl from '../assets/sawmill/trampled.webp';
-import { loadAssets } from '../game/assets';
+import { loadAssets, loadModel } from '../game/assets';
 import { LevelBuilder } from '../game/level';
 import { mergeLevel } from '../game/mergeLevel';
 import { textures } from '../game/textures';
+import { StillShadows } from '../render/lighter';
 import type { Quality } from '../systems/settings';
 import { buildSedan } from './cars';
-import { canvasTex, rng, sign, texAniso } from './kit';
+import { canvasTex, keepOut, rng, sign, sleet, snow, texAniso } from './kit';
 import { SnowCaps } from './snowCap';
 import { swingDoors } from './tenement/build';
 import type { StationDoor, Zone } from './world';
+import type { Weather } from '../systems/audio';
 
 /**
  * GRAVEHILL SAWMILL (CHAPTER 02 ACT 03; design: 구조도 설계안, 제분소). Steps ② to ④: the ground, the fence, the
- * buildings' shells, what the body cannot walk through, the guard booth's and the break building's insides. The yard's
- * and the mill's details are step ⑤, light and weather ⑥.
+ * buildings' shells, what the body cannot walk through, the guard booth's and the break building's insides. ⑤: the
+ * yard's forklift and what is on and in the mill hall. ⑥: light and weather. ⑦: the way in from ACT 02 (act03.ts).
  *
  * Its own coordinates: the origin is the middle of the gate's boom, +z north (into the yard), -x east, y up, metres.
  * The site is x 24..-24, z 0..40; the road runs south of it, z -9..-1.5.
@@ -31,6 +34,8 @@ import type { StationDoor, Zone } from './world';
 
 const SITE = { x0: -24, x1: 24, z0: 0, z1: 40 };
 const FENCE_H = 2.4;
+/** How far the boughs of a 10 m fir reach from its trunk. */
+const FIR_REACH = 2.4;
 const T = 0.14;
 
 /** Metres one picture covers. */
@@ -64,6 +69,9 @@ type Hole = [a: number, b: number, y0: number, y1: number];
 export interface SawmillBuild {
   zone: Zone;
   doors: StationDoor[];
+  /** Its Blender models are in. */
+  ready: Promise<unknown>;
+  setWeather(w: Weather): void;
 }
 
 export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild {
@@ -196,9 +204,10 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
   };
 
   /** A Blender model standing at a place, turned `ry`. */
+  const models: Promise<unknown>[] = [];
   const place = (file: string, x: number, y: number, z: number, ry: number) => {
     const id = file.replace('.glb', '');
-    void loadAssets([{ id, file, placeholder: false, position: [x, y, z], rotationY: ry }], { L, anchors: {}, focus: {} });
+    models.push(loadAssets([{ id, file, placeholder: false, position: [x, y, z], rotationY: ry }], { L, anchors: {}, focus: {} }));
   };
 
   // ================================================================ the ground
@@ -324,6 +333,16 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     solid(3.24, 3.7, 2.5, 2.94, 0, 1.05); // the chair
     solid(5.27, 5.93, 1.57, 1.8, 0, 0.65); // the heater
     solid(5.48, 5.93, 3.84, 4.43, 0, 0.9); // the phone's table
+    anchors.roster = L.proxy([5.88, 1.55, 2.85], [0.1, 0.9, 1.5]);
+    anchors.gatelog = L.proxy([2.75, 0.8, 2.5], [0.36, 0.1, 0.48]);
+    // the desk lamp over the log, and the ceiling's tube (warm: the design's 책상 스탠드 + 천장등)
+    L.box([3.44, 2.41, 2.95], [4.56, 2.43, 3.05], L.track(new THREE.MeshBasicMaterial({ color: 0xffe3b4 })), { shadow: false }).userData.noRay = true;
+    const tube = new THREE.PointLight(0xffc680, 9, 5, 1.5);
+    tube.position.set(4, 2.25, 3);
+    const lamp = new THREE.SpotLight(0xffb060, 1.6, 2.2, 0.95, 0.6, 1.4);
+    lamp.position.set(2.475, 1.1, 2.333);
+    lamp.target.position.set(2.6, 0.7, 2.4);
+    L.root.add(tube, lamp, lamp.target);
   }
 
   // ================================================================ the break building, x 15..5, z 14..20, ceiling 2.7
@@ -372,6 +391,22 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     solid(14.2, 14.93, 17.4, 17.84, 0, 0.8); // the toilet
     solid(14.43, 14.93, 18.83, 19.33, 0, 0.95); // the basin
     solid(14.13, 14.39, 19.61, 19.87, 0, 0.36); // the towels' bin
+    // two cold fluorescents; the shadows are the east one's (over the lockers and the bench)
+    for (const x of [7.6, 11.4]) {
+      for (const z of [16.155, 16.245]) L.box([x - 0.57, 2.558, z - 0.014], [x + 0.57, 2.566, z + 0.014], L.track(new THREE.MeshBasicMaterial({ color: 0xe9f4ff })), { shadow: false }).userData.noRay = true;
+      const f = new THREE.PointLight(0xd6e6f5, 17, 9, 1.4);
+      f.position.set(x, 2.45, 16.2);
+      if (x < 9 && quality !== 'low') {
+        f.castShadow = true;
+        f.shadow.mapSize.set(512, 512);
+        f.shadow.bias = -0.002;
+        f.shadow.normalBias = 0.02;
+        f.shadow.camera.near = 0.1;
+        f.shadow.camera.far = 7.5;
+        f.shadow.radius = 3;
+      }
+      L.root.add(f);
+    }
     board('EMPLOYEES ONLY', 1.5, 0.24, 9, 2.4, 14 - T / 2 - 0.012, { bg: '#d2cdba', fg: '#26231d' });
   }
 
@@ -483,44 +518,134 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     L.box([0.55, 6.85, z - 0.16], [1.45, 7.15, z - 0.02], darkSteel);
     solid(0.9, 1.1, z - 0.1, z + 0.1);
   }
-  // the pool car they came in, nose to the road
+  // step ⑤: art/blender/props/sawmill_yard.py, in the site's own coordinates: the forklift, what is on the mill hall's
+  // wall and dark behind its door (the saw line, z 36), the sawdust cyclone over its heap
+  place('sawmill_yard.glb', 0, 0, 0, 0);
+  // what stands in the hall's dark is not greyed by the air outside
+  models[models.length - 1] = models[models.length - 1].then(() =>
+    L.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m?.name || !/^yard_dark/.test(m.name)) return;
+      m.fog = false;
+      m.color.multiplyScalar(0.5);
+      m.needsUpdate = true;
+    }),
+  );
+  solid(-2.9, -1.7, 8.38, 12.03, 0, 2.1); // the forklift with its forks
+  // the pool car he came in, nose to the road
   const car = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12', snowy: false });
   car.g.position.set(13, 0, 4.4);
   L.root.add(car.g);
   solid(12.1, 13.9, 1.98, 6.82, 0, 1.4);
+  anchors.poolcar = L.proxy([12.02, 0.75, 4.6], [0.2, 1.3, 1.5]);
 
   // ================================================================ past the fence: firs, going into the fog
+  // art/blender/props/fir_trees.py: three firs, and a lighter make of each for those far off. One material and one draw
+  // call per make, however many stand there. None reaches over the fence or the road: Aaron cannot get into their boughs
   {
-    const needles = L.mat({ color: 0x1d2a22, roughness: 1, flatShading: true });
-    const trunk = L.mat({ color: 0x2b231b, roughness: 1 });
-    for (let n = 0, tries = 0; n < 130 && tries < 2000; tries++) {
+    const spots: { x: number; z: number; s: number; far: boolean }[] = [];
+    for (let tries = 0; spots.length < 130 && tries < 4000; tries++) {
       const x = (r() - 0.5) * 108;
-      const z = -32 + r() * 100;
-      const inside = x > SITE.x0 - 2.5 && x < SITE.x1 + 2.5 && z > SITE.z0 - 13 && z < SITE.z1 + 2.5;
-      if (inside || (z > -12 && z < 1)) continue;
-      n++;
-      const h = 7 + r() * 7;
-      const w = h * (0.17 + r() * 0.05);
-      const t = new THREE.Mesh(L.track(new THREE.CylinderGeometry(0.1, 0.17, h * 0.3, 6)), trunk);
-      t.position.set(x, h * 0.15, z);
-      L.root.add(t);
-      for (let k = 0; k < 4; k++) {
-        const c = new THREE.Mesh(L.track(new THREE.ConeGeometry(w * (1 - k * 0.21), h * 0.36, 8)), needles);
-        c.position.set(x, h * (0.34 + k * 0.17), z);
-        c.rotation.y = r() * 3;
-        L.root.add(c);
-      }
+      const z = -34 + r() * 102;
+      const s = 0.72 + r() * 0.68;
+      const reach = FIR_REACH * s;
+      const dx = Math.max(SITE.x0 - x, 0, x - SITE.x1);
+      const dz = Math.max(SITE.z0 - z, 0, z - SITE.z1);
+      if (Math.hypot(dx, dz) < reach + 0.6) continue;
+      if (z > -9.6 - reach && z < -0.9 + reach) continue;
+      if (spots.some((o) => Math.hypot(o.x - x, o.z - z) < (o.s + s) * FIR_REACH * 0.62)) continue;
+      spots.push({ x, z, s, far: Math.hypot(dx, dz) > 21 });
     }
+    const map = L.track(textures.load(firUrl));
+    map.flipY = false; // the model's own way up
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = texAniso();
+    const fir = L.mat({ map, roughness: 1, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true });
+    fir.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          // smaller sizes of the picture thin the needles out: made up for, so a far tree keeps its body.
+          // From below there is no snow to see: only the needles' green in the shade
+          `#include <map_fragment>
+vec2 px = vMapUv * 1024.0;
+diffuseColor.a *= 1.0 + 0.13 * max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb, vec3(0.060, 0.095, 0.062)) * 0.85;`,
+        )
+        // lit as one crown (the model's own normals), not sheet by sheet
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    };
+    models.push(
+      loadModel('fir_trees.glb').then((g) => {
+        const at = new THREE.Object3D();
+        const tint = new THREE.Color();
+        for (let k = 0; k < 6; k++) {
+          const far = k > 2;
+          const here = spots.filter((o, i) => o.far === far && i % 3 === k % 3);
+          const src = g.scene.getObjectByName(far ? `FIR_FAR_${k - 3}` : `FIR_${k}`) as THREE.Mesh;
+          const geo = L.track(src.geometry.clone());
+          const m = new THREE.InstancedMesh(geo, fir, here.length);
+          here.forEach((o, i) => {
+            at.position.set(o.x, -0.04, o.z);
+            at.rotation.y = (o.x * 7.3 + o.z * 3.1) % (Math.PI * 2);
+            at.scale.set(o.s, o.s * (0.92 + ((i * 37) % 17) / 100), o.s);
+            at.updateMatrix();
+            m.setMatrixAt(i, at.matrix);
+            m.setColorAt(i, tint.setScalar(0.82 + ((i * 53) % 29) / 80));
+          });
+          m.userData.noRay = true;
+          m.computeBoundingSphere();
+          L.root.add(m);
+        }
+      }),
+    );
   }
   caps.mesh(L, snowM);
 
-  // a grey morning (step ⑥ gives it its sun, shadows and weather)
-  L.root.add(new THREE.HemisphereLight(0xb9c4cc, 0x7c7d78, 2.1));
+  // a morning under this play's weather: the sky does most of it, the sun (low in the south-east) or the cloud it is
+  // behind throws the one shadow outside. Nothing out here moves but the doors: its shadow is drawn once and kept
+  const sky = new THREE.HemisphereLight(0xb9c4cc, 0x7c7d78, 1.7);
   const sun = new THREE.DirectionalLight(0xe2dccd, 1.1);
-  sun.position.set(-30, 22, -18);
-  L.root.add(sun);
+  sun.position.set(-36, 27, -2);
+  sun.target.position.set(0, 0, 20);
+  sun.castShadow = quality !== 'low';
+  sun.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
+  const cam = sun.shadow.camera;
+  cam.left = cam.bottom = -34;
+  cam.right = cam.top = 34;
+  cam.near = 5;
+  cam.far = 95;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.05;
+  L.root.add(sky, sun, sun.target);
+  const flakes = snow(L, 1300, 18, 8);
+  const drops = sleet(L);
+  L.root.add(flakes.points, drops.lines);
+  // the booth, the break building, the mill hall
+  const ROOMS = [[2, 0, 1.5, 6, 2.5, 4.5], [5, 0, 14, 15, 2.7, 20], [-2, 0, 25, 20, 8, 39]] as const;
+  for (const o of [flakes.points, drops.lines]) keepOut(o, ROOMS);
+  const indoors = (e: THREE.Vector3) => ROOMS.some(([x0, , z0, x1, , z1]) => e.x > x0 && e.x < x1 && e.z > z0 && e.z < z1);
+  const WEATHER: Record<Weather, { sky: number; skyCol: number; sun: number; sunCol: number; air: number; fog: number }> = {
+    snow: { sky: 3.1, skyCol: 0xc2ccd4, sun: 0.9, sunCol: 0xe4e8ea, air: 0xb4bcc0, fog: 0.024 },
+    sleet: { sky: 2.2, skyCol: 0xa8b5bf, sun: 0.45, sunCol: 0xc6d0d8, air: 0x8d969c, fog: 0.032 },
+    overcast: { sky: 2.5, skyCol: 0xb8c6d4, sun: 3.4, sunCol: 0xffdcae, air: 0xbcc2c4, fog: 0.014 },
+  };
+  let weather: Weather = 'snow';
+  let day = 1;
+  let dayTo = 1;
+  const setWeather = (w: Weather) => {
+    weather = w;
+    const k = WEATHER[w];
+    sky.intensity = k.sky * day;
+    sky.color.set(k.skyCol);
+    sun.intensity = k.sun;
+    sun.color.set(k.sunCol);
+    zone.bg = zone.fog = k.air;
+    zone.fogDensity = k.fog;
+  };
 
   mergeLevel(L.root, [car.g, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
+  let still: StillShadows | null = null;
   const zone: Zone = {
     id: 'sawmill',
     L,
@@ -530,8 +655,18 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     bg: 0x949da1,
     fog: 0x949da1,
     fogDensity: 0.022,
-    update(dt) {
+    update(dt, _t, eye) {
+      const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0));
       swingDoors(doors, dt);
+      (still ??= new StillShadows(L.root)).update(dt, swinging);
+      // a hemisphere light goes through roofs: under one, his eye gets used to the room's own lamps
+      dayTo = indoors(eye) ? 0.5 : 1;
+      day += (dayTo - day) * Math.min(1, dt * 3);
+      sky.intensity = WEATHER[weather].sky * day;
+      flakes.points.visible = weather === 'snow';
+      if (flakes.points.visible) flakes.update(dt, eye);
+      drops.lines.visible = weather === 'sleet';
+      if (drops.lines.visible) drops.update(dt, eye);
       for (const d of doors) {
         if (d.press <= 0) continue;
         d.press = Math.max(0, d.press - dt / 0.45);
@@ -539,5 +674,6 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
       }
     },
   };
-  return { zone, doors };
+  setWeather('snow');
+  return { zone, doors, ready: Promise.all(models), setWeather };
 }

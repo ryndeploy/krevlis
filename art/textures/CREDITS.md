@@ -30,7 +30,7 @@ The case board's cork has no Poly Haven match and keeps its generated texture.
 | [snow_02](https://polyhaven.com/a/snow_02) | snow.webp → the ground |
 | [snow_03](https://polyhaven.com/a/snow_03) | trampled.webp → where trucks and people go |
 | [asphalt_snow](https://polyhaven.com/a/asphalt_snow) | asphalt.webp → the road |
-| [pine_bark](https://polyhaven.com/a/pine_bark) | bark.webp → the log piles |
+| [pine_bark](https://polyhaven.com/a/pine_bark) | bark.webp → the log piles; the bottom quarter of fir.webp → the firs' trunks (the boughs in it are modelled and rendered by art/blender/props/fir_trees.py) |
 | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | floor.webp → the break building's floor |
 | [ceiling_interior](https://polyhaven.com/a/ceiling_interior) | ceiling.webp → its ceiling |
 | [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | tiles.webp → its toilet's walls |
