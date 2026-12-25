@@ -254,7 +254,7 @@ export class Act03 implements Act {
 
   /** On the bench or not. */
   private showNoah(on: boolean): void {
-    this.mill.noah.mesh.visible = on;
+    this.mill.noah.group.visible = on;
     if (!on) this.mill.lamps = 1;
   }
 
@@ -271,12 +271,12 @@ export class Act03 implements Act {
     const h = this.host;
     const p = h.player.pos;
     // from closer than an arm's length he goes back to the locker: a flat shape is not to be stood in
-    const back = Math.hypot(p.x - NOAH.x, p.y - NOAH.z) < 1.15 ? { x: AT_LOCKER.x, z: AT_LOCKER.z } : undefined;
+    const back = Math.hypot(p.x - NOAH.x, p.y - NOAH.z) < 1.35 ? { x: AT_LOCKER.x, z: AT_LOCKER.z } : undefined;
     this.mill.lamps = 0.3;
     await h.run(async () => {
       const first = h.say(NOAH_LINES.slice(0, 1));
       await h.wait(700);
-      await this.turnTo(NOAH.x, 1.15, NOAH.z, 1100, back);
+      await this.turnTo(NOAH.x, 0.86, NOAH.z, 1100, back);
       await first;
       await h.say(NOAH_LINES.slice(1));
     });
@@ -288,7 +288,7 @@ export class Act03 implements Act {
   update(dt: number): void {
     const h = this.host;
     const far = Math.hypot(h.player.pos.x - NOAH.x, h.player.pos.y - NOAH.z);
-    if (this.leaving && (this.facingNoah() < 0 || far > 9 || far < 0.65)) {
+    if (this.leaving && (this.facingNoah() < 0 || far > 9 || far < 0.9)) {
       this.leaving = false;
       this.showNoah(false);
     }

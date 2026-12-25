@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import FIGURE_SIT from '../assets/figure/sit.png';
 import { loadAssets, loadModel } from '../game/assets';
 import type { LevelBuilder } from '../game/level';
@@ -215,28 +216,66 @@ export class Locker {
 
 /**
  * Noah, sitting: a black shape and nothing more, as in CHAPTER 01 (룡 2026-12-25: he is an illusion; no face, no person's
- * model). It turns to whoever looks, throws no shadow and is in nobody's way.
+ * model). A flat drawing alone stood before the bench like a cut-out, so only head and trunk are flat: they rise from the
+ * middle of the seat and turn to whoever looks; the lap, legs and forearms come forward from there, over the bench's edge
+ * and down to the floor, just as black. No shadow, and in nobody's way.
  */
 export class Silhouette {
-  readonly mesh: THREE.Mesh;
+  readonly group = new THREE.Group();
+  private readonly trunk: THREE.Mesh;
+  private readonly legs: THREE.Mesh;
+  private readonly mats: THREE.MeshBasicMaterial[];
 
   constructor(L: LevelBuilder, x: number, z: number) {
+    const [W, H, SEAT] = [0.867, 1.36, 0.45];
     const map = L.track(new THREE.TextureLoader().load(FIGURE_SIT));
-    const mat = L.track(new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, alphaTest: 0.05, fog: false }));
-    this.mesh = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.867, 1.36)), mat);
-    this.mesh.position.set(x, 0.69, z);
-    this.mesh.userData.noRay = true;
-    this.mesh.visible = false;
-    L.root.add(this.mesh);
+    const drawn = L.track(new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, alphaTest: 0.05, fog: false }));
+    const plain = L.track(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, fog: false }));
+    this.mats = [drawn, plain];
+    // the drawing from the seat up
+    const card = L.track(new THREE.PlaneGeometry(W, H - SEAT));
+    const uv = card.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, SEAT / H + uv.getY(i) * (1 - SEAT / H));
+    this.trunk = new THREE.Mesh(card, drawn);
+    this.trunk.position.y = (H + SEAT) / 2;
+    const parts: THREE.BufferGeometry[] = [];
+    const ball = (px: number, py: number, pz: number, sx: number, sy: number, sz: number) => parts.push(new THREE.SphereGeometry(1, 16, 12).scale(sx, sy, sz).translate(px, py, pz));
+    const limb = (a: [number, number, number], ra: number, b: [number, number, number], rb: number) => {
+      const from = new THREE.Vector3(...a);
+      const to = new THREE.Vector3(...b);
+      const g = new THREE.CylinderGeometry(rb, ra, from.distanceTo(to), 14, 1);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
+      parts.push(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
+      ball(...a, ra, ra, ra);
+      ball(...b, rb, rb, rb);
+    };
+    for (const s of [-1, 1]) {
+      limb([s * 0.1, 0.545, 0.02], 0.092, [s * 0.15, 0.53, 0.43], 0.072); // thigh
+      limb([s * 0.15, 0.51, 0.43], 0.068, [s * 0.155, 0.1, 0.4], 0.046); // shin
+      ball(s * 0.16, 0.05, 0.47, 0.05, 0.048, 0.135); // shoe
+      limb([s * 0.215, 0.7, 0.03], 0.056, [s * 0.145, 0.625, 0.36], 0.04); // forearm, the hand on the knee
+    }
+    ball(0, 0.53, 0.12, 0.235, 0.085, 0.24); // the coat over the lap
+    const body = L.track(mergeGeometries(parts)!);
+    for (const g of parts) g.dispose();
+    this.legs = new THREE.Mesh(body, plain);
+    for (const m of [this.trunk, this.legs]) m.userData.noRay = true;
+    this.group.add(this.trunk, this.legs);
+    this.group.position.set(x, 0, z);
+    this.group.visible = false;
+    L.root.add(this.group);
   }
 
   update(eye: THREE.Vector3): void {
-    if (!this.mesh.visible) return;
-    const x = eye.x - this.mesh.position.x;
-    const z = eye.z - this.mesh.position.z;
-    this.mesh.rotation.y = Math.atan2(x, z);
+    if (!this.group.visible) return;
+    const x = eye.x - this.group.position.x;
+    const z = eye.z - this.group.position.z;
+    const to = Math.atan2(x, z);
+    this.trunk.rotation.y = to;
+    this.legs.rotation.y = Math.max(-0.5, Math.min(0.5, to)); // the knees stay before the bench
     // walked up to, he thins out and is gone: nothing there to touch
-    (this.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, Math.max(0, (Math.hypot(x, z) - 0.6) / 0.5));
+    const o = Math.min(1, Math.max(0, (Math.hypot(x, z) - 0.85) / 0.45));
+    for (const m of this.mats) m.opacity = o;
   }
 }
 
@@ -250,8 +289,8 @@ export interface MillScene {
 
 /** Dennis's swivel chair in the booth, turned to the door, and himself on it. */
 export const DENNIS = { chair: { x: 3.46, z: 2.72 }, dir: { x: 0.751, z: 0.66 }, scale: 0.96 } as const;
-/** Noah's place: at the bench's front edge, so that no part of the flat shape is inside it. */
-export const NOAH = { x: 7.45, z: 17.98 } as const;
+/** Noah's place: the middle of the bench's seat (z 17.3 to 17.7), facing the lockers. */
+export const NOAH = { x: 7.85, z: 17.5 } as const;
 
 export function buildMillScene(L: LevelBuilder, models: Promise<unknown>[]): MillScene {
   const dennis = new Person(L, 'dennis.glb', 5.4);
