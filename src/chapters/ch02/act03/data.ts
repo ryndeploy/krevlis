@@ -1,6 +1,23 @@
 import type { Line } from '../../../game/dialogue';
 import type { Tx } from '../../../game/text';
 import type { EvidenceDef } from '../../../game/types';
+import DENNIS_01 from '../../../assets/voice/dennis_01.mp3';
+import DENNIS_02 from '../../../assets/voice/dennis_02.mp3';
+import DENNIS_03 from '../../../assets/voice/dennis_03.mp3';
+import DENNIS_04 from '../../../assets/voice/dennis_04.mp3';
+import DENNIS_05 from '../../../assets/voice/dennis_05.mp3';
+import DENNIS_06 from '../../../assets/voice/dennis_06.mp3';
+import DENNIS_07 from '../../../assets/voice/dennis_07.mp3';
+import DENNIS_08 from '../../../assets/voice/dennis_08.mp3';
+import DENNIS_09 from '../../../assets/voice/dennis_09.mp3';
+import DENNIS_10 from '../../../assets/voice/dennis_10.mp3';
+import DENNIS_11 from '../../../assets/voice/dennis_11.mp3';
+import DENNIS_12 from '../../../assets/voice/dennis_12.mp3';
+import DENNIS_13 from '../../../assets/voice/dennis_13.mp3';
+import DENNIS_14 from '../../../assets/voice/dennis_14.mp3';
+import DENNIS_15 from '../../../assets/voice/dennis_15.mp3';
+import DENNIS_16 from '../../../assets/voice/dennis_16.mp3';
+import DENNIS_17 from '../../../assets/voice/dennis_17.mp3';
 
 /**
  * CHAPTER 02 · ACT 03 "THE VICTIM'S LIFE" (design: 챕터 2 기획서, 증거·조사 목록 E-21 to E-23; the lines are the script 룡
@@ -66,31 +83,31 @@ export const ACT03_EVIDENCE: EvidenceDef[] = [
 ];
 
 // ------------------------------------------------------------------ lines (the script 룡 approved, 2026-12-25)
-// Subtitles only: Dennis has no voice until 룡 has heard candidates; Noah's lines go as 'npc' so that nothing is heard.
+// Dennis is voiced (tools/voice_elevenlabs.py, the voice 룡 picked on 2026-12-25). Aaron and Noah have subtitles only here; Noah's lines go as 'npc' so that nothing is heard.
 
-const NAME = {
+export const NAME = {
   aaron: { ko: '에런', en: 'Aaron' },
   dennis: { ko: '데니스', en: 'Dennis' },
   noah: { ko: '노아', en: 'Noah' },
 } satisfies Record<string, Tx>;
 const self = (ko: string, en: string): Line => ({ who: 'self', text: { ko, en } });
 const aaron = (ko: string, en: string): Line => ({ who: 'aaron', name: NAME.aaron, text: { ko, en } });
-const dennis = (ko: string, en: string): Line => ({ who: 'npc', name: NAME.dennis, text: { ko, en } });
+const dennis = (ko: string, en: string, voice: string): Line => ({ who: 'npc', name: NAME.dennis, text: { ko, en }, voice });
 const noah = (ko: string, en: string): Line => ({ who: 'npc', name: NAME.noah, text: { ko, en } });
 
 /** Scene 1, the booth. He sits down with the fifth line. */
 export const MEET: Line[] = [
-  dennis('방문객은 여덟 시부터인데요. 아, 배지. 그럼 얘기가 다르죠.', "Visitors start at eight. Oh. A badge. That's different."),
+  dennis('방문객은 여덟 시부터인데요. 아, 배지. 그럼 얘기가 다르죠.', "Visitors start at eight. Oh. A badge. That's different.", DENNIS_01),
   aaron('에런 밀러, 강력계입니다. 네이선 콜 씨 일로 왔습니다.', "Aaron Miller, Homicide. I'm here about Nathan Cole."),
-  dennis('강력계요. …그 친구, 어디 다친 건 아니죠?', "Homicide. …Tell me he's just hurt."),
+  dennis('강력계요. …그 친구, 어디 다친 건 아니죠?', "Homicide. …Tell me he's just hurt.", DENNIS_02),
   aaron('오늘 새벽에 숨진 채 발견됐습니다. 유감입니다.', "He was found dead early this morning. I'm sorry."),
 ];
 export const MEET_SIT: Line[] = [
-  dennis('…커피 좀 앉아서 마실게요. 서서 들을 얘기는 아니네요.', "…I'm going to sit down with this coffee. That's not a standing-up kind of thing."),
+  dennis('…커피 좀 앉아서 마실게요. 서서 들을 얘기는 아니네요.', "…I'm going to sit down with this coffee. That's not a standing-up kind of thing.", DENNIS_03),
   aaron('같이 일한 지 오래됐습니까?', 'Did you work together long?'),
-  dennis('3년이요. 퇴근하면 가끔 루비스에서 아침도 먹었어요. 늘 계란만 시켰죠.', "Three years. Sometimes we'd get breakfast at Ruby's after. He only ever ordered the eggs."),
+  dennis('3년이요. 퇴근하면 가끔 루비스에서 아침도 먹었어요. 늘 계란만 시켰죠.', "Three years. Sometimes we'd get breakfast at Ruby's after. He only ever ordered the eggs.", DENNIS_04),
   aaron('근무 기록과 사물함을 봐야 합니다.', 'I need to see his shifts and his locker.'),
-  dennis('근무표는 벽에 있어요. 사물함은 건너편 휴게동이고요. 전 여길 비울 수가 없어서요.', "Roster's on the wall. Lockers are in the break building, across the yard. I can't leave the booth."),
+  dennis('근무표는 벽에 있어요. 사물함은 건너편 휴게동이고요. 전 여길 비울 수가 없어서요.', "Roster's on the wall. Lockers are in the break building, across the yard. I can't leave the booth.", DENNIS_05),
 ];
 
 export const THOUGHT = {
@@ -115,21 +132,21 @@ export const NOAH_LINES: Line[] = [
 /** Scene 5: the shift. The pairs after it only for what he has recorded. */
 export const ASK: Line[] = [
   aaron('근무표에는 13일 밤이 네이선 씨로 되어 있더군요.', 'The roster has Nathan down for the night of the 13th.'),
-  dennis('원래는 레이 차례였어요. 레이 델가도. 애가 열이 나서 네이선이 바꿔 줬죠.', "That was Ray's night. Ray Delgado. His kid had a fever, so Nathan took it."),
+  dennis('원래는 레이 차례였어요. 레이 델가도. 애가 열이 나서 네이선이 바꿔 줬죠.', "That was Ray's night. Ray Delgado. His kid had a fever, so Nathan took it.", DENNIS_06),
   aaron('대신 네이선 씨가 부탁한 건요?', 'And what did Nathan want in return?'),
-  dennis('다음 주 화요일에 쉬게 해 달라고요. 이유는 저도 몰라요. 부탁 같은 거 잘 안 하는 친구라, 그냥 그러려니 했죠.', "Next Tuesday off. Don't know why. He hardly ever asked for anything, so nobody made a thing of it."),
+  dennis('다음 주 화요일에 쉬게 해 달라고요. 이유는 저도 몰라요. 부탁 같은 거 잘 안 하는 친구라, 그냥 그러려니 했죠.', "Next Tuesday off. Don't know why. He hardly ever asked for anything, so nobody made a thing of it.", DENNIS_07),
   aaron('레이 씨는 지금 어디 있습니까?', "Where's Ray now?"),
-  dennis('집이요. 오늘은 쉬는 날이에요. 애 옆에 있겠죠.', "Home. He's off today. With the kid, I'd guess."),
+  dennis('집이요. 오늘은 쉬는 날이에요. 애 옆에 있겠죠.', "Home. He's off today. With the kid, I'd guess.", DENNIS_08),
   aaron('그런데 네이선 씨는 어젯밤 집에 있었습니다. 그럼 여긴 누가 섰습니까?', 'But Nathan was home last night. So who was on here?'),
-  dennis('저는 있었죠. 제분소가 아직 여기 있잖아요.', "Well, I was. Mill's still here, isn't it?"),
+  dennis('저는 있었죠. 제분소가 아직 여기 있잖아요.', "Well, I was. Mill's still here, isn't it?", DENNIS_09),
 ];
 export const ASK_FORMS: Line[] = [
   aaron('사물함에 근무 변경 신청서가 있었습니다. 낮 근무로 옮기려 했더군요.', 'There were shift change requests in his locker. He wanted days.'),
-  dennis('…낮으로요? 저한텐 한마디도 안 했는데.', '…Days? He never said a word to me.'),
+  dennis('…낮으로요? 저한텐 한마디도 안 했는데.', '…Days? He never said a word to me.', DENNIS_10),
 ];
 export const ASK_LOG: Line[] = [
   aaron('일지에 글씨가 다른 줄이 있더군요.', 'Some lines in the log are in a different hand.'),
-  dennis('새벽 네 시에 손이 얼면요, 저도 제 글씨를 못 알아봐요.', "Four in the morning with frozen fingers, I can't read my own."),
+  dennis('새벽 네 시에 손이 얼면요, 저도 제 글씨를 못 알아봐요.', "Four in the morning with frozen fingers, I can't read my own.", DENNIS_11),
 ];
 
 /** Kept in the save for ACT 10: let go, Dennis tells it himself; pressed, he does not. */
@@ -142,19 +159,19 @@ export type Choice = (typeof CHOICE)[number]['id'];
 export const CHOICE_REPLY: Record<Choice, Line[]> = {
   press: [
     aaron('대답이 아닙니다. 네이선 씨 자리에 누가 있었습니까?', "That's not an answer. Who was in Nathan's place?"),
-    dennis('형사님. 전 오늘 아침에 친구가 죽었다는 얘길 들었어요.', 'Detective. I found out this morning my friend is dead.'),
-    dennis('근무표에 있는 대로예요. 더 드릴 말씀은 없네요.', "It's what the roster says. That's all I've got."),
+    dennis('형사님. 전 오늘 아침에 친구가 죽었다는 얘길 들었어요.', 'Detective. I found out this morning my friend is dead.', DENNIS_12),
+    dennis('근무표에 있는 대로예요. 더 드릴 말씀은 없네요.', "It's what the roster says. That's all I've got.", DENNIS_13),
   ],
   leave: [
     aaron('오늘은 여기까지 하죠. 생각나는 게 있으면 전화 주십시오.', "Let's leave it there. If anything comes back to you, call me."),
-    dennis('…네. 그 친구, 좋은 사람이었어요. 그건 적어 주세요.', '…Yeah. He was a good guy. Write that part down.'),
+    dennis('…네. 그 친구, 좋은 사람이었어요. 그건 적어 주세요.', '…Yeah. He was a good guy. Write that part down.', DENNIS_14),
   ],
 };
 /** Spoken to again. */
 export const AGAIN = {
-  before: dennis('휴게동은 마당 건너편이에요. 불은 켜져 있을 거예요.', "Break building's across the yard. Lights should be on."),
-  press: dennis('근무표는 벽에 있어요, 형사님.', "Roster's on the wall, Detective."),
-  leave: dennis('운전 조심하세요. 다들 졸린 시간이에요.', "Drive safe. Everybody's half asleep this time of day."),
+  before: dennis('휴게동은 마당 건너편이에요. 불은 켜져 있을 거예요.', "Break building's across the yard. Lights should be on.", DENNIS_15),
+  press: dennis('근무표는 벽에 있어요, 형사님.', "Roster's on the wall, Detective.", DENNIS_16),
+  leave: dennis('운전 조심하세요. 다들 졸린 시간이에요.', "Drive safe. Everybody's half asleep this time of day.", DENNIS_17),
 };
 /** Scene 6: on the way to the car. */
 export const AFTER: Record<Choice, Line> = {

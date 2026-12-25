@@ -372,11 +372,13 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.byHit.clear();
     this.focused = null;
     this.hud.setPrompt(null);
-    this.act = await make(this.st);
+    const next = await make(this.st);
     // the sawmill is not in the world while he is at the station: put up now, in the dark of the drive
-    const far = this.act.spawn().zone === 'sawmill' && !this.world.sawmillDoors.length;
+    const far = next.spawn().zone === 'sawmill' && !this.world.sawmillDoors.length;
     if (far) await this.world.addSawmill();
     if (this.disposed) return;
+    // the new ACT takes over only here: the frames drawn while the sawmill goes up must not reach one not set up yet
+    this.act = next;
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();

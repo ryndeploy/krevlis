@@ -11,7 +11,7 @@ import { ACT02_EVIDENCE } from '../act02/data';
 import type { TenementZoneOpts } from '../../../world/tenement/zone';
 import type { Act, ChapterHost, Spawn } from '../chapter';
 import { NOAH, type MillScene } from '../../../world/millScene';
-import { ACT03_EVIDENCE, ACT03_STEPS, AFTER, AGAIN, ASK, ASK_FORMS, ASK_LOG, CHOICE, CHOICE_KEY, CHOICE_REPLY, CLOCK, MEET, MEET_SIT, NAMES, NOAH_LINES, OBJ, THOUGHT, type Act03Step, type Choice } from './data';
+import { ACT03_EVIDENCE, ACT03_STEPS, AFTER, AGAIN, ASK, ASK_FORMS, ASK_LOG, CHOICE, CHOICE_KEY, CHOICE_REPLY, CLOCK, MEET, MEET_SIT, NAME, NAMES, NOAH_LINES, OBJ, THOUGHT, type Act03Step, type Choice } from './data';
 
 /** Nathan's phone, CHAPTER 01: the memo with the locker's number. */
 const MEMO = 'note:note-codes';
@@ -53,6 +53,7 @@ export class Act03 implements Act {
     host.setWeather(playWeather(this.st));
     const mill = this.mill;
     mill.dennis.pose(this.step === 'start' ? 'stand' : 'sit');
+    mill.dennis.lips = () => host.dialogue.lips(NAME.dennis);
     if (this.step !== 'start') Object.assign(this.guard, NAMES.dennis);
     if (this.step === 'locker_open' || this.step === 'noah_done' || this.step === 'asked') mill.locker.open(true);
     this.showNoah(this.step === 'locker_open');

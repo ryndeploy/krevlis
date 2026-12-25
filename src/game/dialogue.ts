@@ -1,5 +1,6 @@
 import { audio, type VoiceKind } from '../systems/audio';
 import type { Hud, Speaker } from './hud';
+import { lipsFromClip, lipsFromText, SHUT, type Lips, type LipTrack } from './lips';
 import { tr, type Tx } from './text';
 
 export interface Line {
@@ -48,7 +49,16 @@ export class Dialogue {
    */
   private clip: { buf: AudioBuffer; kind: VoiceKind; startedAt: number; offset: number; restart: () => void } | null = null;
 
+  /** Whose line is being said now, and the mouth that goes with it. */
+  private mouth: { name: string; track: LipTrack; at: () => number } | null = null;
+
   constructor(private hud: Hud) {}
+
+  /** The mouth of the one called `name` (the line's name): shut while someone else speaks, or nobody. */
+  lips(name: Tx): Lips {
+    const m = this.mouth;
+    return m && !this.paused && m.name === name.en ? m.track(m.at()) : SHUT;
+  }
 
   /** Resolves true when every line was played, false when the sequence was replaced or cancelled. */
   async play(lines: Line[]): Promise<boolean> {
@@ -86,6 +96,7 @@ export class Dialogue {
       if (my !== this.token) return false;
       this.stopVoice();
       this.clip = null;
+      this.mouth = null;
       const who = line.name ? tr(line.name) : '';
       if (buf && clipKind) {
         // a recorded line: its subtitle is up exactly while it is heard, from the first word to the last (the audio's
@@ -115,6 +126,7 @@ export class Dialogue {
             },
           };
           this.clip = clip;
+          if (line.name) this.mouth = { name: line.name.en, track: lipsFromClip(buf), at: () => (clip.startedAt ? clip.offset + (performance.now() - clip.startedAt) / 1000 : -1) };
           this.skipNow = () => {
             this.stopVoice();
             this.stopVoice = () => {};
@@ -123,6 +135,7 @@ export class Dialogue {
           clip.restart();
         });
         this.clip = null;
+        this.mouth = null;
         this.skipNow = () => {};
         continue;
       }
@@ -130,6 +143,7 @@ export class Dialogue {
       const dur = line.dur ?? Math.min(4.5, Math.max(1.6, 0.8 + text.length * (text.match(/[가-힣]/) ? 0.07 : 0.035)));
       this.hud.showLine(line.who, who, text);
       this.stopVoice = kind ? audio.voiceLine(kind, Math.max(1, dur - 0.6)) : () => {};
+      if (line.name) this.mouth = { name: line.name.en, track: lipsFromText(line.text, dur), at: () => dur - (this.timer.endsAt - performance.now()) / 1000 };
       await new Promise<void>((resolve) => {
         this.timer = { id: window.setTimeout(resolve, dur * 1000), endsAt: performance.now() + dur * 1000, left: 0, resolve, kind };
         this.skipNow = () => {
@@ -138,6 +152,7 @@ export class Dialogue {
         };
       });
       this.skipNow = () => {};
+      if (my === this.token) this.mouth = null;
     }
     if (my !== this.token) return false;
     this.stopVoice();
@@ -192,6 +207,7 @@ export class Dialogue {
   cancel(): void {
     this.token++;
     this.skip();
+    this.mouth = null;
     this.hud.hideLine();
     this.busy = false;
     this.talking = false;

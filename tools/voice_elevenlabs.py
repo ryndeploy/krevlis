@@ -38,9 +38,10 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     'helena': ('xlicDQTKpL4FQEp0IehJ', 'Autumn - Velvet Authority'),  # alto ~139 Hz, far under Ellis
     'maya': ('Gm4V1CcdBcNIc6ixcwHO', 'Clara - mid-to-late twenties'),  # 룡 2026-12-20 (was Elaris J0KADMibqki6Kui5EyUc, too young; maya_01/02)
     'dispatch': ('nT0iFgnNRhAZul92NzCs', 'Ben - Calm, Professional'),  # ~144 Hz, only ever on the radio
+    'dennis': ('ddInHvnsYt4CIfy3fYLV', 'Jason'),  # the mill's night guard, warm and worn, ~119 Hz; picked by 룡 out of four, 2026-12-25
 }
 LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
-        'guard': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7}
+        'guard': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5}
 # Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
 # boxy middle and a very short slap off the glass.
 ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22'}
@@ -147,6 +148,24 @@ LINES = {
     'aaron_32': "[tired] Just a voice. Could be anyone's.",
     'aaron_33': '[quietly] [hesitant] For a second it sounded like me.',
     'ellis_26': '[matter of fact] What you sent me is with David. Ward wants the full write-up before the briefing.',
+    # CHAPTER 02 ACT 03, Dennis Holt (src/chapters/ch02/act03/data.ts, 2026-12-25): one take each via the ElevenLabs MCP
+    'dennis_01': "[tired] [polite] Visitors start at eight. [surprised] Oh. A badge. [quietly] That's different.",
+    'dennis_02': "[quietly] Homicide. [worried] [hesitant] …Tell me he's just hurt.",
+    'dennis_03': "[stunned] [quietly] …I'm going to sit down with this coffee. That's not a standing-up kind of thing.",
+    'dennis_04': "[softly] Three years. [sad, remembering] Sometimes we'd get breakfast at Ruby's after. He only ever ordered the eggs.",
+    'dennis_05': "[tired] Roster's on the wall. Lockers are in the break building, across the yard. [apologetic] I can't leave the booth.",
+    'dennis_06': "[tired] That was Ray's night. Ray Delgado. His kid had a fever, so Nathan took it.",
+    'dennis_07': "[tired] Next Tuesday off. Don't know why. [softly] He hardly ever asked for anything, so nobody made a thing of it.",
+    'dennis_08': "[matter of fact] Home. He's off today. [softly] With the kid, I'd guess.",
+    'dennis_09': "[hesitant] Well, I was. [evasive, forced lightness] Mill's still here, isn't it?",
+    'dennis_10': "[surprised] [quietly] …Days? [hurt] He never said a word to me.",
+    'dennis_11': "[evasive] [tired] Four in the morning with frozen fingers, I can't read my own.",
+    'dennis_12': "[tense] Detective. [quietly, holding it together] I found out this morning my friend is dead.",
+    'dennis_13': "[tense] [nervous] It's what the roster says. [firmly] That's all I've got.",
+    'dennis_14': "[softly] …Yeah. [sad] He was a good guy. [quietly] Write that part down.",
+    'dennis_15': "[tired] Break building's across the yard. Lights should be on.",
+    'dennis_16': "[coldly] [tired] Roster's on the wall, Detective.",
+    'dennis_17': "[softly] [tired] Drive safe. Everybody's half asleep this time of day.",
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at

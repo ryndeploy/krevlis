@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import FIGURE_SIT from '../assets/figure/sit_soft.png';
 import { loadAssets, loadModel } from '../game/assets';
 import type { LevelBuilder } from '../game/level';
+import type { Lips } from '../game/lips';
 
 /**
  * CHAPTER 02 · ACT 03's own things at the sawmill: Dennis Holt in the guard booth, Noah on the break building's bench,
@@ -21,6 +22,10 @@ export class Person {
   readonly ready: Promise<void>;
   talk = false;
   look: THREE.Vector3 | null = null;
+  /** The mouth as they speak (Dialogue.lips), asked every frame. */
+  lips: (() => Lips) | null = null;
+  private readonly mouths: THREE.Mesh[] = [];
+  private readonly mouth: Lips = { open: 0, round: 0 };
   private body: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private acts: Record<string, THREE.AnimationAction> = {};
@@ -44,6 +49,14 @@ export class Person {
           if (/Head$/.test(o.name)) this.head = o;
           const m = o as THREE.SkinnedMesh;
           if (!m.isMesh) return;
+          if (m.morphTargetDictionary?.open !== undefined) this.mouths.push(m);
+          // the reach used to leave out what is off screen is measured once, as they stand: room is left for sitting down,
+          // or the eyes and the hair are gone from close by
+          const sk = m as THREE.SkinnedMesh;
+          if (sk.isSkinnedMesh) {
+            sk.computeBoundingSphere();
+            sk.boundingSphere!.radius += 0.8;
+          }
           m.castShadow = L.castShadows;
           m.receiveShadow = true;
           m.userData.noRay = true; // what one points at is the act's plain box
@@ -52,6 +65,14 @@ export class Person {
             if (seen.has(mat)) continue;
             seen.add(mat);
             L.track(mat);
+            // hair is thin cards that carry the head's own round normals: seen from behind they must not be turned over, or they go black
+            if (/ hair( cap)?$/i.test(mat.name)) {
+              m.receiveShadow = false; // nor do the cards' shadows on each other: black chips
+              mat.onBeforeCompile = (sh) => {
+                sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );');
+              };
+              mat.customProgramCacheKey = () => 'hair-cards';
+            }
             for (const v of Object.values(mat)) if (v instanceof THREE.Texture) L.track(v);
           }
         });
@@ -105,7 +126,20 @@ export class Person {
     else if (this.now === 'sitTalk' && !this.talk) this.go('sit', 0.7);
     this.mixer.update(dt);
     this.turn = THREE.MathUtils.clamp(this.turn + (this.look && this.talk ? 1.8 : -1.8) * dt, 0, 1);
+    this.speak(dt);
     if (this.turn > 0 && this.look && this.head && this.neck) this.face(this.look, ease(this.turn));
+  }
+
+  /** Jaw and lips go after the sound, with a little weight of their own. */
+  private speak(dt: number): void {
+    if (!this.lips || !this.mouths.length) return;
+    const to = this.lips();
+    const k = 1 - Math.exp(-dt * 24);
+    for (const id of ['open', 'round'] as const) {
+      this.mouth[id] += (to[id] - this.mouth[id]) * k;
+      if (this.mouth[id] < 0.004 && !to[id]) this.mouth[id] = 0;
+      for (const m of this.mouths) m.morphTargetInfluences![m.morphTargetDictionary![id]] = this.mouth[id];
+    }
   }
 
   private readonly q = new THREE.Quaternion();
