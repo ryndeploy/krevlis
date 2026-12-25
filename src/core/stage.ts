@@ -96,6 +96,9 @@ function gateOutsideInput(): void {
     if (document.pointerLockElement) return;
     const m = e as MouseEvent;
     if (typeof m.clientX !== 'number') return;
+    // a click made by a key (the game's own el.click(), Enter on a focused button) carries no position: it says (0, 0),
+    // which is outside the picture in nearly every window. Held back, Q could not hang up a call (2026-12-25)
+    if (e.type === 'click' && m.detail === 0) return;
     const ok = inFrame(m.clientX, m.clientY);
     if (e.type === 'mousemove' || e.type === 'pointermove') {
       if (inside && !ok) window.dispatchEvent(new Event(FRAME_LEAVE));

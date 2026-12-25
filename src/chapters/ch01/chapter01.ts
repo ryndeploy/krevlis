@@ -1064,8 +1064,14 @@ export class Chapter01 implements Layer {
     const c = this.caller(who)!;
     this.call.connect(c, outgoing);
     let cut = false;
+    // once the caller's last line is up, what they called to say is said: hanging up from there on is a finished call.
+    // (2026-12-25, player report: hanging up on David's "check the recorder" left the recorder closed)
+    const lastSaid = lines.map((l) => l.who === 'phone').lastIndexOf(true);
+    let said = false;
+    let ended = false;
     this.call.onEnd = () => {
-      cut = true;
+      ended = true;
+      cut = !said;
       this.dialogue.cancel();
     };
     // the call stays on the phone's screen (timer, controls, end button); the phone comes up if it is not out
@@ -1080,10 +1086,10 @@ export class Chapter01 implements Layer {
       () => this.call.seconds,
       () => this.call.end(),
     );
-    await this.say(lines);
+    await this.dialogue.play(lines, (i) => (said ||= i >= lastSaid));
     // the lines are over but the line stays open: the player hangs up (the end button, Q), as on a real phone.
     // Hanging up from here on counts as a finished call, not a cut one.
-    if (!cut && !this.disposed && this.call.state === 'line') {
+    if (!ended && !this.disposed && this.call.state === 'line') {
       await new Promise<void>((done) => (this.call.onEnd = () => done()));
     }
     const dur = this.call.seconds;
