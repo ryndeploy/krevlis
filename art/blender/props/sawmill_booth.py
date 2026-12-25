@@ -2,7 +2,7 @@
 KREVLIS — Gravehill Sawmill, inside the guard booth (step ③; design: 구조도 설계안, 제분소): one GLB,
 public/assets/models/sawmill_booth.glb, in the site's own coordinates (src/world/sawmill.ts), so it is placed at 0,0,0.
   the desk under the east window with the gate log, a visitors' clipboard, a lamp (its light is step ⑥), a radio charger,
-  a mug, a flask, and the monitors of CHAPTER 01's photo "경비실 · 새벽 3시": 1 and 2 stacked, 3 beside them, off;
+  a mug (the flask is in Dennis's hand: dennis.glb), and the monitors of CHAPTER 01's photo "경비실 · 새벽 3시": 1 and 2 stacked, 3 beside them, off;
   the shift roster on the west wall, an oil heater under the south wall, the key board on the north wall, a small table
   for the phone (desk_phone.glb stands on it).
 Room inside the walls: x 2.07..5.93, z 1.57..4.43. +x is west, +z north.
@@ -175,10 +175,6 @@ cyl((2.285, TOP + 0.24, 3.32), (2.285, TOP + 0.265, 3.32), 0.008, black, 8)
 o = smooth_cyl((2.44, TOP, 3.06), (2.44, TOP + 0.095, 3.06), 0.041, white, 20, 0.004)
 cyl((2.44, TOP + 0.094, 3.06), (2.44, TOP + 0.0958, 3.06), 0.035, black, 20)
 ring((2.44, TOP + 0.05, 3.012), 0.026, 0.005, white, 12, 'x')
-# the flask
-smooth_cyl((2.34, TOP, 2.84), (2.34, TOP + 0.215, 2.84), 0.047, metal, 24, 0.006)
-smooth_cyl((2.34, TOP + 0.215, 2.84), (2.34, TOP + 0.232, 2.84), 0.040, black, 24, 0.003)
-smooth_cyl((2.34, TOP + 0.232, 2.84), (2.34, TOP + 0.295, 2.84), 0.043, metal, 24, 0.008)
 # the gate log: an open book, its right page written on; a pen across it
 for s, px in ((1, None), (-1, (704, 384, 1024, 784))):  # the sitter's left hand is north
     z0, z1 = (2.50, 2.50 + 0.215 * s)

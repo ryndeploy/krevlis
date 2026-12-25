@@ -29,6 +29,7 @@ export interface StationDoor extends SwingDoor {
   press: number;
 }
 import { loadAssets } from '../game/assets';
+import type { MillScene } from './millScene';
 import { buildSawmill } from './sawmill';
 import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
@@ -95,6 +96,8 @@ export interface World {
   stationDoors: StationDoor[];
   /** The sawmill's doors (their anchors are `door:<id>` too), and the hand on one: false when it is locked. */
   sawmillDoors: StationDoor[];
+  /** ACT 03's people and Nathan's locker (null while the sawmill is not built). */
+  mill: MillScene | null;
   useSawmillDoor(d: StationDoor): boolean;
   /** Builds the sawmill if this world has none yet (the drive there from ACT 02); resolves when its models are in. */
   addSawmill(): Promise<void>;
@@ -2346,6 +2349,9 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     stationDoors: station.doors,
     get sawmillDoors() {
       return sawmill?.doors ?? [];
+    },
+    get mill() {
+      return sawmill?.scene ?? null;
     },
     async addSawmill() {
       if (!sawmill) {

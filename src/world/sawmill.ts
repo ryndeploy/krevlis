@@ -18,6 +18,7 @@ import { StillShadows } from '../render/lighter';
 import type { Quality } from '../systems/settings';
 import { buildSedan } from './cars';
 import { canvasTex, keepOut, rng, sign, sleet, snow, texAniso } from './kit';
+import { buildMillScene, DENNIS, type MillScene } from './millScene';
 import { SnowCaps } from './snowCap';
 import { swingDoors } from './tenement/build';
 import type { StationDoor, Zone } from './world';
@@ -69,6 +70,8 @@ type Hole = [a: number, b: number, y0: number, y1: number];
 export interface SawmillBuild {
   zone: Zone;
   doors: StationDoor[];
+  /** ACT 03's people and Nathan's locker. */
+  scene: MillScene;
   /** Its Blender models are in. */
   ready: Promise<unknown>;
   setWeather(w: Weather): void;
@@ -92,6 +95,8 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
   const concrete = L.mat({ color: 0x74766f, roughness: 0.95 });
   const glass = L.mat({ color: 0x9fb0b4, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.25, depthWrite: false });
   const caps = new SnowCaps(19);
+  /** The break building's two fluorescents. */
+  const cold: { f: THREE.PointLight; glow: THREE.MeshBasicMaterial }[] = [];
 
   const solid = (x0: number, x1: number, z0: number, z1: number, yMin = 0, yMax = 3) => L.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, yMin, yMax });
   /** A box along a wall: `u` along it, `n` off its middle. */
@@ -327,14 +332,17 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     L.box([6.2, 2.1, 4.6], [6.32, 2.22, 4.86], L.mat({ color: 0xa9aaa4, roughness: 0.5 }));
     // inside (step ③): art/blender/props/sawmill_booth.py, in the site's own coordinates; the station's chair and phone
     place('sawmill_booth.glb', 0, 0, 0, 0);
-    place('chair_office.glb', 3.46, 0.012, 2.72, -Math.PI / 2 - 0.35);
+    // turned to the door: Dennis Holt's (millScene.ts)
+    place('chair_office.glb', DENNIS.chair.x, 0.012, DENNIS.chair.z, Math.atan2(DENNIS.dir.x, DENNIS.dir.z));
     place('desk_phone.glb', 5.72, 0.725, 4.17, Math.PI / 2);
     solid(2.07, 3.05, 1.75, 4.43, 0, 1.6); // the desk
-    solid(3.24, 3.7, 2.5, 2.94, 0, 1.05); // the chair
+    solid(3.2, 4.1, 2.45, 3.25, 0, 1.75); // the chair, and Dennis on it or before it
     solid(5.27, 5.93, 1.57, 1.8, 0, 0.65); // the heater
     solid(5.48, 5.93, 3.84, 4.43, 0, 0.9); // the phone's table
     anchors.roster = L.proxy([5.88, 1.55, 2.85], [0.1, 0.9, 1.5]);
     anchors.gatelog = L.proxy([2.75, 0.8, 2.5], [0.36, 0.1, 0.48]);
+    anchors.dennis = L.proxy([3.68, 0.88, 2.93], [0.62, 1.72, 0.62]);
+    anchors.keys = L.proxy([3.08, 1.59, 4.37], [0.66, 0.56, 0.1]);
     // the desk lamp over the log, and the ceiling's tube (warm: the design's 책상 스탠드 + 천장등)
     L.box([3.44, 2.41, 2.95], [4.56, 2.43, 3.05], L.track(new THREE.MeshBasicMaterial({ color: 0xffe3b4 })), { shadow: false }).userData.noRay = true;
     const tube = new THREE.PointLight(0xffc680, 9, 5, 1.5);
@@ -375,10 +383,11 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     L.box([tx0, 0.012, tz0 + t], [tx0 + t, 1.41, 17.57], tiled, { shadow: false });
     L.box([tx0, 0.012, 18.43], [tx0 + t, 1.41, tz1 - t], tiled, { shadow: false });
     // inside (step ④): art/blender/props/sawmill_break.py, in the site's own coordinates. Nathan's locker is its node
-    // DOOR_NATHAN (hinge at x 9, opens to the room); how it opens, and Noah's place before the lockers (x 7.6, z 18.4),
-    // belong to ACT 03
+    // DOOR_NATHAN (hinge at x 9, opens to the room): millScene.ts moves it
     place('sawmill_break.glb', 0, 0, 0, 0);
     solid(5.5, 12.5, 19.5, 19.93, 0, 2.2); // the lockers
+    anchors.locker = L.proxy([8.75, 1.05, 19.49], [0.48, 1.7, 0.08]);
+    anchors.forms = L.proxy([8.75, 1.67, 19.8], [0.48, 0.2, 0.2]);
     solid(6.5, 11.5, 17.3, 17.7, 0, 0.46); // the bench
     solid(5.07, 5.62, 14.07, 15.32, 0, 1.35); // the coffee corner
     solid(5.13, 5.47, 15.43, 15.77, 0, 0.55); // its bin
@@ -393,7 +402,8 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     solid(14.13, 14.39, 19.61, 19.87, 0, 0.36); // the towels' bin
     // two cold fluorescents; the shadows are the east one's (over the lockers and the bench)
     for (const x of [7.6, 11.4]) {
-      for (const z of [16.155, 16.245]) L.box([x - 0.57, 2.558, z - 0.014], [x + 0.57, 2.566, z + 0.014], L.track(new THREE.MeshBasicMaterial({ color: 0xe9f4ff })), { shadow: false }).userData.noRay = true;
+      const glow = L.track(new THREE.MeshBasicMaterial({ color: 0xe9f4ff }));
+      for (const z of [16.155, 16.245]) L.box([x - 0.57, 2.558, z - 0.014], [x + 0.57, 2.566, z + 0.014], glow, { shadow: false }).userData.noRay = true;
       const f = new THREE.PointLight(0xd6e6f5, 17, 9, 1.4);
       f.position.set(x, 2.45, 16.2);
       if (x < 9 && quality !== 'low') {
@@ -405,6 +415,7 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
         f.shadow.camera.far = 7.5;
         f.shadow.radius = 3;
       }
+      cold.push({ f, glow });
       L.root.add(f);
     }
     board('EMPLOYEES ONLY', 1.5, 0.24, 9, 2.4, 14 - T / 2 - 0.012, { bg: '#d2cdba', fg: '#26231d' });
@@ -645,18 +656,37 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
   };
 
   mergeLevel(L.root, [car.g, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
+  const scene03 = buildMillScene(L, models);
+  // the locker is two files: its door in the break building's, the padlock and the forms in its own
+  const ready = Promise.all(models).then(() => {
+    scene03.locker.bind(L.root);
+    scene03.locker.door?.attach(L.root.getObjectByName('ANIM_LOCK')!);
+  });
+  let lampsAt = 1;
   let still: StillShadows | null = null;
   const zone: Zone = {
     id: 'sawmill',
     L,
     floorAt: null,
     anchors,
-    people: {},
+    people: { dennis: scene03.dennis.group },
     bg: 0x949da1,
     fog: 0x949da1,
     fogDensity: 0.022,
-    update(dt, _t, eye) {
-      const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0));
+    update(dt, t, eye) {
+      const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0)) || scene03.locker.moving;
+      scene03.locker.update(dt);
+      scene03.dennis.update(dt);
+      scene03.noah.update(eye);
+      if (lampsAt !== scene03.lamps) {
+        const go = scene03.lamps - lampsAt;
+        lampsAt = Math.abs(go) < 0.01 ? scene03.lamps : lampsAt + go * Math.min(1, dt * 2.5);
+        const k = lampsAt === scene03.lamps ? lampsAt : lampsAt * (Math.sin(t * 47) * Math.sin(t * 31) > 0.35 ? 0.55 : 1);
+        for (const c of cold) {
+          c.f.intensity = 17 * k;
+          c.glow.color.setHex(0xe9f4ff).multiplyScalar(0.15 + 0.85 * k);
+        }
+      }
       swingDoors(doors, dt);
       (still ??= new StillShadows(L.root)).update(dt, swinging);
       // a hemisphere light goes through roofs: under one, his eye gets used to the room's own lamps
@@ -675,5 +705,5 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
     },
   };
   setWeather('snow');
-  return { zone, doors, ready: Promise.all(models), setWeather };
+  return { zone, doors, scene: scene03, ready, setWeather };
 }

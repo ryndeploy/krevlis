@@ -48,7 +48,7 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
         ? [
             '에런 밀러의 머리 · 옷 — Tripo로 제작',
             '에런 밀러의 손 · 뼈대 — Epic Games MetaHuman (Unreal Engine EULA)',
-            '경찰서 경사의 얼굴 · 몸 — Epic Games MetaHuman (Unreal Engine EULA)',
+            '경찰서 경사 · 제분소 경비원의 얼굴 · 몸 — Epic Games MetaHuman (Unreal Engine EULA)',
             '동작 — Adobe Mixamo',
             'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
             'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',
@@ -57,7 +57,7 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
         : [
             'Aaron Miller’s head · clothes — made with Tripo',
             'Aaron Miller’s hands · skeleton — Epic Games MetaHuman (Unreal Engine EULA)',
-            'The desk sergeant’s face · body — Epic Games MetaHuman (Unreal Engine EULA)',
+            'The desk sergeant’s and the mill guard’s face · body — Epic Games MetaHuman (Unreal Engine EULA)',
             'Motion — Adobe Mixamo',
             'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
             'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',
