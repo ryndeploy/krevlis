@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import FIGURE_SIT from '../assets/figure/sit.png';
+import FIGURE_SIT from '../assets/figure/sit_soft.png';
 import { loadAssets, loadModel } from '../game/assets';
 import type { LevelBuilder } from '../game/level';
 
@@ -214,51 +213,126 @@ export class Locker {
   }
 }
 
+/** His limbs and lap as he sits, in metres from the middle of the seat: a line from a to b (its thickness last). */
+const LIMBS: [number, number, number, number][][] = [
+  ...[-1, 1].flatMap((s): [number, number, number, number][][] => [
+    [[s * 0.1, 0.55, 0.02, 0.1], [s * 0.15, 0.525, 0.42, 0.082]], // thigh
+    [[s * 0.15, 0.525, 0.42, 0.082], [s * 0.155, 0.1, 0.4, 0.066]], // shin
+    [[s * 0.155, 0.06, 0.39, 0.06], [s * 0.165, 0.05, 0.56, 0.05]], // shoe
+    [[s * 0.215, 0.7, 0.03, 0.06], [s * 0.14, 0.58, 0.33, 0.044]], // forearm, the hand on the knee
+  ]),
+  [[-0.13, 0.54, 0.16, 0.1], [0.13, 0.54, 0.16, 0.1]], // the coat over the lap
+  [[-0.11, 0.64, 0.04, 0.12], [0.11, 0.64, 0.04, 0.12]], // the belly, so that no hand or thigh stands out alone before it
+];
+
+/** Noah's look: see Silhouette. SOLID: how much of the room his darkest part hides. */
+const STIR = `
+    uniform float uShow; uniform float uTime;
+    float stir(vec3 w) {
+      return sin(w.y * 17.0 - uTime * 0.9 + sin(w.x * 13.0 + uTime * 0.5) * 1.6) * sin(w.y * 7.0 + w.x * 9.0 + uTime * 0.6);
+    }
+    const float SOLID = 0.82;
+    #define N ${LIMBS.length}
+    uniform vec4 uA[N]; uniform vec4 uB[N];
+    /** How black the limbs are along a look (in their own space), and how far along it they are. */
+    float limbs(vec3 from, vec3 d, float s, out float deep) {
+      float near = 1e3; deep = 0.0;
+      for (int i = 0; i < N; i++) {
+        vec3 e = uB[i].xyz - uA[i].xyz; vec3 r = from - uA[i].xyz;
+        float ee = dot(e, e); float de = dot(d, e); float dr = dot(d, r); float er = dot(e, r);
+        float k = clamp((er - de * dr) / max(ee - de * de, 1e-6), 0.0, 1.0);
+        float t = k * de - dr;
+        float gap = length(r + d * t - e * k) - mix(uA[i].w, uB[i].w, k);
+        if (gap < near) { near = gap; deep = t; }
+      }
+      return 1.0 - smoothstep(-0.03, 0.03, near + s * 0.005);
+    }`;
+
+/** Head and trunk: the drawing. */
+const TRUNK = {
+  vertexShader: `
+    varying vec2 vUv; varying vec3 vW;
+    void main() {
+      vUv = uv;
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vW = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `${STIR}
+    uniform sampler2D uMap; uniform mat4 uLegs; varying vec2 vUv; varying vec3 vW;
+    void main() {
+      float s = stir(vW);
+      float a = texture2D(uMap, vUv + vec2(s * 0.006, 0.0)).a;
+      a *= smoothstep(0.45, 0.54, vW.y); // no straight cut along the seat: the lap takes over there
+      a = clamp(a + s * 0.64 * a * (1.0 - a), 0.0, 1.0);
+      // where the limbs are laid over it too, only what they leave wanting: together no blacker than the blacker one
+      vec3 from = (uLegs * vec4(cameraPosition, 1.0)).xyz; float deep;
+      vec3 d = normalize((uLegs * vec4(vW, 1.0)).xyz - from);
+      limbs(from, d, 0.0, deep);
+      float l = limbs(from, d, stir(cameraPosition + normalize(vW - cameraPosition) * deep), deep) * SOLID * uShow;
+      a *= SOLID * uShow;
+      gl_FragColor = vec4(0.0, 0.0, 0.0, max(0.0, (a - l) / (1.0 - l)));
+    }`,
+};
+
+/**
+ * The limbs, all in one: for each point on the screen the look passes some way from the nearest limb's skin, and that
+ * way alone says how black it is. So only the outline of the whole thins out, never a knee within it.
+ */
+const LAP = {
+  vertexShader: `
+    varying vec3 vFrom; varying vec3 vAt;
+    void main() {
+      vFrom = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+      vAt = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `${STIR}
+    uniform mat4 modelMatrix; uniform mat4 projectionMatrix;
+    varying vec3 vFrom; varying vec3 vAt;
+    void main() {
+      vec3 d = normalize(vAt - vFrom);
+      float deep;
+      limbs(vFrom, d, 0.0, deep);
+      float a = limbs(vFrom, d, stir((modelMatrix * vec4(vFrom + d * deep, 1.0)).xyz), deep);
+      if (a < 0.004) discard;
+      vec4 w = modelMatrix * vec4(vFrom + d * deep, 1.0);
+      vec4 c = projectionMatrix * viewMatrix * w;
+      gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0); // behind the bench where the limb is, not where its box is
+      gl_FragColor = vec4(0.0, 0.0, 0.0, a * SOLID * uShow);
+    }`,
+};
+
 /**
  * Noah, sitting: a black shape and nothing more, as in CHAPTER 01 (룡 2026-12-25: he is an illusion; no face, no person's
  * model). A flat drawing alone stood before the bench like a cut-out, so only head and trunk are flat: they rise from the
  * middle of the seat and turn to whoever looks; the lap, legs and forearms come forward from there, over the bench's edge
- * and down to the floor, just as black. No shadow, and in nobody's way.
+ * and down to the floor. No shadow, and in nobody's way. The room shows through him a little, more towards his
+ * outline, which stirs; he keeps the build he had (룡: see-through, not thinner).
  */
 export class Silhouette {
   readonly group = new THREE.Group();
   private readonly trunk: THREE.Mesh;
   private readonly legs: THREE.Mesh;
-  private readonly mats: THREE.MeshBasicMaterial[];
+  private readonly show = { value: 1 };
+  private readonly time = { value: 0 };
+  private readonly toLegs = { value: new THREE.Matrix4() };
 
   constructor(L: LevelBuilder, x: number, z: number) {
     const [W, H, SEAT] = [0.867, 1.36, 0.45];
-    const map = L.track(new THREE.TextureLoader().load(FIGURE_SIT));
-    const drawn = L.track(new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, alphaTest: 0.05, fog: false }));
-    const plain = L.track(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, fog: false }));
-    this.mats = [drawn, plain];
+    const uMap = { value: L.track(new THREE.TextureLoader().load(FIGURE_SIT)) };
+    const look = { transparent: true, depthWrite: false };
+    const end = (k: number) => ({ value: LIMBS.map((l) => new THREE.Vector4(...l[k])) });
+    const both = { uShow: this.show, uTime: this.time, uA: end(0), uB: end(1) };
     // the drawing from the seat up
     const card = L.track(new THREE.PlaneGeometry(W, H - SEAT));
     const uv = card.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, SEAT / H + uv.getY(i) * (1 - SEAT / H));
-    this.trunk = new THREE.Mesh(card, drawn);
+    this.trunk = new THREE.Mesh(card, L.track(new THREE.ShaderMaterial({ ...TRUNK, ...look, uniforms: { ...both, uMap, uLegs: this.toLegs } })));
     this.trunk.position.y = (H + SEAT) / 2;
-    const parts: THREE.BufferGeometry[] = [];
-    const ball = (px: number, py: number, pz: number, sx: number, sy: number, sz: number) => parts.push(new THREE.SphereGeometry(1, 16, 12).scale(sx, sy, sz).translate(px, py, pz));
-    const limb = (a: [number, number, number], ra: number, b: [number, number, number], rb: number) => {
-      const from = new THREE.Vector3(...a);
-      const to = new THREE.Vector3(...b);
-      const g = new THREE.CylinderGeometry(rb, ra, from.distanceTo(to), 14, 1);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
-      parts.push(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
-      ball(...a, ra, ra, ra);
-      ball(...b, rb, rb, rb);
-    };
-    for (const s of [-1, 1]) {
-      limb([s * 0.1, 0.545, 0.02], 0.092, [s * 0.15, 0.53, 0.43], 0.072); // thigh
-      limb([s * 0.15, 0.51, 0.43], 0.068, [s * 0.155, 0.1, 0.4], 0.046); // shin
-      ball(s * 0.16, 0.05, 0.47, 0.05, 0.048, 0.135); // shoe
-      limb([s * 0.215, 0.7, 0.03], 0.056, [s * 0.145, 0.625, 0.36], 0.04); // forearm, the hand on the knee
-    }
-    ball(0, 0.53, 0.12, 0.235, 0.085, 0.24); // the coat over the lap
-    const body = L.track(mergeGeometries(parts)!);
-    for (const g of parts) g.dispose();
-    this.legs = new THREE.Mesh(body, plain);
+    // the room his limbs take up; what is in it is worked out in the shader
+    const box = L.track(new THREE.BoxGeometry(0.62, 0.82, 0.84).translate(0, 0.4, 0.24));
+    this.legs = new THREE.Mesh(box, L.track(new THREE.ShaderMaterial({ ...LAP, ...look, uniforms: both })));
     for (const m of [this.trunk, this.legs]) m.userData.noRay = true;
     this.group.add(this.trunk, this.legs);
     this.group.position.set(x, 0, z);
@@ -266,16 +340,18 @@ export class Silhouette {
     L.root.add(this.group);
   }
 
-  update(eye: THREE.Vector3): void {
+  update(dt: number, eye: THREE.Vector3): void {
     if (!this.group.visible) return;
+    this.time.value += dt;
     const x = eye.x - this.group.position.x;
     const z = eye.z - this.group.position.z;
     const to = Math.atan2(x, z);
     this.trunk.rotation.y = to;
     this.legs.rotation.y = Math.max(-0.5, Math.min(0.5, to)); // the knees stay before the bench
+    this.legs.updateWorldMatrix(true, false);
+    this.toLegs.value.copy(this.legs.matrixWorld).invert();
     // walked up to, he thins out and is gone: nothing there to touch
-    const o = Math.min(1, Math.max(0, (Math.hypot(x, z) - 0.85) / 0.45));
-    for (const m of this.mats) m.opacity = o;
+    this.show.value = Math.min(1, Math.max(0, (Math.hypot(x, z) - 0.85) / 0.45));
   }
 }
 

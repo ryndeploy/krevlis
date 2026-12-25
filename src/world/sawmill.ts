@@ -677,7 +677,7 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
       const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0)) || scene03.locker.moving;
       scene03.locker.update(dt);
       scene03.dennis.update(dt);
-      scene03.noah.update(eye);
+      scene03.noah.update(dt, eye);
       if (lampsAt !== scene03.lamps) {
         const go = scene03.lamps - lampsAt;
         lampsAt = Math.abs(go) < 0.01 ? scene03.lamps : lampsAt + go * Math.min(1, dt * 2.5);
