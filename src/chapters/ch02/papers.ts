@@ -5,6 +5,7 @@ import type { GameState } from '../../systems/save';
 import { APPROACH_LOG } from '../ch01/approachData';
 import { SIGNOUT_ROW } from './act01/data';
 import { ACT02_EVIDENCE, CUSTODY } from './act02/data';
+import { ACT04_EVIDENCE, NOTEBOOK } from './act04/data';
 
 /**
  * The pictures of CHAPTER 02's paper evidence. Taken as each is filed, and made here for a save from before they had
@@ -28,6 +29,7 @@ export async function photographPapers(st: GameState, custodySign?: string): Pro
       const ev = ACT02_EVIDENCE[1];
       return { title: ev.name, sub: ev.place ?? ev.name, note: tr(ev.detail).split(/(?<=[.다])\s+(?=\S)/) };
     },
+    noise_log: () => ({ title: ACT04_EVIDENCE[0].name, sub: { ko: '306호 P. 오설리번', en: "306, P. O'Sullivan" }, note: NOTEBOOK.map((n) => tr(n)) }),
   };
   for (const [id, sheet] of Object.entries(sheets)) {
     if (!st.evidence.includes(id) || st.photos[id]) continue;

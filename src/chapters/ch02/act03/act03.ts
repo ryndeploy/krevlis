@@ -1,5 +1,3 @@
-import { applyI18n } from '../../../i18n';
-import { h as el } from '../../../core/stage';
 import { audio } from '../../../systems/audio';
 import { playWeather, type GameState } from '../../../systems/save';
 import type { Line } from '../../../game/dialogue';
@@ -9,20 +7,20 @@ import { EvidencePopup } from '../../../game/evidencePopup';
 import { ACT01_EVIDENCE } from '../act01/data';
 import { ACT02_EVIDENCE } from '../act02/data';
 import type { TenementZoneOpts } from '../../../world/tenement/zone';
-import type { Act, ChapterHost, Spawn } from '../chapter';
+import { turnTo, type Act, type ChapterHost, type Spawn } from '../chapter';
 import { NOAH, type MillScene } from '../../../world/millScene';
 import { ACT03_EVIDENCE, ACT03_STEPS, AFTER, AGAIN, ASK, ASK_FORMS, ASK_LOG, CHOICE, CHOICE_KEY, CHOICE_REPLY, CLOCK, MEET, MEET_SIT, NAME, NAMES, NOAH_LINES, OBJ, THOUGHT, type Act03Step, type Choice } from './data';
 
 /** Nathan's phone, CHAPTER 01: the memo with the locker's number. */
 const MEMO = 'note:note-codes';
 const LOCKER_CODE = [3, 3, 1, 7];
-const BOOTH: Spawn = { zone: 'sawmill', x: 4.72, z: 3.42, yaw: Math.atan2(1.04, 0.49) };
+const BOOTH: Spawn = { zone: 'sawmill', x: 4.88, z: 3.42, yaw: Math.atan2(1.04, 0.49) };
 const AT_LOCKER: Spawn = { zone: 'sawmill', x: 8.72, z: 18.7, yaw: Math.PI };
 
 /**
  * CHAPTER 02 · ACT 03 "THE VICTIM'S LIFE": the sawmill. Aaron gets out of the pool car, Dennis Holt in the guard
  * booth, the shift roster (E-21) and the gate log (E-22) there, Nathan's locker in the break building (E-23), Noah behind
- * him, back to Dennis with the question of the shift, and the car (the check-only card: ACT 04 is not built).
+ * him, back to Dennis with the question of the shift, and the car, back to the tenement (ACT 04).
  *
  * Steps: start → talked → roster_done → locker_open → noah_done → asked. A loaded game restarts at its step.
  */
@@ -132,22 +130,8 @@ export class Act03 implements Act {
     this.host.setObjective();
   }
 
-  /** Eases his view round to a point, over `ms`; and his feet to a spot, if one is given. */
-  private async turnTo(x: number, y: number, z: number, ms: number, to?: { x: number; z: number }): Promise<void> {
-    const p = this.host.player;
-    const from = { x: p.pos.x, z: p.pos.y, yaw: p.yaw, pitch: p.pitch };
-    const end = to ?? from;
-    const yaw = Math.atan2(end.x - x, end.z - z);
-    const pitch = Math.atan2(y - p.camera.position.y, Math.hypot(x - end.x, z - end.z));
-    const by = Math.atan2(Math.sin(yaw - from.yaw), Math.cos(yaw - from.yaw)); // the short way round
-    const n = Math.max(1, Math.round(ms / 16));
-    for (let i = 1; i <= n; i++) {
-      const k = (i / n) * (i / n) * (3 - (2 * i) / n);
-      p.yaw = from.yaw + by * k;
-      p.pitch = from.pitch + (pitch - from.pitch) * k;
-      p.pos.set(from.x + (end.x - from.x) * k, from.z + (end.z - from.z) * k);
-      await this.host.wait(16);
-    }
+  private turnTo(x: number, y: number, z: number, ms: number, to?: { x: number; z: number }): Promise<void> {
+    return turnTo(this.host, x, y, z, ms, to);
   }
 
   // ---------------------------------------------------------------- Dennis
@@ -328,48 +312,20 @@ export class Act03 implements Act {
     this.busy = false;
   }
 
-  /** The car again: nothing is built past here yet. */
+  /** The car again, and the drive back in the dark: from here on it is ACT 04 (act04.ts), which begins at the tenement. */
   private async leave(): Promise<void> {
     this.busy = true;
-    audio.carDoor();
-    await this.closingCard();
-    this.busy = false;
-  }
-
-  /** CHECK-ONLY (확인용): marks where the built story ends for now (ACT 04 is not built). Goes when CHAPTER 02 is bundled. */
-  private async closingCard(): Promise<void> {
     const h = this.host;
-    h.setDone(true);
-    audio.boom();
-    const root = el('div', { class: 'ch-end' }, [
-      el('div', { class: 'ch-end-label', i18n: 'end.act03.label' }),
-      el('div', { class: 'ch-end-title', i18n: 'end.act03.title' }),
-      el('div', { class: 'ch-end-rule' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act03.next' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act01.save' }),
-      el('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' }),
-    ]);
-    applyI18n(root);
-    h.stage.append(root);
-    requestAnimationFrame(() => root.classList.add('is-on'));
-    await new Promise<void>((done) => {
-      const finish = () => {
-        window.removeEventListener('keydown', onKey);
-        done();
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
-        e.preventDefault();
-        finish();
-      };
-      window.addEventListener('keydown', onKey);
-      root.querySelector('.ch-end-btn--next')!.addEventListener('click', finish);
+    await h.run(async () => {
+      audio.carDoor();
+      await h.fade(0);
+      await h.fade(0, true);
+      h.setPlace('car');
+      h.drive(1);
+      await h.wait(1800);
+      await h.nextAct(4);
+      h.fillBank(); // the drive is not shown, but it was one
     });
-    audio.select();
-    root.classList.remove('is-on');
-    setTimeout(() => root.remove(), 600);
-    // back in the yard, to look round and to save
-    h.setDone(false);
   }
 
   objective(): Tx | null {

@@ -1347,6 +1347,16 @@ class AudioEngine {
     this.grain(t + (heavy ? 0.56 : 0.41), 1300, 5, 0.05, 0.03);
   }
 
+  /** Knuckles on a flat's steel door, three times. */
+  knock(): void {
+    if (!this.ctx || !this.cool('knock', 500)) return;
+    for (const [i, dt] of [0, 0.19, 0.4].entries()) {
+      const t = this.ctx.currentTime + dt;
+      this.tone(t, 'sine', 190, 120, 0.09, i === 1 ? 0.1 : 0.13, 700);
+      this.grain(t, 900, 2.5, 0.035, 0.09);
+    }
+  }
+
   /** A car door: the handle, a heavy shut. */
   carDoor(): void {
     if (!this.ctx || !this.cool('carDoor', 400)) return;

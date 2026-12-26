@@ -82,8 +82,8 @@ export const CH02_EVIDENCE: EvidenceDef[] = [
     name: { ko: '현장 출입 기록부', en: 'Scene log' },
     summary: { ko: '307호 현장에 누가 언제 들어가고 나왔는지 적은 기록.', en: 'Who went in and out of the 307 scene, and when.' },
     detail: {
-      ko: '경비실 창구의 출입 기록부.\n04:29 순찰 12호차 2명 도착, 체인 절단\n04:33 엘리스 형사 진입 — 04:36 퇴장(아래층 목격자 청취)\n04:38 A. 밀러 형사 진입\n05:06 A. 밀러 형사 퇴장 (본인 서명)\n감식반 도착 전까지 3층 출입 통제.',
-      en: 'The scene log at the guard booth window.\n04:29 Patrol unit 12, two officers, chain cut\n04:33 Det. Ellis in — 04:36 out (witnesses downstairs)\n04:38 Det. A. Miller in\n05:06 Det. A. Miller out (signed)\nThird floor closed until CSU arrives.',
+      ko: '경비실 창구의 출입 기록부.\n04:29 순찰 12호차 2명 도착, 체인 절단\n04:33 엘리스 형사 진입 — 04:36 퇴장(306호 목격자 청취)\n04:38 A. 밀러 형사 진입\n05:06 A. 밀러 형사 퇴장 (본인 서명)\n감식반 도착 전까지 3층 출입 통제.',
+      en: 'The scene log at the guard booth window.\n04:29 Patrol unit 12, two officers, chain cut\n04:33 Det. Ellis in — 04:36 out (witness in 306)\n04:38 Det. A. Miller in\n05:06 Det. A. Miller out (signed)\nThird floor closed until CSU arrives.',
     },
   },
   {

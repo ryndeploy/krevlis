@@ -336,7 +336,7 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     place('chair_office.glb', DENNIS.chair.x, 0.012, DENNIS.chair.z, Math.atan2(DENNIS.dir.x, DENNIS.dir.z));
     place('desk_phone.glb', 5.72, 0.725, 4.17, Math.PI / 2);
     solid(2.07, 3.05, 1.75, 4.43, 0, 1.6); // the desk
-    solid(3.2, 4.1, 2.45, 3.25, 0, 1.75); // the chair, and Dennis on it or before it
+    solid(3.2, 4.55, 2.2, 3.72, 0, 1.75); // the chair, and Dennis on it or before it: wide enough that his face stays about a metre off (user, 2026-12-27)
     solid(5.27, 5.93, 1.57, 1.8, 0, 0.65); // the heater
     solid(5.48, 5.93, 3.84, 4.43, 0, 0.9); // the phone's table
     anchors.roster = L.proxy([5.88, 1.55, 2.85], [0.1, 0.9, 1.5]);

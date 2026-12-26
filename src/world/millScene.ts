@@ -3,6 +3,7 @@ import FIGURE_SIT from '../assets/figure/sit_soft.png';
 import { loadAssets, loadModel } from '../game/assets';
 import type { LevelBuilder } from '../game/level';
 import type { Lips } from '../game/lips';
+import { peopleClips, throwsShadow, wearFinish } from './person';
 
 /**
  * CHAPTER 02 · ACT 03's own things at the sawmill: Dennis Holt in the guard booth, Noah on the break building's bench,
@@ -11,6 +12,13 @@ import type { Lips } from '../game/lips';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ease = (k: number) => k * k * (3 - 2 * k);
+
+/**
+ * How tall they are, in metres (룡 2026-12-27). Dennis (82 kg) and Walt (90 kg) are two bodies made from one base model,
+ * male_mid.glb: same bones, so the clips fit both; only flesh, clothes and height differ. TALL: the base's own height.
+ */
+const HEIGHT: Record<string, number> = { dennis: 1.8, walt: 1.73 };
+const TALL = 1.7935;
 
 /**
  * A real person with several clips of their own. Loops 'stand' and 'sit'; `sitDown()` plays 'sitdown' once between
@@ -24,6 +32,8 @@ export class Person {
   look: THREE.Vector3 | null = null;
   /** The mouth as they speak (Dialogue.lips), asked every frame. */
   lips: (() => Lips) | null = null;
+  /** How far the head goes up or down to look (radians). */
+  reach = 0.45;
   private readonly mouths: THREE.Mesh[] = [];
   private readonly mouth: Lips = { open: 0, round: 0 };
   private body: THREE.Object3D | null = null;
@@ -39,9 +49,11 @@ export class Person {
 
   /** `quiet`: seconds of 'sit' that hold no drinking. */
   constructor(L: LevelBuilder, file: string, quiet: number) {
-    this.ready = loadModel(file)
-      .then((gltf) => {
+    const who = file.replace('.glb', '');
+    this.ready = Promise.all([loadModel(file), peopleClips()])
+      .then(([gltf, clips]) => {
         const body = gltf.scene;
+        body.scale.setScalar((HEIGHT[who] ?? TALL) / TALL);
         body.rotation.y = Math.PI; // the models face +z, the world's people -z
         const seen = new Set<THREE.Material>();
         body.traverse((o) => {
@@ -57,7 +69,7 @@ export class Person {
             sk.computeBoundingSphere();
             sk.boundingSphere!.radius += 0.8;
           }
-          m.castShadow = L.castShadows;
+          m.castShadow = L.castShadows && throwsShadow(m.material as THREE.Material);
           m.receiveShadow = true;
           m.userData.noRay = true; // what one points at is the act's plain box
           L.track(m.geometry);
@@ -65,6 +77,7 @@ export class Person {
             if (seen.has(mat)) continue;
             seen.add(mat);
             L.track(mat);
+            wearFinish(mat);
             // hair is thin cards that carry the head's own round normals: seen from behind they must not be turned over, or they go black
             if (/ hair( cap)?$/i.test(mat.name)) {
               m.receiveShadow = false; // nor do the cards' shadows on each other: black chips
@@ -84,7 +97,7 @@ export class Person {
         this.group.add(body);
         this.body = body;
         const mixer = (this.mixer = new THREE.AnimationMixer(body));
-        for (const c of gltf.animations) this.acts[c.name] = mixer.clipAction(c);
+        for (const c of clips) if (c.name.startsWith(`${who}_`)) this.acts[c.name.slice(who.length + 1)] = mixer.clipAction(c);
         if (this.acts.sit) {
           const c = THREE.AnimationUtils.subclip(this.acts.sit.getClip(), 'sitTalk', 0, Math.round(quiet * 10), 10);
           this.acts.sitTalk = mixer.clipAction(c).setLoop(THREE.LoopPingPong, Infinity);
@@ -124,10 +137,18 @@ export class Person {
     if (!this.mixer || !this.body || !this.group.visible) return;
     if (this.now === 'sit' && this.talk) this.go('sitTalk', 0.7);
     else if (this.now === 'sitTalk' && !this.talk) this.go('sit', 0.7);
+    // the clip's own neck and head back first: the mixer writes a bone only when its value has changed since the last frame, so on
+    // a still neck yesterday's turn stayed and today's came on top (bent back while he talked, then thrown to where it should be)
+    if (this.turned) {
+      this.neck!.quaternion.copy(this.neckWas);
+      this.head!.quaternion.copy(this.headWas);
+      this.turned = false;
+    }
     this.mixer.update(dt);
     this.turn = THREE.MathUtils.clamp(this.turn + (this.look && this.talk ? 1.8 : -1.8) * dt, 0, 1);
     this.speak(dt);
-    if (this.turn > 0 && this.look && this.head && this.neck) this.face(this.look, ease(this.turn));
+    if (this.turn > 0 && this.look && this.head && this.neck) this.face(this.look, ease(this.turn), dt);
+    else this.aimed = false;
   }
 
   /** Jaw and lips go after the sound, with a little weight of their own. */
@@ -144,18 +165,33 @@ export class Person {
 
   private readonly q = new THREE.Quaternion();
   private readonly p = new THREE.Quaternion();
+  private readonly neckWas = new THREE.Quaternion();
+  private readonly headWas = new THREE.Quaternion();
+  private turned = false;
+  /** Where the head is on its way to (round, up or down), from the clip's own: it goes after whoever moves, never at once. */
+  private readonly aim = { y: 0, p: 0 };
+  private aimed = false;
 
   /** Turns neck and head on top of the clip: round first, then up or down. */
-  private face(at: THREE.Vector3, share: number): void {
+  private face(at: THREE.Vector3, share: number, dt: number): void {
     const head = this.head!;
+    this.neckWas.copy(this.neck!.quaternion);
+    this.headWas.copy(head.quaternion);
+    this.turned = true;
     this.group.updateWorldMatrix(true, true);
     const from = this.ahead.clone().applyQuaternion(head.getWorldQuaternion(this.q));
     const to = at.clone().sub(head.getWorldPosition(new THREE.Vector3()));
     let yaw = Math.atan2(to.x, to.z) - Math.atan2(from.x, from.z);
     yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     const pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) - Math.atan2(from.y, Math.hypot(from.x, from.z));
-    const y = THREE.MathUtils.clamp(yaw, -1.15, 1.15) * share;
-    const p = THREE.MathUtils.clamp(pitch, -0.45, 0.45) * share;
+    const toY = THREE.MathUtils.clamp(yaw, -1.15, 1.15);
+    const toP = THREE.MathUtils.clamp(pitch, -this.reach, this.reach);
+    const k = this.aimed ? 1 - Math.exp(-dt * 7) : 1;
+    this.aim.y += (toY - this.aim.y) * k;
+    this.aim.p += (toP - this.aim.p) * k;
+    this.aimed = true;
+    const y = this.aim.y * share;
+    const p = this.aim.p * share;
     const side = new THREE.Vector3(from.z, 0, -from.x).normalize();
     for (const [bone, part] of [[this.neck!, 0.45], [head, 0.55]] as const) {
       const q = new THREE.Quaternion().setFromAxisAngle(UP, y * part).multiply(new THREE.Quaternion().setFromAxisAngle(side, -p * part));
@@ -398,13 +434,12 @@ export interface MillScene {
 }
 
 /** Dennis's swivel chair in the booth, turned to the door, and himself on it. */
-export const DENNIS = { chair: { x: 3.46, z: 2.72 }, dir: { x: 0.751, z: 0.66 }, scale: 0.96 } as const;
+export const DENNIS = { chair: { x: 3.46, z: 2.72 }, dir: { x: 0.751, z: 0.66 } } as const;
 /** Noah's place: the middle of the bench's seat (z 17.3 to 17.7), facing the lockers. */
 export const NOAH = { x: 7.85, z: 17.5 } as const;
 
 export function buildMillScene(L: LevelBuilder, models: Promise<unknown>[]): MillScene {
   const dennis = new Person(L, 'dennis.glb', 5.4);
-  dennis.group.scale.setScalar(DENNIS.scale);
   dennis.group.position.set(DENNIS.chair.x + DENNIS.dir.x * 0.06, 0.012, DENNIS.chair.z + DENNIS.dir.z * 0.06);
   dennis.group.rotation.y = Math.atan2(-DENNIS.dir.x, -DENNIS.dir.z);
   L.root.add(dennis.group);

@@ -4,6 +4,7 @@ import type { Collider } from '../../game/types';
 import { texAniso } from '../kit';
 import { doorState, type DoorTable } from './units';
 import { concreteTexture, floorTexture, tileTexture } from '../../render/textures';
+import { buildBasement, type Basement } from './basement';
 import {
   FLOOR_IDS,
   GUARD_SEAT,
@@ -118,14 +119,28 @@ export interface TenementBuild {
   /** The stairwell, B1 to the roof (one group: it is the same shaft on every storey). */
   stair: THREE.Group | null;
   floorAt(x: number, z: number, y: number): number | null;
+  /** Swings a door open that is drawn for itself (zone.ts `live`). */
+  openDoor(id: string): void;
   /** Wedges a door open (no collider, leaf turned into the room on its walkable side's far side). */
   propOpen(id: string): void;
   /** Shows one storey and hides the rest (their lights go with them). */
   showFloor(f: FloorId): void;
   /** Opens or shuts a door; false if it does not open now. */
   toggleDoor(d: TenementDoor): boolean;
+  /** The workshop, the electrical room and CAM 03 (basement.ts), where asked for. */
+  basement: Basement | null;
+  /** The unit's door on its chain, where asked for. */
+  chained: Chained | null;
   update(dt: number, t: number): void;
   dispose(): void;
+}
+
+/** A unit's door that opens on its chain: the dark beyond it, nobody seen (CHAPTER 02 ACT 04, 306). */
+export interface Chained {
+  /** 0 shut .. 1 as far as the chain lets it. */
+  set(k: number): void;
+  /** The notebook held out through the gap. */
+  book: THREE.Object3D;
 }
 
 // ------------------------------------------------------------------ textures
@@ -359,6 +374,12 @@ export function buildTenement(opts: {
   liftsOut?: boolean;
   /** Which doors stand open (units.ts): a locked unit gets a dark backing behind its door, an open one none. */
   doors?: DoorTable;
+  /** Daylight behind the corridor's, the stairwell's and the entrance's glass (CHAPTER 02 ACT 04). */
+  day?: boolean;
+  /** B1's workshop and electrical room built (basement.ts). */
+  basement?: boolean;
+  /** The unit whose door opens on its chain. */
+  ajar?: string;
 }): TenementBuild {
   const liftsOut = opts.liftsOut ?? true;
   const L = new LevelBuilder();
@@ -367,6 +388,7 @@ export function buildTenement(opts: {
   const anchors: Record<string, THREE.Object3D> = {};
   const doors: TenementDoor[] = [];
   const units: Record<string, string> = {};
+  let chained: Chained | null = null;
   const flickers: { m: THREE.MeshBasicMaterial; light: THREE.PointLight | null; base: number; seed: number }[] = [];
 
   // ---- materials
@@ -398,7 +420,9 @@ export function buildTenement(opts: {
     darkSteel: L.mat({ color: 0x2a2c2d, roughness: 0.45, metalness: 0.6 }),
     handle: L.mat({ color: 0x8d8a82, roughness: 0.3, metalness: 0.8 }),
     wired: L.mat({ color: 0x2b3438, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.55 }),
-    nightGlass: L.mat({ color: 0x0a0f16, roughness: 0.12, metalness: 0.55, emissive: 0x0b1424, emissiveIntensity: 0.6 }),
+    nightGlass: opts.day
+      ? L.mat({ color: 0x59636a, roughness: 0.2, emissive: 0xb9c6cd, emissiveIntensity: 0.85 })
+      : L.mat({ color: 0x0a0f16, roughness: 0.12, metalness: 0.55, emissive: 0x0b1424, emissiveIntensity: 0.6 }),
     frame: L.mat({ color: 0x2c2e2c, roughness: 0.5, metalness: 0.5 }),
     alu: L.mat({ color: 0x6f7270, roughness: 0.4, metalness: 0.6 }),
     housing: L.mat({ color: 0xbdbcb4, roughness: 0.6 }),
@@ -683,7 +707,8 @@ export function buildTenement(opts: {
       const a = L.proxy(o === 'x' ? [s.n0 - into * 0.06, y + 1.05, mid] : [mid, y + 1.05, s.n0 - into * 0.06], o === 'x' ? [0.1, 2.1, w] : [w, 2.1, 0.1]);
       floors[f]!.add(a);
       anchors[`unit:${s.plate}`] = a;
-      if (doorState(opts.doors, s.plate) === 'locked') onLine(f, o, door.a - 0.05, door.b + 0.05, s.n1 + into * 0.03, s.n1 + into * 0.3, 0, h + 0.05, M.darkSteel);
+      if (opts.ajar === s.plate && o === 'x') chained = chainDoor(f, door, s.n0, s.n1, leaves[0].g, leaves[0].base, leaves[0].dir);
+      else if (doorState(opts.doors, s.plate) === 'locked') onLine(f, o, door.a - 0.05, door.b + 0.05, s.n1 + into * 0.03, s.n1 + into * 0.3, 0, h + 0.05, M.darkSteel);
     }
     // closed: its collider fills the opening through the wall
     const col = o === 'x' ? band(f, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1), door.a, door.b) : band(f, door.a, door.b, Math.min(s.n0, s.n1), Math.max(s.n0, s.n1));
@@ -701,6 +726,66 @@ export function buildTenement(opts: {
     };
     doors.push(d);
     return d;
+  };
+
+  /** Beyond a unit's door in an x wall: a dark hall no one is seen in, the chain, the notebook handed out. */
+  const chainDoor = (f: FloorId, door: PlanDoor, n0: number, n1: number, leaf: THREE.Group, base: number, dir: number): Chained => {
+    const y = LEVELS[f];
+    const into = Math.sign(n1 - n0) || 1;
+    const dark = L.track(new THREE.MeshBasicMaterial({ color: 0x030303 }));
+    const far = n1 + into * 1.15;
+    onLine(f, 'x', door.a - 0.1, door.b + 0.1, far, far + into * 0.05, 0, DOOR_H + 0.05, dark);
+    for (const u of [door.a - 0.1, door.b + 0.05]) onLine(f, 'x', u, u + 0.05, n1, far, 0, DOOR_H + 0.05, dark);
+    onLine(f, 'x', door.a - 0.1, door.b + 0.1, n1, far, DOOR_H, DOOR_H + 0.05, dark);
+    onLine(f, 'x', door.a - 0.1, door.b + 0.1, n1, far, 0.004, 0.008, dark);
+    // it opens inward, as far as the chain lets it
+    const OPEN = 0.34;
+    const W = door.b - door.a - 0.07;
+    // the chain: links from the jamb to the leaf's edge, laid anew as it opens
+    const links = new THREE.Group();
+    links.name = `ANIM_CHAIN_${door.id}`;
+    floors[f]!.add(links);
+    const brass = L.mat({ color: 0xb08a48, roughness: 0.35, metalness: 0.7 });
+    const link = L.track(new THREE.TorusGeometry(0.0085, 0.0022, 6, 12));
+    link.scale(1.35, 1, 1);
+    const N = 17;
+    for (let i = 0; i < N; i++) links.add(new THREE.Mesh(link, brass));
+    const slide = L.box([W - 0.1, 1.26, -into * 0.0 - 0.034], [W - 0.012, 1.285, -0.0225], brass, { parent: leaf, shadow: false });
+    slide.name = 'ANIM_SLIDE';
+    const from = new THREE.Vector3(n1 - into * 0.012, y + 1.3, door.b - 0.034);
+    const book = new THREE.Group();
+    book.name = 'PROP_NOTEBOOK';
+    book.visible = false;
+    book.position.set(n0 + into * 0.05, y + 1.13, door.b - 0.115);
+    book.rotation.set(0, 0.28 * into, -0.12 * into);
+    floors[f]!.add(book);
+    const cover = L.mat({ color: 0x5b2a2c, roughness: 0.75 });
+    const paper = L.mat({ color: 0xd9d3c0, roughness: 0.95 });
+    L.box([-0.105, -0.007, -0.074], [0.105, 0.007, 0.07], paper, { parent: book, shadow: false });
+    L.box([-0.108, 0.007, -0.076], [0.108, 0.0095, 0.074], cover, { parent: book, shadow: true });
+    L.box([-0.108, -0.0095, -0.076], [0.108, -0.007, 0.074], cover, { parent: book, shadow: false });
+    L.box([-0.108, -0.0095, 0.07], [0.108, 0.0095, 0.0755], cover, { parent: book, shadow: false });
+    const label = L.box([-0.05, 0.0095, -0.03], [0.05, 0.0102, 0.03], paper, { parent: book, shadow: false });
+    label.userData.noRay = true;
+    anchors.notebook = L.proxy([n0 - into * 0.06, y + 1.16, door.b - 0.115], [0.36, 0.34, 0.34]); // out before the door's own
+    floors[f]!.add(anchors.notebook);
+    const at = new THREE.Vector3();
+    const set = (k: number) => {
+      const turn = dir * OPEN * k;
+      leaf.rotation.y = base + turn;
+      leaf.updateMatrix();
+      const end = new THREE.Vector3(W - 0.02, 1.27, -0.03).applyMatrix4(leaf.matrix);
+      const sag = 0.018 + 0.05 * (1 - k);
+      links.children.forEach((m, i) => {
+        const q = (i + 0.5) / N;
+        at.lerpVectors(from, end, q).setY(from.y + (end.y - from.y) * q - sag * 4 * q * (1 - q));
+        m.position.copy(at);
+        m.rotation.set(i % 2 ? Math.PI / 2 : 0, -Math.atan2(end.z - from.z, end.x - from.x), 0);
+      });
+      links.visible = k > 0.02;
+    };
+    set(0);
+    return { set, book };
   };
 
   // ---- one wall run along a room side, with its openings
@@ -971,6 +1056,7 @@ export function buildTenement(opts: {
 
     if (f === '1F') buildLobby(f);
   }
+  const basement = opts.basement && floors.B1 ? buildBasement({ L, g: floors.B1, anchors, box, flat, picture, fixture, band }) : null;
   const stair = opts.stair ? buildStair() : null;
 
   // ================================================================ 1F: lobby furniture, booth, main and back doors
@@ -1557,7 +1643,16 @@ export function buildTenement(opts: {
       p.position.set(-10.5, ly - 0.3, 22.15);
       g.add(p);
       // B1: a 'CAM 03' sticker on the stair side of its door, at eye height (CHAPTER 02 ACT 01, a thread for ACT 11)
-      if (f === 'B1') picture(g, 0.16, 0.07, plateMat('CAM 03', '#d8c23a', '#1a1a1a'), [cx + 0.18, l + 1.5, LIN + 0.026], 'z+');
+      if (f === 'B1') {
+        const sticker = picture(g, 0.16, 0.07, plateMat('CAM 03', '#d8c23a', '#1a1a1a'), [cx + 0.18, l + 1.5, LIN + 0.026], 'z+');
+        // where that door opens in the game (basement: ACT 04) it goes with the leaf
+        const leaf = opts.basement ? doors.find((d) => d.id === 'B1:stair')?.leaves[0].g : undefined;
+        if (leaf) {
+          L.root.updateMatrixWorld(true);
+          leaf.attach(sticker);
+          sticker.position.z = Math.sign(sticker.position.z) * 0.029; // on its glass
+        }
+      }
       // anchors at the stair doors (door2f / door3f / door4f, CHAPTER 01's walk in and CHAPTER 02; doorb1 for CHAPTER 02)
       if (f === '2F' || f === '3F' || f === '4F' || f === 'B1') {
         const a = L.proxy([cx, l + 1.05, LIN + 0.06], [DB - DA, 2.1, 0.1]);
@@ -1578,7 +1673,13 @@ export function buildTenement(opts: {
     doors,
     units,
     stair,
+    basement,
+    chained,
     floorAt: (x, z, y) => planFloorAt(x, z, y),
+    openDoor(id) {
+      const d = doors.find((k) => k.id === id);
+      if (d) fireDoorOpen(d, true);
+    },
     propOpen(id) {
       const d = doors.find((k) => k.id === id);
       if (!d) return;
@@ -1593,7 +1694,9 @@ export function buildTenement(opts: {
       for (const l of d.leaves) {
         const p = (l.g.userData.pos0 as THREE.Vector3 | undefined) ?? l.g.position;
         const w = d.leaves.length > 1 ? 0.5 : 1.0;
-        L.colliders.push(band(d.floor, p.x - 0.05, p.x + 0.05, p.z, p.z + w));
+        // the way it lies from its hinge (2026-12-27: a door into a room on the wall's south side)
+        const s = Math.sin(l.g.rotation.y) > 0.5 ? -1 : 1;
+        L.colliders.push(band(d.floor, p.x - 0.05, p.x + 0.05, Math.min(p.z, p.z + s * w), Math.max(p.z, p.z + s * w)));
       }
     },
     showFloor(f) {

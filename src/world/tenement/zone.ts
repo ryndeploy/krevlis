@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Quality } from '../../systems/settings';
 import { gatherPictures, mergeLevel } from '../../game/mergeLevel';
 import type { Zone } from '../world';
+import { Person } from '../millScene';
 import { buildTenement, type TenementBuild } from './build';
 import { FLOOR_IDS, LEVELS, type FloorId } from './plan';
 import { isUnitKey, type DoorTable } from './units';
@@ -15,6 +16,14 @@ export interface TenementZoneOpts {
   liftsOut: boolean;
   /** Units and doors standing open in this ACT (units.ts); every other door locked. */
   doors?: DoorTable;
+  /** Morning: daylight in the windows and, above ground, in the air (CHAPTER 02 ACT 04). */
+  day?: boolean;
+  /** B1's workshop and electrical room, with the caretaker in them (basement.ts). */
+  basement?: boolean;
+  /** The unit whose door opens on its chain ('306'). */
+  ajar?: string;
+  /** Doors that open while they are watched ('B1:stair'): drawn for themselves. */
+  live?: string[];
 }
 
 /** Storeys drawn round the eye: its own, and one above and one below (the stairwell is always drawn). */
@@ -26,14 +35,21 @@ const NEAR = 1;
  * Background and fog are the dark interior the walk in has always used (0x030404, fog 0x050606 at 0.06).
  */
 export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: TenementZoneOpts): { zone: Zone; build: TenementBuild } {
-  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors });
+  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors, day: opts.day, basement: opts.basement, ajar: opts.ajar });
   for (const id of opts.open ?? []) tb.propOpen(id);
   for (const [key, st] of Object.entries(opts.doors ?? {})) if (st === 'open') tb.propOpen(isUnitKey(key) ? (tb.units[key] ?? '') : key);
-  tb.L.root.add(new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35));
+  const fill = new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35);
+  if (opts.day) {
+    fill.color.set(0xaeb8bf);
+    fill.groundColor.set(0x4a4743);
+  }
+  tb.L.root.add(fill);
+  const apart = new Set([...(opts.live ?? []), ...(opts.ajar ? [tb.units[opts.ajar]] : [])]);
   // (2026-12-26, less lag) no door of the building moves in the game: those standing open were turned just above, the
   // rest are locked. Their parts join the storey's own and are merged with it (eight draw calls a door until now, on
   // three storeys at once). An ACT that opens one while it is watched has to leave that door out here
   for (const d of tb.doors) for (const l of d.leaves) {
+    if (apart.has(d.id)) continue;
     l.g.parent!.updateWorldMatrix(true, false);
     l.g.updateMatrixWorld(true);
     for (const c of [...l.g.children]) if ((c as THREE.Mesh).isMesh && !c.children.length) l.g.parent!.attach(c);
@@ -42,6 +58,12 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
   // (2026-12-26, less lag) the door numbers and signs on one sheet: one material, not one each
   gatherPictures(tb.L.root, (d) => tb.L.track(d));
   mergeLevel(tb.L.root, keep, (g) => tb.L.track(g), true, true);
+  // the caretaker, in B1's own group: drawn with it
+  const walt = opts.basement ? new Person(tb.L, 'walt.glb', 5) : null;
+  if (walt) {
+    walt.reach = 0.95; // bent over his bench, he has to lift his head to look at someone
+    tb.floors.B1!.add(walt.group);
+  }
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A
@@ -64,10 +86,12 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     L: tb.L,
     floorAt: tb.floorAt,
     anchors: tb.anchors,
-    people: {},
+    people: walt ? { walt: walt.group } : {},
+    building: tb,
+    walt: walt ?? undefined,
     bg: 0x030404,
-    fog: 0x050606,
-    fogDensity: 0.06,
+    fog: opts.day ? 0x2a2e30 : 0x050606,
+    fogDensity: opts.day ? 0.022 : 0.06,
     update: (dt, t, eye) => {
       // draw only the storeys round the eye (2026-12-20): each storey is its own group (merging keeps to it), so
       // hiding one takes its walls, doors and lights out of the frame
@@ -78,6 +102,9 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
       });
       const short = most - (lampsAt[here] ?? 0);
       spares.forEach((p, i) => (p.visible = i < short));
+      // by day some of it reaches the corridors; the basement keeps its lamps only
+      if (opts.day) fill.intensity = 0.3 + 4.5 * THREE.MathUtils.clamp((eye.y - 0.2) / 1.6, 0, 1);
+      walt?.update(dt);
       tb.update(dt, t);
     },
   };

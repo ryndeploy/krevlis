@@ -132,7 +132,7 @@ export const AARON_PHONE: PhoneData = {
         { from: 'helena', text: T('에런, 현장 사진 들어오는 대로 올려. 손대기 전에.', 'Aaron, post scene photos as you go. Before you touch anything.'), day: TODAY, time: '04:40', flag: 'entered' },
         {
           from: 'ellis',
-          text: T('아래층 306호 할머니 진술. 4시쯤 위층에서 문 닫히는 소리 한 번, 쾅. 그 뒤로는 조용했대요.', 'Statement from the old lady below, 306. Around four, a door upstairs shut once, hard. Quiet after that.'),
+          text: T('맞은편 306호 할머니 진술. 4시쯤 위층에서 문 닫히는 소리 한 번, 쾅. 그 뒤로는 조용했대요.', 'Statement from the old lady across the hall, 306. Around four, a door upstairs shut once, hard. Quiet after that.'),
           day: TODAY,
           time: '04:49',
           flag: 'body',

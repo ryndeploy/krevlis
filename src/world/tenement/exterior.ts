@@ -336,7 +336,8 @@ export interface ExteriorOut {
   canopy: { x: number; y: number; z: number };
 }
 
-export function buildExterior(L: LevelBuilder): ExteriorOut {
+/** `day`: panes with nothing but a light behind them take the sky's grey instead. */
+export function buildExterior(L: LevelBuilder, day = false): ExteriorOut {
   const tex = (url: string, color: boolean) => {
     const t = L.track(textures.load(url));
     if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -363,7 +364,7 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
   const hoodMat = L.mat({ map: pieceTex(L, HOOD_PIECE), roughness: 0.92, color: 0xc0bcb4 });
   const doorMat = L.mat({ map: pieceTex(L, DOOR_PIECE), roughness: 0.7, color: 0x9a9894 });
   // 307's bedroom keeps a real window (CHAPTER 01 looks out of it): plain glass, cold light behind
-  const realGlass = L.mat({ color: 0x141a20, roughness: 0.3, emissive: 0xa9c0d6, emissiveIntensity: 1.05 });
+  const realGlass = L.mat({ color: day ? 0x56626a : 0x141a20, roughness: 0.3, emissive: 0xa9c0d6, emissiveIntensity: 1.05 });
   // bands, sills, plinth, parapet cap, canopy: the weathered concrete photo tile (walk.jpg), lighter than the slabs
   const concreteMat = L.mat({ map: tex(walkUrl, true), normalMap: tex(walkNUrl, false), normalScale: new THREE.Vector2(0.6, 0.6), color: 0xb0ada4, roughness: 0.92 });
   const snowMat = L.mat({ color: 0xb4b9b8, roughness: 1 });
@@ -375,7 +376,7 @@ export function buildExterior(L: LevelBuilder): ExteriorOut {
   const glassWarm = L.mat({ map: photo, color: 0x6a645c, roughness: 0.3, emissiveMap: photo, emissive: 0xffc98a, emissiveIntensity: 1.1 });
   const glassCold = L.mat({ map: photo, color: 0x5c6268, roughness: 0.3, emissiveMap: photo, emissive: 0xbcd0e4, emissiveIntensity: 1.25 });
   const glassDim = L.mat({ map: photo, color: 0x5e5f5c, roughness: 0.3, emissiveMap: photo, emissive: 0x9a9a8c, emissiveIntensity: 0.5 });
-  const doorGlass = L.mat({ color: 0x15171a, roughness: 0.3, emissive: 0x8a8f86, emissiveIntensity: 0.45 });
+  const doorGlass = L.mat({ color: day ? 0x3c444a : 0x15171a, roughness: 0.3, emissive: 0x8a8f86, emissiveIntensity: 0.45 });
   // the air-conditioners' outdoor units on the wall
   const acMat = L.mat({ map: photo, roughness: 0.7 });
   const acBody = L.mat({ color: 0xc9c7c0, roughness: 0.6 });

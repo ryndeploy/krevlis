@@ -68,6 +68,7 @@ const EVIDENCE_KIND: Record<string, InteractKind> = {
   calendar: 'investigate',
   cups: 'investigate',
   chain: 'investigate', // the door chain
+  blood_door: 'investigate', // low on the front door's inner face
   recorder: 'investigate', // on the nightstand; its tape is played from the inspect view
   idcard: 'examine',
   photo: 'examine',

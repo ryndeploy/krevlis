@@ -12,14 +12,14 @@ import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { roadside, type Roadside, type RoadsideKind } from './roadside';
 import { buildCabin, CABIN_AIR } from './cabin';
 import { CELLS_AT, supplyCabinet } from './supplyCabinet';
-import { canvasTex, figure, keepOut, rng, sign, snow } from './kit';
+import { canvasTex, figure, keepOut, rng, sign, sleet, snow } from './kit';
 import { dressPerson } from './person';
 import { stationMat, stationDoorMat } from './stationTex';
 import { buildSedan, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
 import { audio, type Weather } from '../systems/audio';
 import type { Tx } from '../game/text';
-import { setDoorOpen, swingDoors, type SwingDoor } from './tenement/build';
+import { setDoorOpen, swingDoors, type SwingDoor, type TenementBuild } from './tenement/build';
 
 /** A door of the station: its anchor is `door:<id>` in the station's anchors. */
 export interface StationDoor extends SwingDoor {
@@ -32,7 +32,7 @@ export interface StationDoor extends SwingDoor {
   press: number;
 }
 import { loadAssets } from '../game/assets';
-import type { MillScene } from './millScene';
+import type { MillScene, Person } from './millScene';
 import { buildSawmill } from './sawmill';
 import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
@@ -68,6 +68,10 @@ export interface Zone {
   /** Ray targets and focus points by id. */
   anchors: Record<string, THREE.Object3D>;
   people: Record<string, THREE.Group>;
+  /** The tenement's own parts, for an ACT that moves some of them ('building' only). */
+  building?: TenementBuild;
+  /** The caretaker, where the ACT has him ('building' only). */
+  walt?: Person;
   bg: number;
   fog: number;
   fogDensity: number;
@@ -95,6 +99,10 @@ export interface World {
   setStationWeather(w: Weather): void;
   /** The same weather over the sawmill's yard. */
   setSawmillWeather(w: Weather): void;
+  /** The same weather over the tenement's street, where it stands by day. */
+  setStreetWeather(w: Weather): void;
+  /** The tenement and its street put up anew by day, in place of those of the night (CHAPTER 02 ACT 04). */
+  newDay(building: BuildingZone): void;
   /** The station's dawn by the story's clock, minutes after midnight (05:15 = 315 .. 07:00 = 420). */
   setStationTime(minutes: number): void;
   /** The station's doors (설계안 경찰서): open ones swing about their hinge; locked ones stay shut. Not saved. */
@@ -141,7 +149,8 @@ function lampPost(L: LevelBuilder, parent: THREE.Object3D, x: number, z: number,
 
 // ------------------------------------------------------------------ street (in front of the tenement)
 
-function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuilder) => Roadside): Zone {
+/** `day`: a February morning (CHAPTER 02 ACT 04): lamps out, the patrol car quiet, Ellis inside, the pool car at the kerb. */
+function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuilder) => Roadside, day = false): Zone & { setWeather(w: Weather): void } {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
@@ -217,7 +226,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
 
   // WEST TENEMENTS itself: brick, its windows where its rooms are (world/tenement/exterior.ts)
   const n0 = L.root.children.length;
-  const ext = buildExterior(L);
+  const ext = buildExterior(L, day);
   const extNodes = L.root.children.slice(n0);
   // the row across the road (the photo blocks, world/streetBlocks.ts), turned to face the building
   const across = new THREE.Group();
@@ -254,7 +263,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   anchors.entrance = L.proxy([ENTRANCE.x, ENTRANCE.y + STOOP, ENTRANCE.z - 0.02], [1.7, 2.3, 0.16]);
   const entryLight = new THREE.PointLight(0xe6d6b2, 3.2, 6, 1.6);
   entryLight.position.set(ext.canopy.x, 2.5 + STOOP, ext.canopy.z + 0.6);
-  L.root.add(entryLight);
+  if (!day) L.root.add(entryLight);
   // police tape from the door to two posts in the yard, and on along the yard: the same printed tape as 307's corridor
   const tapeMat = L.mat({ map: tapeTex(L), roughness: 0.45, metalness: 0, side: THREE.DoubleSide });
   const pole = L.mat({ color: 0x272828, roughness: 0.6 });
@@ -303,7 +312,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   opposite.add(lookOnly(L.plane(MAIN_X - 0.9, -3.25, MAIN_X + 0.9, 12.4, 0.004, opath)));
   const oLight = new THREE.PointLight(0xe6d6b2, 2.4, 6, 1.6);
   oLight.position.set(ext.canopy.x, 2.5 + STOOP, ext.canopy.z + 0.6);
-  opposite.add(oLight);
+  if (!day) opposite.add(oLight);
   L.root.add(opposite);
   L.root.userData.opposite = opposite;
 
@@ -330,18 +339,27 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   ellis.rotation.y = Math.PI;
   L.root.add(ellis);
   people.ellis = ellis;
-  L.colliders.push({ minX: STREET_ELLIS.x - 0.25, maxX: STREET_ELLIS.x + 0.25, minZ: STREET_ELLIS.z - 0.25, maxZ: STREET_ELLIS.z + 0.25 });
+  ellis.visible = !day;
+  if (!day) L.colliders.push({ minX: STREET_ELLIS.x - 0.25, maxX: STREET_ELLIS.x + 0.25, minZ: STREET_ELLIS.z - 0.25, maxZ: STREET_ELLIS.z + 0.25 });
   anchors.ellisHead = new THREE.Object3D();
   anchors.ellisHead.position.set(STREET_ELLIS.x, 1.6, STREET_ELLIS.z);
   L.root.add(anchors.ellisHead);
   anchors.ellis = L.proxy([STREET_ELLIS.x, 1.0, STREET_ELLIS.z], [0.6, 1.8, 0.6]);
 
   // street lamps along both pavements (one across stays dead), the arms over the road
-  for (const x of [11, 2, -8.45, -14.25, -21.25, -26.95, -39, -46.5]) lampPost(L, L.root, x, -6.85, true, -1, 11);
-  for (const x of [-11.45, -23.95, -36]) lampPost(L, L.root, x, -15.65, true, 1, 11);
+  for (const x of [11, 2, -8.45, -14.25, -21.25, -26.95, -39, -46.5]) lampPost(L, L.root, x, -6.85, !day, -1, 11);
+  for (const x of [-11.45, -23.95, -36]) lampPost(L, L.root, x, -15.65, !day, 1, 11);
   lampPost(L, L.root, -17.95, -15.65, false, 1);
   const moon = new THREE.HemisphereLight(0x2e3a4c, 0x0c0d0e, 0.45);
   L.root.add(moon);
+  // by day the car he came in, between the other two
+  const pool = day ? buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12' }) : null;
+  if (pool) {
+    pool.g.position.set(-18.55, 0, -8.5);
+    pool.g.rotation.y = -Math.PI / 2;
+    L.root.add(pool.g);
+    L.colliders.push({ minX: -21.05, maxX: -16.05, minZ: -9.5, maxZ: -7.5 });
+  }
 
   // the street ends in the dark both ways; the yard's open east end has a low hedge line; no crossing the road
   L.colliders.push(
@@ -351,17 +369,71 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   );
   const fl = snow(L, 1100, 16, 8);
   L.root.add(fl.points);
-  const traffic = passingTraffic(L);
-  const signals = crossingSignals(L);
+  const drops = day ? sleet(L) : null;
+  if (drops) L.root.add(drops.lines);
+  if (day) {
+    // no lamp burns, and what glowed so as to be made out at night is seen by the sky now
+    const seen = new Set<THREE.Material>();
+    const lamps: THREE.Object3D[] = [];
+    L.root.traverse((o) => {
+      if ((o as THREE.PointLight).isPointLight) lamps.push(o);
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m || Array.isArray(m) || seen.has(m)) return;
+      seen.add(m);
+      if (m.emissive && m.emissiveIntensity) m.emissiveIntensity *= 0.1;
+    });
+    for (const o of lamps) o.removeFromParent();
+  }
+  const traffic = passingTraffic(L, day);
+  const signals = crossingSignals(L, day);
   const lens = patrol.g.userData.barLens as THREE.MeshStandardMaterial[];
   // (2026-12-22, less lag) everything that never moves and is never used becomes one mesh per material. Left alone:
   // the cars (parked and passing), Ellis, the interaction anchors, and whatever mergeLevel itself keeps (hidden,
   // tagged, transparent). The block across the road is merged in buildWorld, once its rooms are in.
-  mergeLevel(L.root, [patrol.g, car.g, ellis, ...Object.values(anchors)], (g) => L.track(g), false, true);
+  mergeLevel(L.root, [patrol.g, car.g, ...(pool ? [pool.g] : []), ellis, ...Object.values(anchors)], (g) => L.track(g), false, true);
 
-  return {
+  // the sun low in the south-east, on the building's front; its shadow is drawn once, and again when all is in
+  const sun = new THREE.DirectionalLight(0xe2dccd, 1);
+  let redraw = [0.1, 4];
+  if (day) {
+    sun.position.set(12, 26, -34);
+    sun.target.position.set(-19, 0, 0);
+    sun.castShadow = quality !== 'low';
+    sun.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
+    const cam = sun.shadow.camera;
+    cam.left = -36;
+    cam.right = 36;
+    cam.bottom = -24;
+    cam.top = 24;
+    cam.near = 4;
+    cam.far = 90;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.autoUpdate = false;
+    L.root.add(sun, sun.target);
+  }
+  const SKY: Record<Weather, { sky: number; skyCol: number; sun: number; sunCol: number; air: number; fog: number }> = {
+    snow: { sky: 5.4, skyCol: 0xc2ccd4, sun: 1.6, sunCol: 0xe4e8ea, air: 0xb0b8bd, fog: 0.014 },
+    sleet: { sky: 4.2, skyCol: 0xa8b5bf, sun: 0.7, sunCol: 0xc6d0d8, air: 0x8a9399, fog: 0.02 },
+    overcast: { sky: 4.2, skyCol: 0xb8c6d4, sun: 5.5, sunCol: 0xffdcae, air: 0xb6bdc0, fog: 0.01 },
+  };
+
+  const zone: Zone & { setWeather(w: Weather): void } = {
     id: 'street',
     L,
+    setWeather(w) {
+      if (!day) return;
+      const k = SKY[w];
+      moon.intensity = k.sky;
+      moon.color.set(k.skyCol);
+      moon.groundColor.set(0x8a8c8e);
+      sun.intensity = k.sun;
+      sun.color.set(k.sunCol);
+      zone.bg = zone.fog = k.air;
+      zone.fogDensity = k.fog;
+      fl.points.visible = w === 'snow';
+      drops!.lines.visible = w === 'sleet';
+    },
     // the yard is level but for the stoop up to the main door (tenement/exterior.ts)
     floorAt: (x, z) => yardFloor(x, z),
     anchors,
@@ -370,7 +442,18 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
     fog: 0x07090c,
     fogDensity: 0.055,
     update(dt, t, eye) {
-      fl.update(dt, eye);
+      if (fl.points.visible) fl.update(dt, eye);
+      if (day) {
+        if (drops!.lines.visible) drops!.update(dt, eye);
+        redraw = redraw.map((s) => s - dt);
+        if (redraw.some((s) => s <= 0)) {
+          redraw = redraw.filter((s) => s > 0);
+          sun.shadow.needsUpdate = true;
+        }
+        traffic.update(dt, eye);
+        signals.update(t);
+        return;
+      }
       const phase = Math.floor(t * 3.2) % 4;
       const redOn = phase === 0 || phase === 1;
       patrol.bar[0].intensity = redOn ? 9 : 0;
@@ -381,6 +464,8 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
       signals.update(t);
     },
   };
+  zone.setWeather('snow');
+  return zone;
 }
 
 /**
@@ -388,14 +473,14 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
  * coordinates). Five in the morning: the amber flashers on each pole blink in turn, a second each, and throw a little
  * yellow light on the snow; the pedestrian heads keep their own slow cycle (red, then green, green blinking at the end).
  */
-function crossingSignals(L: LevelBuilder): { update(t: number): void } {
+function crossingSignals(L: LevelBuilder, day = false): { update(t: number): void } {
   const mats: Record<string, THREE.MeshStandardMaterial> = {};
   // one amber light per pole, moved to whichever lamp is lit (two lights, not four)
   const glow = [
     { light: new THREE.PointLight(0xffb030, 0, 7, 1.6), x: -32.4, z: -6.95 },
     { light: new THREE.PointLight(0xffb030, 0, 7, 1.6), x: -28.4, z: -15.55 },
   ];
-  for (const g of glow) L.root.add(g.light);
+  if (!day) for (const g of glow) L.root.add(g.light);
   void loadAssets([{ id: 'crossing', file: 'crossing_street.glb', placeholder: false }], {
     L,
     anchors: {},
@@ -458,7 +543,7 @@ const AWAY = -500;
  * one end of the street and go into it past the other. The player cannot step onto the road, so nothing meets them.
  * Decoration only: no line, evidence or choice.
  */
-function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector3): void } {
+function passingTraffic(L: LevelBuilder, day = false): { update(dt: number, eye: THREE.Vector3): void } {
   const FROM = 34;
   const TO = -84;
   // (2026-12-22, user request: too slow) about 47 km/h on a snowy street, easing to half at the crossing
@@ -467,7 +552,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
   // (2026-12-22, user request: more traffic) up to six cars about, one every 2-4 s
   const pool: Sedan[] = [...paints, paints[0]].map((paint, k) => {
-    const car = buildSedan(L, { paint, repaint: true, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
+    const car = buildSedan(L, { paint, repaint: true, lit: !day, plate: k ? 'KR 5583' : 'GH 2091' });
     car.g.position.y = AWAY;
     L.root.add(car.g);
     return car;
@@ -517,7 +602,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   moonSprite.scale.set(9, 9, 1);
   moonSprite.renderOrder = -1;
   moonSprite.userData.noRay = true;
-  L.root.add(moonSprite);
+  if (!day) L.root.add(moonSprite);
   let wait = 1 + Math.random() * 2;
   // the sound stops if this zone stops being updated (the player went indoors)
   let lastSeen = 0;
@@ -2361,7 +2446,7 @@ function emptyZone(id: ZoneId): Zone {
 }
 
 /** `places`: which of the places beside the building and the street are built (2026-12-24: CHAPTER 01's walk in uses neither). */
-export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places: ZoneId[] = ['car', 'station']): World {
+export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places: ZoneId[] = ['car', 'station'], day = false): World {
   const scene = new THREE.Scene();
   const ride = { speed: 0, marks: {} as Record<string, number> };
   // one sheet of pictures for the stand-in buildings of the street and of the drive
@@ -2372,16 +2457,17 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     ? buildStation(scene, quality)
     : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
   let sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
+  let street = buildStreet(scene, quality, day ? roadside : townOf, day);
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
-    street: buildStreet(scene, quality, townOf),
+    street,
     car: car ?? emptyZone('car'),
     station: station.zone,
     sawmill: sawmill?.zone ?? emptyZone('sawmill'),
   };
   // the block across the road gets a copy of the building's rooms behind its windows (lights left out: scenery only)
-  const opposite = zones.street.L.root.userData.opposite as THREE.Group | undefined;
-  if (opposite) {
+  const fillOpposite = () => {
+    const opposite = zones.street.L.root.userData.opposite as THREE.Group;
     const rooms = zones.building.L.root.clone(true);
     const lights: THREE.Object3D[] = [];
     rooms.traverse((n) => {
@@ -2392,8 +2478,9 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     opposite.add(lookOnly(rooms));
     // (2026-12-24, less lag) the whole block across the road is scenery, its doors and rooms too: one mesh per material
     lookOnly(opposite);
-    mergeScenery(opposite, (g) => zones.street.L.track(g));
-  }
+    mergeScenery(opposite, (g) => street.L.track(g));
+  };
+  fillOpposite();
   const shadowSize = quality === 'high' ? 1024 : 512;
   const flashlight = new THREE.SpotLight(0xf1ead8, 14, 14, 0.42, 0.55, 1.4);
   flashlight.castShadow = quality !== 'low';
@@ -2438,6 +2525,17 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       await sawmill.ready;
     },
     setSawmillWeather: (w) => sawmill?.setWeather(w),
+    setStreetWeather: (w) => street.setWeather(w),
+    newDay(building) {
+      for (const id of ['building', 'street'] as const) {
+        zones[id].L.root.removeFromParent();
+        zones[id].L.dispose();
+      }
+      zones.building = building(scene, quality);
+      zones.street = street = buildStreet(scene, quality, roadside, true);
+      fillOpposite();
+      zones.building.L.root.visible = zones.street.L.root.visible = false;
+    },
     useSawmillDoor: (d) => {
       d.press = 1;
       if (!d.locked) setDoorOpen(zones.sawmill.L.colliders, d, !d.open);

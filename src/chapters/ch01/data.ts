@@ -395,7 +395,7 @@ export const LOG: Record<string, LogDef> = {
   power: { id: 'power', time: '04:42', text: { ko: '307호 전기 끊김 — 분전반 메인 차단기가 내려가 있음. 현장 보존, 손대지 않음.', en: 'No power in 307 — the main breaker is down. Left as found.' } },
   blood_door: { id: 'blood_door', time: '04:44', text: { ko: '현관문 아래쪽 혈흔 — 끌린 자국과 같은 방향.', en: 'Blood low on the front door — same direction as the drag marks.' } },
   chain: { id: 'chain', time: '04:52', text: { ko: '체인과 창문 모두 안에서 잠김. 밀실.', en: 'Chain and window both locked from inside. A closed room.' } },
-  witness4: { id: 'witness4', time: '04:53', text: { ko: '엘리스(메신저): 아래층 306호, 4시쯤 위층 문 닫히는 소리 한 번.', en: 'Ellis (chat): 306 below heard a door upstairs shut once, around four.' } },
+  witness4: { id: 'witness4', time: '04:53', text: { ko: '엘리스(메신저): 306호, 4시쯤 위층 문 닫히는 소리 한 번.', en: 'Ellis (chat): 306 heard a door upstairs shut once, around four.' } },
   ph_cal: { id: 'ph_cal', time: '04:49', text: { ko: '피해자 캘린더: 오늘 04:00, 제목 없는 일정.', en: 'Victim calendar: an untitled event today at 04:00.' } },
   ph_chainpic: { id: 'ph_chainpic', time: '04:49', text: { ko: '피해자 사진 휴지통: 00:52 현관 체인 사진, 같은 날 삭제.', en: 'Victim photo trash: the door chain at 00:52, deleted that night.' } },
   ph_draft: { id: 'ph_draft', time: '04:49', text: { ko: '지워진 답장: "4시에 와요. 체인은 걸어 둘게요."', en: 'Deleted reply: "Come at four. I\'ll keep the chain on."' } },
@@ -539,7 +539,7 @@ export const SWITCH_FIRST: Tx = { ko: '…전기가 안 들어온다. 집 전체
 export const RADIO: Record<string, Line[]> = {
   arrival: LINES.arrivalRadio,
   witness: [
-    { who: 'radio', name: N.ellis, text: { ko: '밀러, 아래층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306 downstairs. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_04 },
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 같은 층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306, same floor. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_04 },
     { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
     { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 팀 채팅방에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },

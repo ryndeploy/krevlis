@@ -133,6 +133,7 @@ const ACTS: Record<number, ActFactory> = {
   1: async (st) => new (await import('./act01/act01')).Act01(st),
   2: async (st) => new (await import('./act02/act02')).Act02(st),
   3: async (st) => new (await import('./act03/act03')).Act03(st),
+  4: async (st) => new (await import('./act04/act04')).Act04(st),
 };
 
 const RAY_FAR = 2.4;
@@ -153,7 +154,10 @@ interface Placed extends Interactable {
 
 /** The places in the order the story reaches them; those side by side are walked between freely. */
 const STAGES: ZoneId[][] = [['building', 'street'], ['car'], ['station'], ['sawmill']];
-const behind = (id: ZoneId): ZoneId[] => STAGES.slice(0, STAGES.findIndex((s) => s.includes(id))).flat();
+/** From ACT 04 on he is back at the tenement, by day: the rest lies behind him. */
+const behind = (id: ZoneId, act: number): ZoneId[] => (act >= 4 && STAGES[0].includes(id) ? STAGES.slice(1).flat() : STAGES.slice(0, STAGES.findIndex((s) => s.includes(id))).flat());
+/** The places of the world an ACT is loaded into, beside the tenement and its street. */
+const placesOf = (act: number): ZoneId[] | undefined => (act >= 4 ? [] : act === 3 ? ['car', 'station', 'sawmill'] : undefined);
 
 export class Chapter02Shell implements Layer, ChapterHost {
   world!: World;
@@ -215,7 +219,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
     this.act = await make(this.st);
     const quality = this.cctv.getQuality();
-    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone, this.st.ch02.act >= 3 ? ['car', 'station', 'sawmill'] : undefined);
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone, placesOf(this.st.ch02.act), !!this.act.building.day);
 
     const r = this.cctv.renderer;
     r.shadowMap.enabled = true;
@@ -246,7 +250,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (this.body) this.body.onBeam = () => audio.flashOn();
     // the story only goes on from here: what lies behind it is not made ready, nor kept on the graphics card
     const first = this.act.spawn();
-    this.cold = behind(first.zone);
+    this.cold = behind(first.zone, this.st.ch02.act);
     await warmUp(this.world.scene, r, this.player.camera, this.world, STAGES.flat().filter((id) => !this.cold.includes(id)));
     hideProgress();
     this.enter(first);
@@ -309,7 +313,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
   enter(at: Spawn): void {
     this.zoneId = at.zone;
     this.zone = this.world.show(at.zone);
-    const cold = behind(at.zone);
+    const cold = behind(at.zone, this.st.ch02.act);
     this.world.rest(cold.filter((id) => !this.cold.includes(id)));
     this.cold = cold;
     this.player.colliders = this.zone.L.colliders;
@@ -343,7 +347,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // do, the same words (no new line); a unit an ACT opens (units.ts) has no anchor left to answer from
     for (const key of Object.keys(this.world.zones.building.anchors)) {
       const m = /^unit:(\d{3})$/.exec(key);
-      if (!m || this.act.building.doors?.[m[1]] === 'open') continue;
+      if (!m || this.act.building.doors?.[m[1]] === 'open' || this.act.building.ajar === m[1]) continue;
       this.add('building', key, { ko: `${m[1]}호 문`, en: `Door ${m[1]}` }, 'check', () => {
         audio.locked();
         this.hud.notice(tr(OBSERVATIONS.door305.body));
@@ -369,6 +373,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
   /** The desk sergeant at the station's front desk: he looks up from his log and says hello (nothing is recorded). */
   private addSergeant(): void {
     const sarge = this.world.zones.station.people.sarge;
+    if (!sarge) return; // no station in this world
     this.add('station', 'sarge', SERGEANT, 'check', () => {
       sarge.userData.talk = true;
       void this.run(async () => {
@@ -468,6 +473,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.weather = w;
     this.world.setStationWeather(w);
     this.world.setSawmillWeather(w);
+    this.world.setStreetWeather(w);
     this.ambience?.setWeather(w);
   }
 
@@ -487,6 +493,9 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // the sawmill is not in the world while he is at the station: put up now, in the dark of the drive
     const far = next.spawn().zone === 'sawmill' && !this.world.sawmillDoors.length;
     if (far) await this.world.addSawmill();
+    // back at the tenement by day: it and its street are put up anew
+    const day = !!next.building.day && !this.act.building.day;
+    if (day) this.world.newDay((scene, q) => buildTenementZone(scene, q, next.building).zone);
     if (this.disposed) return;
     // the new ACT takes over only here: the frames drawn while the sawmill goes up must not reach one not set up yet
     this.act = next;
@@ -500,10 +509,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
     const at = this.act.spawn();
     const back = this.cold.includes(at.zone); // an ACT that goes back to an earlier place: made ready again
     if (at.zone !== this.zoneId) this.enter(at);
-    if (far || back) {
-      await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, at.zone);
+    for (const id of day ? STAGES[0] : far || back ? [at.zone] : []) {
+      await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, id);
       if (this.disposed) return;
     }
+    if (day) this.zone = this.world.show(this.zoneId);
     this.ambience?.setPlace(PLACE[this.zoneId]);
     this.setObjective();
     this.act.begin();
@@ -1030,6 +1040,24 @@ export class Chapter02Shell implements Layer, ChapterHost {
     await putSave(rec);
     this.save = rec;
     return savesArePersistent();
+  }
+}
+
+/** Eases his view round to a point, over `ms`; and his feet to a spot, if one is given. */
+export async function turnTo(host: ChapterHost, x: number, y: number, z: number, ms: number, to?: { x: number; z: number }): Promise<void> {
+  const p = host.player;
+  const from = { x: p.pos.x, z: p.pos.y, yaw: p.yaw, pitch: p.pitch };
+  const end = to ?? from;
+  const yaw = Math.atan2(end.x - x, end.z - z);
+  const pitch = Math.atan2(y - p.camera.position.y, Math.hypot(x - end.x, z - end.z));
+  const by = Math.atan2(Math.sin(yaw - from.yaw), Math.cos(yaw - from.yaw)); // the short way round
+  const n = Math.max(1, Math.round(ms / 16));
+  for (let i = 1; i <= n; i++) {
+    const k = (i / n) * (i / n) * (3 - (2 * i) / n);
+    p.yaw = from.yaw + by * k;
+    p.pitch = from.pitch + (pitch - from.pitch) * k;
+    p.pos.set(from.x + (end.x - from.x) * k, from.z + (end.z - from.z) * k);
+    await host.wait(16);
   }
 }
 
