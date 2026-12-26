@@ -37,6 +37,8 @@ export interface PhoneHooks {
   clock(): string;
   /** Whether a story flag (or a piece of evidence) is set. Gates messages that arrive later. */
   flag(name: string): boolean;
+  /** The power bank's cable is in this phone. */
+  charging?(): boolean;
   evidence?(id: string): void;
   hasEvidence?(id: string): boolean;
   /** Something with a case-log entry was seen. */
@@ -534,7 +536,7 @@ export class Smartphone implements Layer {
         st.airplane ? h('span', { class: 'sp-ico', html: ICONS.plane }) : null,
         wifi ? h('span', { class: 'sp-ico', html: ICONS.wifi }) : null,
         st.airplane ? null : h('span', { class: 'sp-ico', html: ICONS.signal }),
-        h('span', { class: 'sp-bat' }, [h('i', { style: { width: `${bat}%` } }), h('em', { text: String(bat) })]),
+        h('span', { class: this.hooks.charging?.() ? 'sp-bat is-charging' : 'sp-bat' }, [h('i', { style: { width: `${bat}%` } }), h('em', { text: String(bat) })]),
       ]),
     );
   }

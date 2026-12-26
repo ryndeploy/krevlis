@@ -66,7 +66,7 @@ export class StillShadows {
     const add = (o: THREE.Object3D): void => {
       // not what a hand holds: the desk sergeant's pen, writing, had both lamps drawn again all the time
       if (!o.visible || (o as THREE.Bone).isBone) return;
-      if ((o as THREE.Mesh).isMesh && o.castShadow) {
+      if ((o as THREE.Mesh).isMesh && o.castShadow && o.layers.mask) {
         const e = o.matrixWorld.elements;
         h = (h * 31 + o.id + Math.round((e[12] * 7 + e[13] * 11 + e[14] * 13 + e[0] * 17 + e[2] * 19 + e[5] * 23) * 1000)) % 1e12;
       }

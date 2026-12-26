@@ -19,6 +19,8 @@ import { SnowCaps } from './snowCap';
 export interface SedanOpts {
   /** Body colour. The police car is black with white doors and roof. */
   paint: number;
+  /** Its colour is changed later, by `g.userData.paint`. */
+  repaint?: boolean;
   police?: boolean;
   /** Number plate text. */
   plate?: string;
@@ -153,6 +155,8 @@ function doorTex(L: LevelBuilder, number: string): THREE.CanvasTexture {
 export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   const g = new THREE.Group();
   const paint = L.mat({ color: o.paint, roughness: 0.32, metalness: 0.55 });
+  // a passing car comes back in another colour (world.ts)
+  paint.userData.live = !!o.repaint;
   const white = L.mat({ color: 0xe8e8e4, roughness: 0.35, metalness: 0.3 });
   const glass = L.mat({ color: 0x0a0d10, roughness: 0.08, metalness: 0.8 });
   const trim = L.mat({ color: 0x141517, roughness: 0.6, metalness: 0.2 });
@@ -311,5 +315,6 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   // (2026-12-26, less lag) the car's own parts, one mesh per material: 47 draw calls a car were 14. The car itself stays
   // a thing of its own: it drives, stands and is used as before
   mergeScenery(g, (d) => L.track(d));
+  g.userData.paint = paint;
   return { g, bar };
 }

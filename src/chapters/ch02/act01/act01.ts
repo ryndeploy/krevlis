@@ -14,6 +14,7 @@ import {
   BOARD_HEAD, FIELD_FIT, MISFILE_HMM, MISFILE_ORDER, MISFILE_VOICE, PARCEL_LEDGER, SHORT_EVIDENCE, SHORT_FIELD, BUILDING_CHECK, BRIEF_CLOSE, BRIEF_MAYA, BRIEF_OPEN, BRIEF_TAPE_FIRST, STATION_CHECK, RECORD_CHECKS, RECORD_FIELDS, RECORD_KINDS, SIGNOUT_ROW, STREET_OPEN, STREET_REPLY, type Act01Step, type Choice1, type Choice2,
 } from './data';
 import { CaseRecord, recordSheet } from '../../../game/caseRecord';
+import { photographPapers } from '../papers';
 import { EvidencePopup } from '../../../game/evidencePopup';
 import type { Line } from '../../../game/dialogue';
 import type { EvidenceDef } from '../../../game/types';
@@ -199,6 +200,7 @@ export class Act01 implements Act {
     audio.paper();
     h.world.zones.building.anchors.logPaper.visible = false;
     h.addEvidence('scene_log', CLOCK.signed);
+    void photographPapers(this.st);
     this.step = 'lobby_done';
     h.setObjective();
   }
@@ -307,10 +309,12 @@ export class Act01 implements Act {
     await h.run(async () => {
       // seated: the view turns (to look out of the windows), the feet do not
       h.player.canLook = true;
+      h.seated = true;
       void wipers();
       void radio();
       await Promise.all([road(), talk()]);
       driving = false;
+      h.seated = false;
       await h.say(CAR_ARRIVE);
     });
     heater.stop();
@@ -402,9 +406,10 @@ export class Act01 implements Act {
     const h = this.host;
     const def = ACT01_EVIDENCE.find((e) => e.id === 'mailbox')!;
     audio.paper();
+    const photo = this.st.photos.mailbox ?? h.photograph('mailbox');
     if (!this.st.evidence.includes('mailbox')) h.addEvidence('mailbox', CLOCK.signed);
     this.busy = true;
-    await h.overlay(() => new EvidencePopup(h.stage).show(def, undefined));
+    await h.overlay(() => new EvidencePopup(h.stage).show(def, photo));
     this.busy = false;
   }
 
@@ -438,11 +443,12 @@ export class Act01 implements Act {
     if (this.board) return;
     const rec = this.st.ch02.record;
     try {
-      await document.fonts.load('700 40px "Gaegu"');
+      await document.fonts.load('700 40px "Gaegu"', [...Object.values(SHORT_EVIDENCE), ...RECORD_FIELDS.map((x) => x.label), ...RECORD_CHECKS.map((x) => x.text), BOARD_HEAD.known, BOARD_HEAD.open].map(tr).join(''));
     } catch {
       /* the fallback hand below */
     }
-    const W = 1600, H = 800;
+    // (2026-12-26, user request) read from across the table: the writing is as large as lets everything on the board fit
+    const W = 2048, H = 1024;
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
@@ -451,34 +457,65 @@ export class Act01 implements Act {
     c.fillRect(0, 0, W, H);
     c.strokeStyle = '#1b1b1b';
     c.fillStyle = '#1b1b1b';
-    c.lineWidth = 4;
+    c.lineWidth = 5;
+    const mid = W * 0.6;
     c.beginPath();
-    c.moveTo(W * 0.62, 40);
-    c.lineTo(W * 0.62, H - 40);
+    c.moveTo(mid, 40);
+    c.lineTo(mid, H - 40);
     c.stroke();
     const hand = (px: number) => `700 ${px}px "Gaegu", "Nanum Pen Script", cursive`;
-    c.font = hand(84);
-    c.fillText(tr(BOARD_HEAD.known), 50, 90);
-    c.fillText(tr(BOARD_HEAD.open), W * 0.62 + 40, 90);
+    c.font = hand(100);
+    c.fillText(tr(BOARD_HEAD.known), 50, 104);
+    c.fillText(tr(BOARD_HEAD.open), mid + 40, 104);
     const name = (id: string) => tr(SHORT_EVIDENCE[id] ?? { ko: id, en: id });
-    let y = 170;
-    for (const f of RECORD_FIELDS) {
-      const ids = rec.fields[f.id] ?? [];
-      if (!ids.length) continue;
-      c.font = hand(44);
-      c.fillText(tr(f.label), 50, y);
-      c.font = hand(52);
-      c.fillText('— ' + ids.map(name).join(', '), 90, y + 50);
-      y += 112;
-    }
-    c.font = hand(52);
-    let y2 = 180;
-    for (const q of RECORD_CHECKS.filter((q) => rec.checks.includes(q.id))) {
-      c.fillText('• ' + tr(q.text), W * 0.62 + 40, y2);
-      y2 += 72;
-    }
+    /** One column: each entry its (smaller) label and its words, wrapped; tried from large to small until it fits. */
+    const column = (x: number, wide: number, entries: { label?: string; words: string[] }[]) => {
+      for (let px = 118; px >= 44; px -= 4) {
+        const out: { x: number; y: number; px: number; s: string }[] = [];
+        let y = 124;
+        for (const e of entries) {
+          y += px * 0.92;
+          // the label in front of its words, smaller; the words begin beside it and go on beneath themselves
+          let x0 = x;
+          if (e.label) {
+            c.font = hand(px * 0.6);
+            out.push({ x, y, px: px * 0.6, s: e.label });
+            x0 = x + c.measureText(e.label).width + px * 0.3;
+            // a long one keeps its own line
+            if (x0 - x > wide * 0.4) {
+              x0 = x + 24;
+              y += px * 0.86;
+            }
+          }
+          c.font = hand(px);
+          let line = '';
+          for (const w of e.words) {
+            if (line && c.measureText(line + w.trimEnd()).width > wide - (x0 - x)) {
+              out.push({ x: x0, y, px, s: line });
+              y += px * 0.92;
+              line = '';
+            }
+            line += w;
+          }
+          out.push({ x: x0, y, px, s: line });
+          y += px * 0.12;
+        }
+        if (y > H - 34 && px > 44) continue;
+        for (const o of out) {
+          c.font = hand(o.px);
+          c.fillText(o.s, o.x, o.y, wide);
+        }
+        return;
+      }
+    };
+    column(50, mid - 90, RECORD_FIELDS.filter((f) => rec.fields[f.id]?.length).map((f) => {
+      const ids = rec.fields[f.id]!;
+      return { label: tr(f.label), words: ids.map((id, i) => name(id) + (i < ids.length - 1 ? ', ' : '')) };
+    }));
+    column(mid + 40, W - mid - 80, RECORD_CHECKS.filter((q) => rec.checks.includes(q.id)).map((q) => ({ words: ('• ' + tr(q.text)).split(/(?<= )/) })));
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(3.0, 1.5),
       // lit by the room only it sank into the dark; a flat material a little under white reads like the screen beside it

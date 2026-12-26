@@ -159,6 +159,9 @@
   bottom: 0;
   background: #c9d1cf;
 }
+.sp-bat.is-charging i {
+  background: #7fd08a;
+}
 .sp-bat em {
   position: relative;
   font-style: normal;

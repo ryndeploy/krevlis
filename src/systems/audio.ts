@@ -1670,6 +1670,58 @@ class AudioEngine {
     };
   }
 
+  /**
+   * The one jump scare (CHAPTER 01's mirror, 2026-12-26): everything at once, then gone. A torn burst of noise, a
+   * cluster that sinks a semitone while it dies and a blow underneath; the master limiter holds its peak.
+   */
+  scare(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('scare', 2000)) return;
+    const t = ctx.currentTime;
+    const out = ctx.createGain();
+    this.env(out, t, 0.004, 0.5, 1.5);
+    out.connect(this.buses.sfx);
+    const s = this.send(out, 0.5);
+    const n = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(3400, t);
+    bp.frequency.exponentialRampToValueAtTime(500, t + 0.7);
+    const ng = ctx.createGain();
+    this.env(ng, t, 0.003, 0.9, 0.7);
+    n.connect(bp).connect(ng).connect(out);
+    n.start(t, rand(0, 2), 0.9);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(5200, t);
+    lp.frequency.exponentialRampToValueAtTime(600, t + 1.4);
+    const og = ctx.createGain();
+    og.gain.value = 0.16;
+    lp.connect(og).connect(out);
+    const oscs = [622, 659, 933, 988, 1397].map((f) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.944, t + 1.4);
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + 1.6);
+      return o;
+    });
+    const low = ctx.createOscillator();
+    low.frequency.setValueAtTime(92, t);
+    low.frequency.exponentialRampToValueAtTime(30, t + 0.9);
+    const lg = ctx.createGain();
+    this.env(lg, t, 0.004, 1, 1);
+    low.connect(lg).connect(out);
+    low.start(t);
+    low.stop(t + 1.6);
+    low.onended = () => {
+      [...oscs, low, n, bp, ng, lp, og, lg, out, s].forEach((x) => x.disconnect());
+    };
+  }
+
   /** Something unseen in the next room: a single drip into standing water. */
   drip(): void {
     const ctx = this.ctx;

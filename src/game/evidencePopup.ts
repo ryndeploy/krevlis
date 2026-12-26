@@ -31,7 +31,7 @@ export class EvidencePopup implements Layer {
         close,
         h('div', { class: 'evp-tag', text: `${t('evp.tag')}  ·  ${ev.no}` }),
         h('div', { class: 'evp-main' }, [
-          photo ? h('img', { class: 'evp-photo', src: photo, alt: '' }) : h('div', { class: 'evp-photo evp-photo--none' }),
+          photo ? h('img', { class: 'evp-photo', src: photo, alt: '' }) : null, // no picture: the words alone, never a black box
           h('div', { class: 'evp-text' }, [
             h('h3', { class: 'evp-name', text: tr(ev.name) }),
             ev.place ? h('div', { class: 'evp-place' }, [h('span', { text: t('evp.place') }), h('b', { text: tr(ev.place) })]) : null,

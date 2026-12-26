@@ -65,12 +65,58 @@ export interface BathMirror {
   torch: THREE.SpotLight | null;
   /** Things the mirror does not show. */
   hidden: THREE.Object3D[];
+  /** Drawn in the glass and nowhere else, while its `userData.on` is set: turn round and there is nobody. */
+  onlyHere: THREE.Object3D | null;
   /** The level: its meshes outside SEEN are found once, on the first look, and skipped. */
   level: THREE.Object3D | null;
   dispose(): void;
 }
 
-/** The mirror over the bathroom sink. Only Aaron is in it. */
+/**
+ * Somebody (2026-12-26): a tall black outline, nobody the story knows. Not Noah, whose pictures are not used here.
+ * Flat, facing -z to +z like the wall behind it; soft at the edges, no face, the head a little to one side.
+ */
+export function makeStranger(track: <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(x: T) => T): THREE.Mesh {
+  const W = 320;
+  const H = 768;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext('2d')!;
+  c.filter = 'blur(2.5px)';
+  c.fillStyle = '#000';
+  // the trunk: narrow sloping shoulders, arms hanging long and close, everything running down into one mass
+  c.beginPath();
+  c.moveTo(146, 128);
+  c.bezierCurveTo(140, 160, 100, 164, 82, 186);
+  c.bezierCurveTo(66, 212, 64, 300, 60, 380);
+  c.bezierCurveTo(58, 440, 60, 474, 70, 492);
+  c.bezierCurveTo(78, 500, 88, 480, 92, 452);
+  c.bezierCurveTo(96, 560, 106, 680, 108, 768);
+  c.lineTo(212, 768);
+  c.bezierCurveTo(214, 680, 226, 560, 230, 456);
+  c.bezierCurveTo(236, 486, 246, 506, 254, 496);
+  c.bezierCurveTo(264, 474, 264, 436, 260, 376);
+  c.bezierCurveTo(256, 296, 254, 212, 238, 188);
+  c.bezierCurveTo(220, 166, 186, 160, 180, 128);
+  c.closePath();
+  c.fill();
+  // the head, leaning
+  c.save();
+  c.translate(167, 80);
+  c.rotate(0.17);
+  c.beginPath();
+  c.ellipse(0, 0, 39, 55, 0, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+  const map = track(new THREE.CanvasTexture(cv));
+  const m = new THREE.Mesh(track(new THREE.PlaneGeometry(0.86, 2.06)), track(new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, alphaTest: 0.02, fog: false })));
+  m.visible = false;
+  m.userData.noRay = true;
+  return m;
+}
+
+/** The mirror over the bathroom sink. Only Aaron is in it (and once, for a moment, `onlyHere`). */
 export function makeBathMirror(w: number, h: number): BathMirror {
   const geo = new THREE.PlaneGeometry(w, h);
   const mesh = new Reflector(geo, { textureWidth: 384, textureHeight: 504, clipBias: 0.002, multisample: 2, shader: SHADER, color: 0xc4cdc9 });
@@ -115,6 +161,7 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     pose: null,
     torch: null,
     hidden: [],
+    onlyHere: null,
     level: null,
     dispose() {
       geo.dispose();
@@ -139,12 +186,15 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     const shown = self.hidden.filter((o) => o.visible);
     if (body) body.visible = true;
     shown.forEach((o) => (o.visible = false));
+    const other = self.onlyHere?.userData.on ? self.onlyHere : null;
+    if (other) other.visible = true;
     const putBack = self.torch?.parent ? bounce(self.torch, self.torch.parent) : null;
     const armBack = self.pose?.() ?? null;
     draw.apply(mesh, a);
     armBack?.();
     putBack?.();
     if (body) body.visible = was;
+    if (other) other.visible = false;
     shown.forEach((o) => (o.visible = true));
   };
   return self;

@@ -349,7 +349,7 @@ export class Approach implements Layer {
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
-    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });
+    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), spares: this.st.gear.spares, charging: false });
   }
 
   private toggleFlashlight(): void {

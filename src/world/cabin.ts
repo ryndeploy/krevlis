@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { LevelBuilder } from '../game/level';
 import { canvasTex, rng } from './kit';
+import { CARD_T, CELL_R, makeSpareCell } from './spareCell';
 
 /**
  * The inside of Ellis's car: a plain American four-door of the nineties. One dashboard running door to door with its
@@ -442,6 +443,8 @@ export interface Cabin {
   /** One pass of the wipers, now (whoever sounds them calls this, so that sound and blade are one). */
   wipe(): void;
   update(dt: number, t: number, speed: number, lit: number): void;
+  /** The glove box before Aaron: 0 shut .. 1 hanging open, and the flashlight cells in it (drawn only while open). */
+  glove: { open(k: number): void; cells: THREE.Group };
 }
 
 /** The part of the air the car takes up: no snow is drawn in it, nor in the arm's length ahead of the glass. */
@@ -557,8 +560,42 @@ export function buildCabin(L: LevelBuilder, scene: THREE.Object3D, paint: number
 
   // ---- glove box: its own lid, a gap all round, a push latch
   P.box([0.245, 0.655, -0.772], [0.625, 0.832, -0.733], 0.004, plastic);
-  P.box([0.249, 0.659, -0.765], [0.621, 0.828, -0.7275], 0.012, vinyl, [0.04, 0, 0]);
-  P.box([0.408, 0.8, -0.732], [0.462, 0.816, -0.7215], 0.004, chrome);
+  // (2026-12-26) the lid hangs on its lower edge and brings its bin out with it, as these do
+  const lid = new THREE.Group();
+  {
+    const B = new Parts(L);
+    // its little lamp, as far as it shows: the bin a shade lit, seen only while it hangs open
+    const bin = L.mat({ color: 0x3a3a37, roughness: 0.8, emissive: 0x2b2519 });
+    B.box([0.249, 0, -0.019], [0.621, 0.169, 0.0185], 0.012, vinyl);
+    B.box([0.408, 0.141, 0.014], [0.462, 0.157, 0.0245], 0.004, chrome);
+    B.box([0.262, 0.004, -0.135], [0.608, 0.01, -0.015], 0.002, bin);
+    B.box([0.262, 0.004, -0.139], [0.608, 0.092, -0.133], 0.002, bin);
+    for (const bx of [0.262, 0.602]) B.box([bx, 0.004, -0.135], [bx + 0.006, 0.092, -0.015], 0.002, bin);
+    // what lives in one: the car's papers in their sleeve, a pen
+    B.box([0.275, 0.011, -0.128], [0.4, 0.028, -0.03], 0.003, hide);
+    B.rod([0.415, 0.0145, -0.03], [0.425, 0.0145, -0.125], 0.004, 0.004, plastic, 10);
+    B.build(lid);
+    lid.children.forEach((m) => (m.userData.ahead = true));
+    lid.position.set(0, 0.659, -0.7495);
+    lid.rotation.x = 0.04;
+    L.root.add(lid);
+  }
+  const cells = new THREE.Group();
+  {
+    const c = makeSpareCell(L);
+    c.position.set(0.52, 0.0105 + CELL_R + CARD_T, -0.076);
+    c.rotation.y = 0.14;
+    cells.add(c);
+    cells.traverse((o) => {
+      o.userData.ahead = true;
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = L.track((o.material as THREE.MeshStandardMaterial).clone());
+      m.emissive?.set(0x2b2519);
+      o.material = m;
+    });
+    cells.visible = false;
+    lid.add(cells);
+  }
 
   // ---- steering column with its stalks, the column shift and the key
   P.rod([-0.38, 0.79, -0.86], [-0.38, 0.885, -0.525], 0.052, 0.04, vinyl, 28);
@@ -774,6 +811,13 @@ export function buildCabin(L: LevelBuilder, scene: THREE.Object3D, paint: number
     phase = 0;
   };
   return {
+    glove: {
+      cells,
+      open(k) {
+        lid.rotation.x = 0.04 + 1.05 * k;
+        cells.visible = k > 0 && !cells.userData.taken;
+      },
+    },
     wipe,
     update(dt, t, speed, light) {
       phase += dt;

@@ -4468,8 +4468,13 @@ html:lang(ko) .rec-rv-btn {
   color: #e8e4d8;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
-.sgn.is-inked .sgn-here {
+.sgn.is-inked .sgn-here:not(.sgn-tip),
+.sgn.is-told .sgn-here:not(.sgn-tip),
+.sgn-tip:empty {
   display: none;
+}
+.sgn-tip {
+  color: #ffb9a6;
 }
 .sgn-note {
   min-height: 18px;
@@ -4519,7 +4524,8 @@ html:lang(ko) .rec-rv-btn {
 .sgn-btn--main {
   border-color: #8a2a22;
 }
-.sgn-btn:disabled {
+.sgn-btn:disabled,
+.sgn-btn[aria-disabled='true'] {
   opacity: 0.35;
   cursor: default;
 }

@@ -30,12 +30,91 @@ export interface MergeReport {
 /** Dev only: `?nomerge` in the address skips merging, to compare before and after. */
 const NO_MERGE = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nomerge');
 
+// ---------------------------------------------------------------- plain colours, one draw (2026-12-26, less lag)
+
+/** The materials that take colour, roughness and metalness from the vertices: one per side and shading. */
+const painted = new Map<string, THREE.MeshStandardMaterial>();
+const NO_PATCH = THREE.Material.prototype.onBeforeCompile;
+
+/**
+ * Two plain materials (a colour, a roughness, a metalness, no picture) differ only in numbers, yet each costs a draw call
+ * of its own: well over half of what the station drew. With the numbers written on the vertices they are one material.
+ * The picture is the same. Null: this one must stay as it is (pictures, glow, glass, or changed later: userData.live).
+ */
+function plainKey(m: THREE.Material): string | null {
+  const s = m as THREE.MeshStandardMaterial;
+  if (s.type !== 'MeshStandardMaterial' || s.transparent || !s.visible || s.vertexColors || s.wireframe || s.alphaTest || s.userData.live) return null;
+  if (s.map || s.normalMap || s.roughnessMap || s.metalnessMap || s.bumpMap || s.emissiveMap || s.alphaMap || s.aoMap || s.lightMap || s.envMap || s.displacementMap) return null;
+  if (s.emissive.getHex() !== 0 || s.opacity !== 1 || s.onBeforeCompile !== NO_PATCH || s.polygonOffset || !s.depthWrite || !s.depthTest || !s.fog || !s.toneMapped) return null;
+  return `${s.side}|${s.flatShading}|${s.shadowSide}`;
+}
+
+function paintedMaterial(like: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const key = plainKey(like)!;
+  let m = painted.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, side: like.side, flatShading: like.flatShading, shadowSide: like.shadowSide });
+    m.name = 'painted';
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+    };
+    m.customProgramCacheKey = () => 'painted';
+    painted.set(key, m);
+  }
+  return m;
+}
+
+/** A mesh's geometry in the space of `at`, with its material's numbers on every vertex. */
+function paint(m: THREE.Mesh, at: THREE.Matrix4): THREE.BufferGeometry {
+  const src = m.geometry;
+  const mat = m.material as THREE.MeshStandardMaterial;
+  const n = src.attributes.position.count;
+  const plain = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): THREE.BufferAttribute => {
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) out.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
+    return new THREE.BufferAttribute(out, 3);
+  };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', plain(src.attributes.position));
+  g.setAttribute('normal', plain(src.attributes.normal));
+  const col = new Uint16Array(n * 4);
+  const fin = new Uint16Array(n * 2);
+  const u = (v: number): number => Math.round(THREE.MathUtils.clamp(v, 0, 1) * 65535);
+  const c = [u(mat.color.r), u(mat.color.g), u(mat.color.b), 65535];
+  const f = [u(mat.roughness), u(mat.metalness)];
+  for (let i = 0; i < n; i++) {
+    col.set(c, i * 4);
+    fin.set(f, i * 2);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+  g.setAttribute('finish', new THREE.BufferAttribute(fin, 2, true));
+  const count = src.index ? src.index.count : n;
+  const index = new Uint32Array(count);
+  const turned = at.determinant() < 0; // a mirrored copy: its faces turn round
+  for (let i = 0; i < count; i++) {
+    const k = turned ? i - (i % 3) + [1, 0, 2][i % 3] : i;
+    index[i] = src.index ? src.index.getX(k) : k;
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.applyMatrix4(at);
+  return g;
+}
+
+/** Is there enough on this mesh to paint it? */
+const paintable = (m: THREE.Mesh): boolean => !!m.geometry.attributes.normal && !m.geometry.morphAttributes.position && !Array.isArray(m.material) && plainKey(m.material) !== null;
+
 export function mergeLevel(
   root: THREE.Object3D,
   keep: Iterable<THREE.Object3D>,
   track: (g: THREE.BufferGeometry) => void,
   /** Merge what is only tagged `noRay` too, among itself; the merged mesh keeps the tag. */
   noRay = false,
+  /** Plain colours together too (see plainKey). For places whose code changes no plain material later. */
+  plain = false,
 ): MergeReport {
   root.updateMatrixWorld(true);
   const kept = new Set<THREE.Object3D>();
@@ -64,7 +143,7 @@ export function mergeLevel(
     if (blocked(m)) return;
     const g = m.geometry;
     const attrs = Object.keys(g.attributes).sort().join(',');
-    const key = [m.parent.uuid, noRay && !!m.userData.noRay, mat.uuid, m.castShadow, m.receiveShadow, m.frustumCulled, g.index ? 'i' : 'n', attrs, g.morphAttributes && Object.keys(g.morphAttributes).length].join('|');
+    const key = plain && paintable(m) ? [m.parent.uuid, noRay && !!m.userData.noRay, plainKey(mat), m.castShadow, m.receiveShadow, m.frustumCulled, 'painted'].join('|') : [m.parent.uuid, noRay && !!m.userData.noRay, mat.uuid, m.castShadow, m.receiveShadow, m.frustumCulled, g.index ? 'i' : 'n', attrs, g.morphAttributes && Object.keys(g.morphAttributes).length].join('|');
     const list = groups.get(key);
     if (list) list.push(m);
     else groups.set(key, [m]);
@@ -75,8 +154,11 @@ export function mergeLevel(
   if (!NO_MERGE) {
     for (const list of groups.values()) {
       if (list.length < 2) continue;
+      // alike already: plainly merged, with nothing written on the vertices
+      const mixed = list.some((m) => m.material !== list[0].material) || (plain && paintable(list[0]));
       const geos = list.map((m) => {
         m.updateMatrix();
+        if (mixed) return paint(m, m.matrix);
         const g = m.geometry.clone();
         // keep only what every source shares: groups would split the draw call again
         g.clearGroups();
@@ -90,7 +172,7 @@ export function mergeLevel(
       merged.computeBoundingBox();
       track(merged);
       const first = list[0];
-      const mesh = new THREE.Mesh(merged, first.material);
+      const mesh = new THREE.Mesh(merged, mixed ? paintedMaterial(first.material as THREE.MeshStandardMaterial) : first.material);
       mesh.name = 'merged';
       mesh.castShadow = first.castShadow;
       mesh.receiveShadow = first.receiveShadow;
@@ -106,7 +188,8 @@ export function mergeLevel(
 
 /**
  * Things that only ever stand there (the block across the road with its rooms and doors; the copies of one chair or
- * desk): everything under `root` with the same material becomes one mesh, whatever group, name or tag it had. Never
+ * desk): everything under `root` with the same material becomes one mesh, whatever group, name or tag it had, and all
+ * plain colours one more (a material changed later by its colour: userData.live). Never
  * for anything that is used, moves or is hidden later. Hidden, skinned and see-through meshes stay as they are.
  */
 export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeometry) => void): number {
@@ -119,7 +202,7 @@ export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeomet
     if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.morphTargetInfluences || m.children.length) return;
     if (Array.isArray(m.material) || !m.material.visible || m.material.transparent || m.renderOrder !== 0) return;
     const g = m.geometry;
-    const key = [m.material.uuid, m.castShadow, m.receiveShadow, !!m.userData.noRay, g.index ? 'i' : 'n', Object.keys(g.attributes).sort().join()].join('|');
+    const key = paintable(m) ? [plainKey(m.material), m.castShadow, m.receiveShadow, !!m.userData.noRay, 'painted'].join('|') : [m.material.uuid, m.castShadow, m.receiveShadow, !!m.userData.noRay, g.index ? 'i' : 'n', Object.keys(g.attributes).sort().join()].join('|');
     const list = groups.get(key);
     if (list) list.push(m);
     else groups.set(key, [m]);
@@ -127,10 +210,12 @@ export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeomet
   let removed = 0;
   for (const list of groups.values()) {
     if (list.length < 2) continue;
+    const mixed = paintable(list[0]);
     const geos = list.map((m) => {
+      const at = inv.clone().multiply(m.matrixWorld);
+      if (mixed) return paint(m, at);
       const g = m.geometry.clone();
       g.clearGroups();
-      const at = inv.clone().multiply(m.matrixWorld);
       g.applyMatrix4(at);
       if (at.determinant() < 0 && g.index) for (let i = 0; i < g.index.count; i += 3) { // a mirrored copy: its faces turn round
         const a = g.index.getX(i);
@@ -144,7 +229,7 @@ export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeomet
     if (!merged) continue;
     merged.computeBoundingSphere();
     track(merged);
-    const mesh = new THREE.Mesh(merged, list[0].material);
+    const mesh = new THREE.Mesh(merged, mixed ? paintedMaterial(list[0].material as THREE.MeshStandardMaterial) : list[0].material);
     mesh.name = 'merged-scenery';
     mesh.castShadow = list[0].castShadow;
     mesh.receiveShadow = list[0].receiveShadow;

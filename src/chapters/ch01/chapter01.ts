@@ -8,7 +8,8 @@ import { formatPlayTime, normalizeState, putSave, SLOT_IDS, savesArePersistent, 
 import { keyLabel, settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab, type RadioEntry } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
-import { GEAR, batteryPct, batteryStage, beamLevel, cannotCharge, chargeStep } from '../../game/gear';
+import { batteryPct, batteryStage, beamLevel, GEAR, lastCell, phoneStep } from '../../game/gear';
+import { bankItem, cellItem, swapCell, toggleBank } from '../../game/gearItems';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
@@ -293,6 +294,7 @@ export class Chapter01 implements Layer {
     // 'click to look around' is shown on the street only, up to the building's door (approach.ts); never up here
     // (2026-12-16, user request: it used to show while the arrival lines played)
     this.hud.retireLookHint();
+    this.lightLeft();
     // where the story stands: the bathroom beat waits for David and the key evidence
     this.checkNoah();
     this.checkDavid();
@@ -415,6 +417,7 @@ export class Chapter01 implements Layer {
     this.world.outside.setMinutes(4 * 60 + 38 + this.playTime / 60);
     this.updateFocus();
     this.checkTriggers();
+    this.checkMirror(dt);
     this.runQueue();
     // slight handheld sway in the post pass, stronger when the scene dims
     const sway = 0.0006 + (1 - this.sceneLevel) * 0.0012;
@@ -488,7 +491,7 @@ export class Chapter01 implements Layer {
     // spare flashlight batteries: equipment, taken straight into gear (not evidence, not the inventory list)
     for (const id of Object.keys(this.world.spares)) {
       if (this.st.gear.picked.includes(id)) this.world.spares[id].visible = false;
-      add({ id, name: { ko: '예비 배터리', en: 'Spare battery' }, hit: A[id], kind: 'pickup', enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
+      add({ id, name: { ko: '예비 건전지', en: 'Spare battery' }, hit: A[id], kind: 'pickup', enabled: () => !this.st.gear.picked.includes(id), onUse: () => this.pickSpare(id) });
     }
     // food inside the fridge: only reachable while the doors are open (the closed doors block the ray).
     // Only the items listed in FRIDGE_ITEMS can be looked at; the egg tray is scenery (2026-12-14).
@@ -731,7 +734,7 @@ export class Chapter01 implements Layer {
           it.meter = pct;
           if (!this.flashOn && g.flashlight.battery <= 0) {
             it.usable = false;
-            it.noUseText = { ko: '배터리가 다 됐다. 예비 배터리로 갈아 끼워야 한다.', en: 'The battery is flat. Swap in a spare.' };
+            it.noUseText = { ko: '건전지가 다 됐다. 예비 건전지로 갈아 끼워야 한다.', en: 'The battery is flat. Swap in a spare.' };
           }
           if (this.swapping) it.usable = false;
         } else if (d.use === 'phone') {
@@ -742,93 +745,13 @@ export class Chapter01 implements Layer {
       })
       .filter((x): x is InventoryItem => x !== null)
       .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id))
-      .concat(this.spareItem() ?? [], this.bankItem() ?? []);
-  }
-
-  /**
-   * Spare batteries as the inventory shows them: equipment data (gear.spares), not an inventory entry.
-   * Listed once one has been picked up; with none left the slot stays and the swap is refused.
-   */
-  private spareItem(): InventoryItem | null {
-    const g = this.st.gear;
-    if (!g.picked.length && !g.spares) return null;
-    const n = g.spares;
-    const it: InventoryItem = {
-      id: 'spare_battery',
-      name: { ko: '예비 배터리', en: 'Spare battery' },
-      summary: { ko: `손전등용 D형 건전지. ${n}개 남음.`, en: `D cells for the flashlight. ${n} left.` },
-      detail: {
-        ko: '손전등 뒤 뚜껑을 돌려 열고 다 쓴 전지를 빼낸 뒤 새 전지를 넣는다. 갈아 끼우는 동안은 불이 꺼진다.',
-        en: 'Unscrew the tail cap, drop the spent cell, slide a new one in. The light is out while you swap.',
-      },
-      place: { ko: '공동주택 안에서 주움', en: 'Found in the building' },
-      at: '',
-      used: 0,
-      usable: n > 0 && !this.swapping,
-      useLabel: { ko: '배터리 교체', en: 'Swap battery' },
-      state: { ko: `${n}개`, en: `×${n}` },
-      count: n,
-    };
-    if (n <= 0) it.noUseText = { ko: '예비 배터리가 없다.', en: 'No spare battery.' };
-    return it;
-  }
-
-  /**
-   * The power bank as the inventory shows it (equipment data, gear.bank): its charge, whether it is plugged
-   * into the flashlight, and the one button that plugs or unplugs it. Listed while Aaron has the flashlight.
-   */
-  private bankItem(): InventoryItem | null {
-    if (!this.hasItem('flashlight')) return null;
-    const g = this.st.gear;
-    const pct = batteryPct(g.bank.charge);
-    const on = g.bank.connected;
-    const why = on ? null : cannotCharge(g);
-    const it: InventoryItem = {
-      id: 'power_bank',
-      name: { ko: '보조배터리', en: 'Power bank' },
-      summary: { ko: `손전등 충전용. 잔량 ${pct}%.`, en: `For charging the flashlight. ${pct}% left.` },
-      detail: {
-        ko: '케이블을 손전등 손잡이의 충전 단자에 꽂으면 충전된다. 꽂은 채로 손전등을 쓸 수 있지만 켜 두면 더디게 찬다. 다 차거나 보조배터리가 비면 저절로 멈춘다. 배터리를 갈아 끼울 때는 케이블을 뺀다.',
-        en: 'Plug the cable into the port on the flashlight grip to charge it. The light still works while plugged in, but charges slower when on. It stops by itself when full or when the bank runs dry. The cable comes out for a battery swap.',
-      },
-      place: { ko: '에런의 장비', en: "Aaron's kit" },
-      at: '',
-      used: 0,
-      usable: !this.swapping && (on || !why),
-      useLabel: on ? { ko: '분리하기', en: 'Unplug' } : { ko: '손전등에 연결', en: 'Plug into flashlight' },
-      state: on ? { ko: `충전 중 · ${pct}%`, en: `Charging · ${pct}%` } : { ko: `${pct}%`, en: `${pct}%` },
-      meter: pct,
-    };
-    if (why === 'bankEmpty') it.noUseText = { ko: '보조배터리가 비었다.', en: 'The power bank is empty.' };
-    else if (why === 'full') it.noUseText = { ko: '손전등 배터리가 이미 가득 차 있다.', en: 'The flashlight is already full.' };
-    return it;
-  }
-
-  /** Plugs the power bank into the flashlight, or unplugs it. */
-  private toggleCharge(): void {
-    const g = this.st.gear;
-    if (this.swapping) return;
-    if (g.bank.connected) {
-      g.bank.connected = false;
-      audio.cableOut();
-      this.hud.notice(t('gear.unplugged'), 'log');
-      return;
-    }
-    const why = cannotCharge(g);
-    if (why) {
-      audio.locked();
-      this.hud.notice(t(why === 'full' ? 'gear.full' : 'gear.bankEmpty'), 'log');
-      return;
-    }
-    g.bank.connected = true;
-    audio.cableIn();
-    this.hud.notice(t('gear.charging'), 'log');
+      .concat(cellItem(this.st.gear, this.swapping) ?? [], this.hasItem('my_phone') ? bankItem(this.st.gear, this.st.aaronPhone) : []);
   }
 
   /** Uses an inventory item. Returns true when the case file should close for what the item opens. */
   private useItem(id: string): boolean {
     if (id === 'power_bank') {
-      this.toggleCharge();
+      this.hud.notice(t(toggleBank(this.st.gear, this.st.aaronPhone)), 'log');
       return false;
     }
     if (id === 'spare_battery') {
@@ -949,21 +872,22 @@ export class Chapter01 implements Layer {
         f.on = false;
         audio.flashDie();
         this.hud.notice(t('gear.dead'), 'log');
+        this.lightLeft();
+        if (this.st.gear.spares > 0) this.hud.notice(t('gear.swapHint'), 'log');
       }
     }
-    // the power bank on its cable: tops the flashlight up whether the beam is on or off, ends by itself
+    // his phone: used in the hand and in the pocket, charged by the power bank while its cable is in
     const g = this.st.gear;
-    if (g.bank.connected && !this.swapping && this.mode !== 'end') {
-      const end = chargeStep(g, dt);
-      if (end) {
-        g.bank.connected = false;
-        audio.chargeDone();
-        this.hud.notice(t(end === 'full' ? 'gear.charged' : 'gear.bankDrained'), 'log');
+    if (this.hasItem('my_phone') && this.mode !== 'end') {
+      const said = phoneStep(g, this.st.aaronPhone, dt, !!this.myPhone);
+      if (said) {
+        if (said !== 'low') audio.chargeDone();
+        this.hud.notice(t(said === 'full' ? 'gear.charged' : said === 'low' ? 'gear.phoneLow' : 'gear.bankDrained'), 'log');
       }
     }
     const show = this.hasItem('flashlight') && !this.phoneUp() && this.mode !== 'pause' && this.mode !== 'end';
     this.hud.setGear({
-      bank: batteryPct(g.bank.charge),
+      spares: g.spares,
       charging: g.bank.connected,
       show,
       on: this.flashOn,
@@ -974,10 +898,7 @@ export class Chapter01 implements Layer {
     });
   }
 
-  /**
-   * Swaps in a spare cell: the beam goes out, the cap comes off and the old cell out, the new one in and
-   * the cap on (two sounds, about 1.4 s of game time), then a full battery. One swap at a time.
-   */
+  /** Swaps in a spare cell (gearItems.ts). One swap at a time. */
   private async replaceBattery(): Promise<void> {
     const g = this.st.gear;
     if (this.swapping) return;
@@ -987,24 +908,17 @@ export class Chapter01 implements Layer {
       return;
     }
     this.swapping = true;
-    // the cap comes off: the charging cable cannot stay in
-    if (g.bank.connected) {
-      g.bank.connected = false;
-      audio.cableOut();
-    }
-    const relight = g.flashlight.on || g.flashlight.battery <= 0;
-    g.flashlight.on = false;
-    audio.batteryOut();
-    await this.wait(GEAR.swapOutMs);
-    audio.batteryIn();
-    await this.wait(GEAR.swapInMs);
-    if (this.disposed) return;
-    g.spares -= 1;
-    g.flashlight.battery = 100;
-    g.flashlight.on = relight;
-    if (relight && !this.body) audio.flashOn();
+    const done = await swapCell(g, (ms) => this.wait(ms), () => this.disposed);
     this.swapping = false;
+    if (!done) return;
+    if (g.flashlight.on && !this.body) audio.flashOn();
     this.hud.notice(t('gear.swapped'), 'log');
+  }
+
+  /** Nearly out of light with nothing left to find up here: the one cell still in the bag (gear.ts, lastCell). */
+  private lightLeft(): void {
+    const g = this.st.gear;
+    if (this.hasItem('flashlight') && lastCell(g, Object.keys(this.world.spares).some((id) => !g.picked.includes(id)))) this.hud.notice(t('gear.lastCell'), 'log');
   }
 
   /** Picks up a spare battery lying in the level. */
@@ -1214,6 +1128,7 @@ export class Chapter01 implements Layer {
     return {
       changed: () => {},
       clock: () => this.clock(),
+      charging: () => this.st.gear.bank.connected,
       flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
       log: (id) => {
         if (LOG[id] && !this.st.log.includes(id)) {
@@ -1698,6 +1613,55 @@ export class Chapter01 implements Layer {
   private setObjective(): void {
     const o = this.currentObjective();
     if (o) this.hud.setObjective(tr(o));
+  }
+
+  /** Seconds he has been looking into the bathroom mirror, before the first time shows him somebody. */
+  private mirrorLook = 0;
+
+  /**
+   * The first look into the bathroom mirror (2026-12-26, user request): somebody stands behind him, in the glass only,
+   * for less than a second. Once a playthrough (flag mirrorScare, saved). Not while Noah is about to come, and not in
+   * the dark: with the torch off the glass shows nothing, so that is not a look yet.
+   */
+  private checkMirror(dt: number): void {
+    const f = this.st.flags;
+    if (f.mirrorScare) return;
+    const p = this.player.pos;
+    const at = this.world.mirror.mesh.getWorldPosition(new THREE.Vector3());
+    const to = at.clone().sub(this.player.camera.position);
+    const far = to.length();
+    const looking =
+      this.mode === 'play' && !this.runningEvent && !this.dialogue.busy && (!this.noahQueued || f.noahDone) && this.flashOn &&
+      far < 1.7 && p.y < at.z - 0.3 && Math.abs(p.x - at.x) < 0.75 && to.divideScalar(far).dot(this.player.forward()) > 0.93;
+    this.mirrorLook = looking ? this.mirrorLook + dt : 0;
+    // long enough to see himself first
+    if (this.mirrorLook < 0.55) return;
+    f.mirrorScare = true;
+    this.queue(() => this.mirrorScare(at));
+  }
+
+  private async mirrorScare(at: THREE.Vector3): Promise<void> {
+    const other = this.world.mirror.onlyHere;
+    if (!other) return;
+    this.mode = 'event';
+    this.holdStill(true);
+    this.hud.setCrosshair(false);
+    // over the shoulder on the side with more glass, a step behind him, as the mirror sees it
+    const eye = this.player.camera.position;
+    const side = eye.x >= at.x ? -1 : 1;
+    other.position.set(eye.x + side * 0.44, 1.03, Math.max(1.25, eye.z - 0.55));
+    other.userData.on = true;
+    audio.scare();
+    this.cctv.glitch(0.7, 160);
+    await this.wait(780);
+    this.cctv.glitch(1.1, 200);
+    await this.wait(70);
+    other.userData.on = false;
+    await this.wait(250);
+    if (this.disposed) return;
+    this.holdStill(false);
+    this.mode = 'play';
+    this.hud.setCrosshair(true);
   }
 
   private checkTriggers(): void {

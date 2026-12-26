@@ -64,6 +64,10 @@ export class Act03 implements Act {
     host.add('sawmill', 'forms', NAMES.forms, 'examine', () => void this.take(ACT03_EVIDENCE[2]), () => free('mill_forms')() && (this.step === 'locker_open' || this.step === 'noah_done' || this.step === 'asked'));
     host.add('sawmill', 'roster', NAMES.roster, 'use', () => void this.take(ACT03_EVIDENCE[0]), free('mill_roster'));
     host.add('sawmill', 'gatelog', NAMES.gatelog, 'use', () => void this.take(ACT03_EVIDENCE[1]), free('mill_gatelog'));
+    host.add('sawmill', 'poolglove', { ko: '공용차 글러브박스', en: 'Pool car glove box' }, 'use', () => {
+      audio.carDoor();
+      host.takeCells('mill_glove', 1);
+    }, () => !this.busy && !host.dialogue.busy && this.step !== 'asked' && !this.st.gear.picked.includes('mill_glove'));
     host.add('sawmill', 'poolcar', NAMES.car, 'use', () => void this.leave(), () => !this.busy && this.step === 'asked');
   }
 

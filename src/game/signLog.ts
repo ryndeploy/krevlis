@@ -51,12 +51,16 @@ const T = {
   clear: { ko: '지우기', en: 'Clear' },
   done: { ko: '서명 완료', en: 'Signed' },
   close: { ko: '닫기', en: 'Close' },
-  short: { ko: '서명이 너무 짧습니다', en: 'Too short for a signature' },
+  short: { ko: '서명이 너무 짧습니다. 조금 더 길게 이어서 그려 주십시오.', en: 'Too short for a signature. Keep drawing a little longer.' },
+  none: { ko: '빈칸에 먼저 서명해 주십시오.', en: 'Sign in the blank box first.' },
   hintSign: { ko: 'ESC 서명하지 않고 닫기', en: 'ESC put it back unsigned' },
   hintView: { ko: 'ESC · ENTER 닫기', en: 'ESC · ENTER close' },
 } satisfies Record<string, Tx | Tx[]>;
 
-/** Ink length (CSS px) below which [Signed] stays off: a dot or a tick is not a signature. */
+/** The scene log's own headings, for a picture of it. */
+export const LOG_TEXT = { title: T.title, sub: T.sub, cols: T.cols };
+
+/** Ink length (CSS px) below which it is not taken as signed: a dot or a tick is not a signature. The page says so. */
 const MIN_INK = 220;
 /** The saved picture is scaled down to fit this (keeps it a few KB). */
 const OUT_W = 240;
@@ -94,6 +98,8 @@ export class SignLog implements Layer {
   private ctx: CanvasRenderingContext2D | null = null;
   private doneBtn: HTMLButtonElement | null = null;
   private note: HTMLElement;
+  /** Under the sheet, in clear type: why it cannot be filed yet (2026-12-26). */
+  private tip = h('div', { class: 'sgn-here sgn-tip', role: 'status', 'aria-live': 'polite' });
   private table!: HTMLElement;
   private strokes: { x: number; y: number }[][] = [];
   private ink = 0;
@@ -115,7 +121,8 @@ export class SignLog implements Layer {
       const clear = h('button', { class: 'sgn-btn', type: 'button', text: tr(T.clear) });
       clear.addEventListener('click', () => this.clear());
       this.doneBtn = h('button', { class: 'sgn-btn sgn-btn--main', type: 'button', text: tr(T.done) }) as HTMLButtonElement;
-      this.doneBtn.disabled = true;
+      // greyed but still pressed: a press on it says what is missing
+      this.doneBtn.setAttribute('aria-disabled', 'true');
       this.doneBtn.addEventListener('click', () => this.complete());
       btns.push(clear, this.doneBtn);
     } else {
@@ -131,7 +138,7 @@ export class SignLog implements Layer {
         this.note,
       ]),
       // how to sign, under the sheet in clear type (in the cell it was too faint to read; 2026-12-16, user request)
-      ...(o.readOnly ? [] : [h('div', { class: 'sgn-here', text: tr(T.here) })]),
+      ...(o.readOnly ? [] : [h('div', { class: 'sgn-here', text: tr(T.here) }), this.tip]),
       h('div', { class: 'sgn-foot' }, [h('span', { class: 'sgn-hint', text: tr(o.readOnly ? T.hintView : T.hintSign) }), h('div', { class: 'sgn-btns' }, btns)]),
     ]);
     // presses here are writing, not a look-around drag or a click that takes the mouse back into the game
@@ -248,6 +255,7 @@ export class SignLog implements Layer {
       if (this.drawing !== e.pointerId) return;
       this.drawing = null;
       this.refresh();
+      if (this.ink < MIN_INK) this.say(T.short);
     };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
@@ -285,8 +293,14 @@ export class SignLog implements Layer {
 
   private refresh(): void {
     const ok = this.ink >= MIN_INK;
-    if (this.doneBtn) this.doneBtn.disabled = !ok;
-    if (ok) this.note.textContent = '';
+    this.doneBtn?.setAttribute('aria-disabled', String(!ok));
+    if (ok) this.say(null);
+  }
+
+  /** The line under the sheet: it takes the place of how to sign. */
+  private say(s: Tx | null): void {
+    this.tip.textContent = s ? tr(s) : '';
+    this.root.classList.toggle('is-told', !!s);
   }
 
   private clear(): void {
@@ -294,7 +308,7 @@ export class SignLog implements Layer {
     this.strokes = [];
     this.ink = 0;
     this.root.classList.remove('is-inked');
-    this.note.textContent = '';
+    this.say(null);
     this.redraw();
     this.refresh();
   }
@@ -303,7 +317,7 @@ export class SignLog implements Layer {
     if (this.finished) return;
     if (this.ink < MIN_INK) {
       audio.locked();
-      this.note.textContent = tr(T.short);
+      this.say(this.ink > 0 ? T.short : T.none);
       return;
     }
     audio.select();

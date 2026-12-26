@@ -7,7 +7,9 @@ import { normalizeState, putSave, savesArePersistent, type GameState, type SaveR
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
-import { GEAR, batteryPct, batteryStage, beamLevel } from '../../game/gear';
+import { GEAR, batteryPct, batteryStage, beamLevel, driveStep, lastCell, phoneStep } from '../../game/gear';
+import { photographPapers } from './papers';
+import { bankItem, cellItem, swapCell, toggleBank } from '../../game/gearItems';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Choice } from '../../game/choice';
@@ -91,6 +93,12 @@ export interface ChapterHost {
   addEvidence(id: string, at: string): void;
   /** The ACT's own closing: play stops ('done') or comes back ('play'). */
   setDone(done: boolean): void;
+  /** Flashlight cells taken from a place, once in a game (`id` is kept in the save). False when they were already. */
+  takeCells(id: string, n: number): boolean;
+  /** Sitting in the car: what is within reach can be used though a scene is playing. */
+  seated: boolean;
+  /** The power bank filled by a drive that is not shown. */
+  fillBank(): void;
   /** Hands the chapter to the next ACT in place: same world, the new ACT's things and its first step. */
   nextAct(n: number): Promise<void>;
 }
@@ -229,6 +237,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();
+    this.addSupplies();
     this.collectRayTargets();
 
     // every zone shown once for the GPU warm-up, then only the one in use
@@ -263,6 +272,8 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (this.disposed) return;
     this.hud.retireLookHint();
     this.setObjective();
+    this.lightLeft();
+    void photographPapers(this.st); // papers filed in a save from before they were photographed
     this.act.begin();
     void this.relock();
   }
@@ -366,6 +377,93 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }, () => sarge.visible && !this.dialogue.busy);
   }
 
+  // ---------------------------------------------------------------- flashlight cells, the power bank (2026-12-26)
+
+  seated = false;
+  private swapping = false;
+
+  takeCells(id: string, n: number): boolean {
+    const g = this.st.gear;
+    if (g.picked.includes(id)) return false;
+    g.picked.push(id);
+    g.spares += n;
+    audio.batteryPick();
+    this.hud.notice(`${t('gear.picked')}${n > 1 ? ` ×${n}` : ''}`, 'log');
+    return true;
+  }
+
+  fillBank(): void {
+    if (!this.hasItem('my_phone') || this.st.gear.bank.charge >= 100) return;
+    this.st.gear.bank.charge = 100;
+    this.hud.notice(t('gear.bankFilled'), 'log');
+  }
+
+  /** Moves something from 0 to 1 (or back) over `ms` of game time, easing at both ends. */
+  private async swing(set: (k: number) => void, from: 0 | 1, ms: number): Promise<void> {
+    const t0 = this.gameTime;
+    for (;;) {
+      const k = Math.min(1, ((this.gameTime - t0) * 1000) / ms);
+      const e = k * k * (3 - 2 * k);
+      set(from ? 1 - e : e);
+      if (k >= 1 || this.disposed) return;
+      await this.wait(1);
+    }
+  }
+
+  /** Where the cells are, the same in every ACT: Ellis's glove box, reached while riding, and the squad's cabinet. */
+  private addSupplies(): void {
+    const g = this.st.gear;
+    const A = this.world.zones;
+    if (A.car.anchors.glove) {
+      const box = A.car.anchors.glove.userData.box as { open(k: number): void; cells: THREE.Object3D };
+      let busy = false;
+      this.add('car', 'glove', { ko: '글러브박스', en: 'Glove box' }, 'use', () => {
+        busy = true;
+        void (async () => {
+          audio.panelDoor();
+          await this.swing((k) => box.open(k), 0, 450);
+          await this.wait(450);
+          if (this.takeCells('car_glove', 1)) box.cells.visible = !(box.cells.userData.taken = true);
+          await this.wait(500);
+          await this.swing((k) => box.open(k), 1, 350);
+          audio.panelDoor();
+          busy = false;
+        })();
+      }, () => this.seated && !busy && !g.picked.includes('car_glove'));
+    }
+    if (A.station.anchors.supplies) {
+      const cab = A.station.anchors.supplies.userData.box as { open(k: number): void; cells: THREE.Object3D; isOpen?: boolean };
+      cab.cells.userData.taken = g.picked.includes('station_supplies');
+      let open = !!cab.isOpen;
+      this.add('station', 'supplyCells', { ko: '예비 건전지', en: 'Spare batteries' }, 'pickup', () => {
+        if (this.takeCells('station_supplies', 2)) cab.cells.visible = !(cab.cells.userData.taken = true);
+      }, () => open && !g.picked.includes('station_supplies'));
+      // the doors stay open once opened
+      this.add('station', 'supplies', { ko: '비품함', en: 'Supply cabinet' }, 'use', () => {
+        open = cab.isOpen = true;
+        audio.panelDoor();
+        void this.swing((k) => cab.open(k), 0, 700);
+      }, () => !open);
+    }
+  }
+
+  /** Nearly out of light with no cell to be had where he is: the one still in the bag (gear.ts, lastCell). */
+  private lightLeft(): void {
+    const g = this.st.gear;
+    const here = ({ station: 'station_supplies', car: 'car_glove', sawmill: 'mill_glove' } as Partial<Record<ZoneId, string>>)[this.zoneId];
+    if (this.hasItem('flashlight') && lastCell(g, !!here && !g.picked.includes(here))) this.hud.notice(t('gear.lastCell'), 'log');
+  }
+
+  private async replaceBattery(): Promise<void> {
+    if (this.swapping || this.st.gear.spares <= 0) return;
+    this.swapping = true;
+    const done = await swapCell(this.st.gear, (ms) => this.wait(ms), () => this.disposed);
+    this.swapping = false;
+    if (!done) return;
+    if (this.st.gear.flashlight.on && !this.body) audio.flashOn();
+    this.hud.notice(t('gear.swapped'), 'log');
+  }
+
   setWeather(w: Weather): void {
     this.weather = w;
     this.world.setStationWeather(w);
@@ -395,6 +493,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();
+    this.addSupplies();
     this.collectRayTargets();
     // no cut between ACTs (룡 2026-12-20: an ACT is a planning unit): the player stays where he is when the
     // next ACT starts in the same place; only a different zone moves him
@@ -609,6 +708,22 @@ export class Chapter02Shell implements Layer, ChapterHost {
       if (f.battery <= 0) {
         f.on = false;
         audio.flashDie();
+        this.hud.notice(t('gear.dead'), 'log');
+        this.lightLeft();
+        if (this.st.gear.spares > 0) this.hud.notice(t('gear.swapHint'), 'log');
+      }
+    }
+    const g = this.st.gear;
+    if (this.hasItem('my_phone') && this.mode !== 'done') {
+      const said = phoneStep(g, this.st.aaronPhone, dt, false);
+      if (said) {
+        if (said !== 'low') audio.chargeDone();
+        this.hud.notice(t(said === 'full' ? 'gear.charged' : said === 'low' ? 'gear.phoneLow' : 'gear.bankDrained'), 'log');
+      }
+      if (this.zoneId === 'car' && this.world.ride.speed > 0) {
+        const was = g.bank.charge;
+        driveStep(g, dt);
+        if (was < 100 && g.bank.charge >= 100) this.hud.notice(t('gear.bankFilled'), 'log');
       }
     }
     const fl = this.world.flashlight;
@@ -616,11 +731,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
-    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });
+    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: this.swapping, key: k.flashlight.replace(/^Key/, ''), spares: g.spares, charging: g.bank.connected });
   }
 
   private toggleFlashlight(): void {
-    if (!this.hasItem('flashlight')) return;
+    if (!this.hasItem('flashlight') || this.swapping) return;
     const f = this.st.gear.flashlight;
     if (f.on) {
       f.on = false;
@@ -653,9 +768,14 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   private focusIn = 0;
 
+  /** Seated in the moving car, his hands free: not while an answer is being chosen. */
+  private reaching(): boolean {
+    return this.mode === 'event' && this.seated && !this.choice;
+  }
+
   private updateFocus(): void {
     let found: Placed | null = null;
-    if (this.mode === 'play' && !this.dialogue.talking) {
+    if ((this.mode === 'play' && !this.dialogue.talking) || this.reaching()) {
       this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.player.camera);
       this.raycaster.far = RAY_FAR;
       const hits = this.raycaster.intersectObjects(this.rayTargets[this.zoneId] ?? [], false);
@@ -690,6 +810,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }
     if (e.code === k.flashlight) {
       this.toggleFlashlight();
+      return true;
+    }
+    if (e.code === k.interact && this.reaching()) {
+      this.focused?.onUse();
       return true;
     }
     if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
@@ -781,14 +905,35 @@ export class Chapter02Shell implements Layer, ChapterHost {
           it.state = g.on ? { ko: `켜짐 · ${pct}%`, en: `On · ${pct}%` } : { ko: `꺼짐 · ${pct}%`, en: `Off · ${pct}%` };
           it.useLabel = g.on ? { ko: '끄기', en: 'Turn off' } : { ko: '켜기', en: 'Turn on' };
           it.meter = pct;
+          if (this.swapping) it.usable = false;
+          if (!g.on && g.battery <= 0) {
+            it.usable = false;
+            it.noUseText = { ko: '건전지가 다 됐다. 예비 건전지로 갈아 끼워야 한다.', en: 'The battery is flat. Swap in a spare.' };
+          }
         } else if (d.use === 'notebook') it.useLabel = { ko: '수사 기록 펼치기', en: 'Open the case log' };
         return it;
       })
       .filter((x): x is InventoryItem => x !== null)
-      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id));
+      .sort((a, b) => ITEMS.findIndex((i) => i.id === a.id) - ITEMS.findIndex((i) => i.id === b.id))
+      .concat(cellItem(this.st.gear, this.swapping) ?? [], this.hasItem('my_phone') ? bankItem(this.st.gear, this.st.aaronPhone) : []);
   }
 
   private useItem(id: string): boolean {
+    if (id === 'power_bank') {
+      this.hud.notice(t(toggleBank(this.st.gear, this.st.aaronPhone)), 'log');
+      return false;
+    }
+    if (id === 'spare_battery') {
+      if (this.swapping || this.st.gear.spares <= 0) {
+        audio.locked();
+        return false;
+      }
+      this.afterPanel = () => {
+        void this.relock();
+        void this.replaceBattery();
+      };
+      return true;
+    }
     const d = ITEMS_BY_ID.get(id);
     const e = this.st.inventory.find((x) => x.id === id);
     if (!d || !e) return false;

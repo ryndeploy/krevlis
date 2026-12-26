@@ -237,8 +237,8 @@ export class Hud {
    * The flashlight chip: hidden until Aaron has the flashlight. Shows ON/OFF, five battery cells and the
    * percentage; amber when low, a muted red when nearly flat (no blinking), "교체 중" while a cell is swapped.
    */
-  setGear(v: { show: boolean; on: boolean; pct: number; stage: 'ok' | 'low' | 'critical' | 'empty'; swapping: boolean; key: string; bank: number; charging: boolean }): void {
-    const sig = `${v.show}|${v.on}|${v.pct}|${v.stage}|${v.swapping}|${v.key}|${v.bank}|${v.charging}`;
+  setGear(v: { show: boolean; on: boolean; pct: number; stage: 'ok' | 'low' | 'critical' | 'empty'; swapping: boolean; key: string; spares: number; charging: boolean }): void {
+    const sig = `${v.show}|${v.on}|${v.pct}|${v.stage}|${v.swapping}|${v.key}|${v.spares}|${v.charging}`;
     if (sig === this.gearState) return;
     this.gearState = sig;
     const g = this.gear;
@@ -250,10 +250,11 @@ export class Hud {
     const lit = v.pct <= 0 ? 0 : Math.max(1, Math.ceil(v.pct / 20));
     this.gearCells.forEach((c, i) => c.classList.toggle('is-full', i < lit));
     this.gearPct.textContent = v.swapping ? t('gear.swapping') : `${v.on ? 'ON' : 'OFF'} ${v.pct}%`;
-    // the power bank under the flashlight row: its own charge, and a plug mark while it charges the flashlight
+    // under the flashlight row: the cells left in the bag, and a plug mark while the power bank charges the phone
     g.classList.toggle('is-charge', v.charging);
-    this.gearBank.textContent = `${t('gear.bank')} ${v.bank}%${v.charging ? ` · ${t('gear.chargingShort')}` : ''}`;
-    const label = `${t('game.flashlight')} ${v.on ? 'ON' : 'OFF'} · ${t('gear.battery')} ${v.pct}% · ${t('gear.bank')} ${v.bank}%${v.charging ? ` · ${t('gear.chargingShort')}` : ''}`;
+    const cells = `${t('gear.cells')} ${v.spares}${t('gear.cellsUnit')}${v.charging ? ` · ${t('gear.chargingShort')}` : ''}`;
+    this.gearBank.textContent = cells;
+    const label = `${t('game.flashlight')} ${v.on ? 'ON' : 'OFF'} · ${t('gear.battery')} ${v.pct}% · ${cells}`;
     g.setAttribute('aria-label', label);
     g.title = label;
   }

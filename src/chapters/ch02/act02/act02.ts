@@ -5,6 +5,7 @@ import { playWeather, type GameState } from '../../../systems/save';
 import type { Weather } from '../../../systems/audio';
 import { tr, type Tx } from '../../../game/text';
 import { SignLog } from '../../../game/signLog';
+import { photographPapers } from '../papers';
 import { EvidencePopup } from '../../../game/evidencePopup';
 import type { TenementZoneOpts } from '../../../world/tenement/zone';
 import { type Act, type ChapterHost, type Spawn } from '../chapter';
@@ -173,7 +174,8 @@ export class Act02 implements Act {
     audio.paper();
     if (!phone) h.addEvidence('phone', CLOCK.handover);
     h.addEvidence('custody', CLOCK.handover);
-    await h.overlay(() => new EvidencePopup(h.stage).show(ACT02_EVIDENCE[0], undefined));
+    await photographPapers(this.st, sig);
+    await h.overlay(() => new EvidencePopup(h.stage).show(ACT02_EVIDENCE[0], this.st.photos.custody));
     await h.run(async () => {
       await h.say(MAYA_AFTER);
     });
@@ -217,7 +219,8 @@ export class Act02 implements Act {
       await h.say(DAVID_CALL);
     });
     h.addEvidence('prelim', CLOCK.call);
-    await h.overlay(() => new EvidencePopup(h.stage).show(ACT02_EVIDENCE[1], undefined));
+    await photographPapers(this.st);
+    await h.overlay(() => new EvidencePopup(h.stage).show(ACT02_EVIDENCE[1], this.st.photos.prelim));
     this.step = 'call_done';
     h.setObjective();
     this.busy = false;
@@ -284,6 +287,7 @@ export class Act02 implements Act {
       this.step = 'done';
       await h.wait(1800);
       await h.nextAct(3);
+      h.fillBank(); // the drive is not shown, but it was one
     });
   }
 

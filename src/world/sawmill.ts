@@ -549,6 +549,8 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
   L.root.add(car.g);
   solid(12.1, 13.9, 1.98, 6.82, 0, 1.4);
   anchors.poolcar = L.proxy([12.02, 0.75, 4.6], [0.2, 1.3, 1.5]);
+  // the same door before he is done here: the glove box, reached in through it (2026-12-26)
+  anchors.poolglove = L.proxy([12.02, 0.75, 4.6], [0.22, 1.3, 1.5]);
 
   // ================================================================ past the fence: firs, going into the fog
   // art/blender/props/fir_trees.py: three firs, and a lighter make of each for those far off. One material and one draw
@@ -659,7 +661,7 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
     zone.fogDensity = k.fog;
   };
 
-  mergeLevel(L.root, [car.g, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
+  mergeLevel(L.root, [car.g, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true, true);
   const scene03 = buildMillScene(L, models);
   // the locker is two files: its door in the break building's, the padlock and the forms in its own
   const ready = Promise.all(models).then(() => {

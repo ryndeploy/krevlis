@@ -41,7 +41,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
   const keep = Object.values(tb.anchors);
   // (2026-12-26, less lag) the door numbers and signs on one sheet: one material, not one each
   gatherPictures(tb.L.root, (d) => tb.L.track(d));
-  mergeLevel(tb.L.root, keep, (g) => tb.L.track(g), true);
+  mergeLevel(tb.L.root, keep, (g) => tb.L.track(g), true, true);
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A

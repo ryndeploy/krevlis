@@ -352,7 +352,7 @@ export class Chapter02 implements Layer {
     fl.intensity = this.hasItem('flashlight') && f.on ? 22 * beamLevel(f.battery) : 0;
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
-    this.hud.setGear({ show: this.hasItem('flashlight') && this.mode !== 'end', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), bank: batteryPct(this.st.gear.bank.charge), charging: false });
+    this.hud.setGear({ show: this.hasItem('flashlight') && this.mode !== 'end', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: false, key: k.flashlight.replace(/^Key/, ''), spares: this.st.gear.spares, charging: false });
   }
 
   private toggleFlashlight(): void {

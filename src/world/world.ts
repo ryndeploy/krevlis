@@ -7,9 +7,11 @@ import benIdUrl from '../assets/characters/ben_id.jpg';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
 import { StillShadows } from '../render/lighter';
+import { Sight, STATION_SIGHT } from '../render/sight';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { roadside, type Roadside, type RoadsideKind } from './roadside';
 import { buildCabin, CABIN_AIR } from './cabin';
+import { CELLS_AT, supplyCabinet } from './supplyCabinet';
 import { canvasTex, figure, keepOut, rng, sign, snow } from './kit';
 import { dressPerson } from './person';
 import { stationMat, stationDoorMat } from './stationTex';
@@ -355,7 +357,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   // (2026-12-22, less lag) everything that never moves and is never used becomes one mesh per material. Left alone:
   // the cars (parked and passing), Ellis, the interaction anchors, and whatever mergeLevel itself keeps (hidden,
   // tagged, transparent). The block across the road is merged in buildWorld, once its rooms are in.
-  mergeLevel(L.root, [patrol.g, car.g, ellis, ...Object.values(anchors)], (g) => L.track(g));
+  mergeLevel(L.root, [patrol.g, car.g, ellis, ...Object.values(anchors)], (g) => L.track(g), false, true);
 
   return {
     id: 'street',
@@ -465,7 +467,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
   const paints = [0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88];
   // (2026-12-22, user request: more traffic) up to six cars about, one every 2-4 s
   const pool: Sedan[] = [...paints, paints[0]].map((paint, k) => {
-    const car = buildSedan(L, { paint, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
+    const car = buildSedan(L, { paint, repaint: true, lit: true, plate: k ? 'KR 5583' : 'GH 2091' });
     car.g.position.y = AWAY;
     L.root.add(car.g);
     return car;
@@ -536,7 +538,7 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
           // heading -x in the far lane
           const z = dir === 1 ? -10.4 : -13.25;
           const paint = paints[Math.floor(Math.random() * paints.length)];
-          ((car.g.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(paint);
+          (car.g.userData.paint as THREE.MeshStandardMaterial).color.set(paint);
           car.g.position.set(dir === 1 ? TO : FROM, 0, z);
           car.g.rotation.y = dir === 1 ? -Math.PI / 2 : Math.PI / 2;
           // the recording, timed so that it is loudest as the car passes the player (about; the car slows at the crossing)
@@ -632,6 +634,8 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
   const people: Record<string, THREE.Group> = {};
   // the cabin itself (cabin.ts), seen from Aaron's seat: act01's spawn in the car, eyes 1.62 m above his feet
   const cabinParts = buildCabin(L, scene, 0x2b2f33, new THREE.Vector3(0.38, 1.15, 0.2));
+  anchors.glove = L.proxy([0.435, 0.745, -0.71], [0.4, 0.2, 0.05]);
+  anchors.glove.userData.box = cabinParts.glove;
   const ellis = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, seated: true, longHair: true });
   ellis.position.set(-0.38, 0.48, 0.18);
   L.root.add(ellis);
@@ -851,6 +855,7 @@ function buildStation(
   // 9.5. Locked rooms are empty shells behind locked doors. Walls and doors carry a height band (Collider.yMin/yMax),
   // so a 1F wall never stops someone upstairs and the other way round.
   const F2 = 5.0;
+  const supplies = supplyCabinet(L);
   const H1 = 5.0; // 1F walls run up to the slab (the ceiling hides the top 0.5)
   const H2 = 4.5;
   const TOP = 10.9;
@@ -2035,6 +2040,17 @@ function buildStation(
         L.root.add(m);
       }
     }
+    // the supply cabinet in the corner by the stairwell wall, behind Aaron's desk (2026-12-26): spare flashlight cells
+    {
+      const [cx, cz] = [3.3, 11.075];
+      supplies.g.position.set(cx, F2, cz);
+      L.root.add(supplies.g);
+      supplies.open(0);
+      L.colliders.push({ minX: cx - 0.46, maxX: cx + 0.46, minZ: 11, maxZ: cz + 0.46, yMin: F2, yMax: F2 + 2 });
+      anchors.supplies = L.proxy([cx, F2 + 0.95, cz + 0.47], [0.92, 1.76, 0.06]);
+      anchors.supplies.userData.box = supplies;
+      anchors.supplyCells = L.proxy([cx + CELLS_AT[0] + 0.06, F2 + CELLS_AT[1] + 0.05, cz + CELLS_AT[2]], [0.34, 0.2, 0.2]);
+    }
     for (const x of [13.35, 12.8]) solid([x, F2, 11.1], [x + 0.55, F2 + 1.32, 11.6], steel, F2);
     // the lieutenant's office: a desk, a chair, the lamp (warm), blinds half down on the glass
     solid([11.2, F2 + 0.72, 17.0], [13.0, F2 + 0.77, 18.0], desk, F2);
@@ -2117,6 +2133,7 @@ function buildStation(
   L.root.add(rain);
 
   let still: StillShadows | null = null;
+  let sight: Sight | null = null;
   const zone: Zone = {
     id: 'station',
     L,
@@ -2156,6 +2173,8 @@ function buildStation(
       }
       const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0));
       swingDoors(doors, dt);
+      sight ??= new Sight(L.root, STATION_SIGHT, new Set<THREE.Object3D>([...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)]));
+      sight.update(eye);
       (still ??= new StillShadows(L.root)).update(dt, swinging);
       // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
       for (const d of doors) {
@@ -2289,11 +2308,11 @@ function buildStation(
   });
   // (2026-12-24, less lag) as the street: what never moves and is never used, one mesh per material. Left alone: the
   // cars, the people, the doors with their levers, and the interaction anchors
-  mergeLevel(L.root, [parked.g, pool.g, ...patrols, ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true);
+  mergeLevel(L.root, [parked.g, pool.g, ...supplies.apart, ...patrols, ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true, true);
   // a door's fittings, one mesh a leaf (its levers, which turn, one each)
   for (const d of doors) {
     for (const lv of d.levers) mergeScenery(lv, (g) => L.track(g));
-    for (const l of d.leaves) mergeLevel(l.g, [...d.levers, ...Object.values(anchors)], (g) => L.track(g), true);
+    for (const l of d.leaves) mergeLevel(l.g, [...d.levers, ...Object.values(anchors)], (g) => L.track(g), true, true);
   }
   loadStationModel(L, doors);
   return {
