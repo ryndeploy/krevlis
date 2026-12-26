@@ -16,12 +16,20 @@ export async function warmUp(
   r: THREE.WebGLRenderer,
   camera: THREE.Camera,
   world?: { zones: Record<string, { L: { root: THREE.Object3D }; update(dt: number, t: number, eye: THREE.Vector3): void }>; show(id: never): unknown },
-  /** One place only, made ready while the game runs (behind a dark picture): no loading screen. */
-  only?: string,
+  /** These places only. One by its name: made ready while the game runs (behind a dark picture), no loading screen. */
+  only?: string | string[],
 ): Promise<void> {
   try {
     const textures = new Set<THREE.Texture>();
-    scene.traverse((o) => {
+    const quiet = typeof only === 'string';
+    const wanted = (id: string) => !only || (quiet ? id === only : only.includes(id));
+    const left = new Set(Object.entries(world?.zones ?? {}).filter(([id]) => !wanted(id)).map(([, z]) => z.L.root));
+    const each = (o: THREE.Object3D, fn: (o: THREE.Object3D) => void) => {
+      if (left.has(o)) return;
+      fn(o);
+      for (const c of o.children) each(c, fn);
+    };
+    each(scene, (o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
@@ -34,12 +42,12 @@ export async function warmUp(
       r.initTexture(list[i]);
       // repaint at most every ~50 ms: often enough to move, rarely enough not to slow the upload
       if (performance.now() - last > 50 || i === list.length - 1) {
-        if (!only) showProgress('textures', i + 1, list.length);
+        if (!quiet) showProgress('textures', i + 1, list.length);
         await nextPaint();
         last = performance.now();
       }
     }
-    if (!only) showProgress('shaders');
+    if (!quiet) showProgress('shaders');
     await nextPaint();
     const target = new THREE.WebGLRenderTarget(16, 9, { type: THREE.HalfFloatType });
     const places = Object.entries(world?.zones ?? {}).filter(([, z]) => z.L.root.children.length > 0);
@@ -59,7 +67,7 @@ export async function warmUp(
         for (const a of away) a.parent?.add(a.root);
       }
     };
-    const turns = places.length ? places.map((_, i) => i).filter((i) => !only || places[i][0] === only) : [0];
+    const turns = places.length ? places.map((_, i) => i).filter((i) => wanted(places[i][0])) : [0];
     await Promise.all(turns.map((i) => alone(i, () => r.compileAsync(scene, camera))));
     for (const i of turns) {
       // everything drawn once, also what is behind him: the shadows' own shaders, and every mesh is on the card

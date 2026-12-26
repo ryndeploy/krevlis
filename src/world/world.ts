@@ -6,10 +6,11 @@ import tomIdUrl from '../assets/characters/tom_id.jpg';
 import benIdUrl from '../assets/characters/ben_id.jpg';
 import { LevelBuilder } from '../game/level';
 import type { Quality } from '../systems/settings';
-import { floorTexture } from '../render/textures';
 import { StillShadows } from '../render/lighter';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
-import { canvasTex, figure, rng, sign, snow } from './kit';
+import { roadside, type Roadside, type RoadsideKind } from './roadside';
+import { buildCabin, CABIN_AIR } from './cabin';
+import { canvasTex, figure, keepOut, rng, sign, snow } from './kit';
 import { dressPerson } from './person';
 import { stationMat, stationDoorMat } from './stationTex';
 import { buildSedan, type Sedan } from './cars';
@@ -77,6 +78,8 @@ export interface CarRide {
   speed: number;
   /** Start a roadside landmark coming up ('ruby' | 'quik'), seconds before it passes. */
   landmark(id: 'ruby' | 'quik'): void;
+  /** One pass of the wipers, now: called with their sound, so that the two keep time. */
+  wipe(): void;
 }
 
 export interface World {
@@ -104,6 +107,11 @@ export interface World {
   /** Opens or shuts a door; false (nothing happens) when it is locked. */
   useStationDoor(d: StationDoor): boolean;
   show(id: ZoneId): Zone;
+  /**
+   * Takes places off the graphics card (their meshes and pictures; everything stays in the game's own memory, and goes
+   * back up by itself should one be shown again). Until 2026-12-26 every place ever seen stayed there to the end.
+   */
+  rest(ids: ZoneId[]): void;
   dispose(): void;
 }
 
@@ -129,30 +137,9 @@ function lampPost(L: LevelBuilder, parent: THREE.Object3D, x: number, z: number,
   return p;
 }
 
-function windowsTex(L: LevelBuilder, cols: number, rows: number, seed: number, litShare = 0.18): THREE.CanvasTexture {
-  return canvasTex(L, 512, 512, (c) => {
-    const r = rng(seed);
-    c.fillStyle = '#2a2420';
-    c.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 3000; i++) {
-      const v = 20 + Math.floor(r() * 40);
-      c.fillStyle = `rgba(${v},${v - 4},${v - 8},0.25)`;
-      c.fillRect(r() * 512, r() * 512, 6, 3);
-    }
-    const cw = 512 / cols;
-    const rh = 512 / rows;
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++) {
-        const lit = r() < litShare;
-        c.fillStyle = lit ? `rgb(${190 + r() * 40},${150 + r() * 30},${90 + r() * 30})` : '#0c0f12';
-        c.fillRect(x * cw + cw * 0.25, y * rh + rh * 0.22, cw * 0.5, rh * 0.5);
-      }
-  });
-}
-
 // ------------------------------------------------------------------ street (in front of the tenement)
 
-function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
+function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuilder) => Roadside): Zone {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
@@ -171,8 +158,8 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
   const ground = groundMats(L);
   const snowMat = L.mat({ color: 0xa9aeac, roughness: 1 });
   const curb = L.mat({ color: 0x5c5f5c, roughness: 0.9 });
-  const W0 = 14;
-  const W1 = -60;
+  const W0 = 36;
+  const W1 = -86;
   const WIDTH = W0 - W1;
   // the yard (and the ground round the building's sides), a little paler: more snow on it
   const yard = ground.walk(WIDTH, 30.85) as THREE.MeshStandardMaterial;
@@ -246,6 +233,19 @@ function buildStreet(scene: THREE.Scene, quality: Quality): Zone {
     for (const o of L.root.children.slice(n0)) block.add(o);
     mergeScenery(block, (g) => L.track(g));
     L.colliders.length = c0;
+  }
+  // (2026-12-26, user) the ends of the street: stand-in buildings of other kinds past our own block and the one across
+  {
+    const town = townOf(L);
+    const ends = new THREE.Group();
+    for (const [kind, x, far, seed] of [['shops2', 20.4, false, 3], ['garage', -63, false, 4], ['house', 19, true, 5], ['house', 29.5, true, 9], ['offices', -63.5, true, 7]] as const) {
+      const { mesh } = town.build(kind, 1, seed);
+      mesh.position.set(x, 0, far ? -19.4 : -3.05);
+      mesh.rotation.y = far ? Math.PI / 2 : -Math.PI / 2;
+      ends.add(mesh);
+    }
+    mergeScenery(ends, (g) => L.track(g));
+    L.root.add(ends);
   }
   L.colliders.push({ minX: W1, maxX: W0, minZ: -20.05, maxZ: -19.45 });
   // the way in (used only by CHAPTER 01's walk in, see chapters/ch01/approach.ts): the main door's outside face
@@ -457,8 +457,8 @@ const AWAY = -500;
  * Decoration only: no line, evidence or choice.
  */
 function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector3): void } {
-  const FROM = 22;
-  const TO = -68;
+  const FROM = 34;
+  const TO = -84;
   // (2026-12-22, user request: too slow) about 47 km/h on a snowy street, easing to half at the crossing
   const SPEED = 13;
   const CROSS_X = -30.4;
@@ -570,54 +570,68 @@ function passingTraffic(L: LevelBuilder): { update(dt: number, eye: THREE.Vector
 
 // ------------------------------------------------------------------ inside Ellis's car
 
-function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; marks: Record<string, number> }): Zone {
+/** Metres of road one repeat of its picture covers. */
+const ROAD_REPEAT = 20;
+
+/** A salted two-lane road in the snow, 12 m wide: bare wet wheel tracks, slush between and beside them, worn lines. */
+function roadTex(L: LevelBuilder): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 2048;
+  const r = rng(303);
+  const X = (x: number) => ((x + 6) / 12) * W;
+  const t = canvasTex(L, W, H, (c) => {
+    c.fillStyle = '#26282a';
+    c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 26000; i++) {
+      const v = 26 + r() * 46;
+      c.fillStyle = `rgba(${v},${v + 1},${v + 3},0.5)`;
+      c.fillRect(r() * W, r() * H, 1 + r() * 2.4, 1 + r() * 3);
+    }
+    // the lines, broken where the plough and the years have worn them
+    const line = (x: number, w: number, colour: string) => {
+      for (let y = 0; y < H; y += 6) {
+        if (r() < 0.12) continue;
+        c.globalAlpha = 0.5 + r() * 0.4;
+        c.fillStyle = colour;
+        c.fillRect(X(x) + r() * 1.5, y, (w / 12) * W, 6);
+      }
+      c.globalAlpha = 1;
+    };
+    line(-2.02, 0.11, '#a8842e');
+    line(-1.8, 0.11, '#a8842e');
+    line(1.86, 0.11, '#a9aaa6');
+    line(-5.6, 0.11, '#a9aaa6');
+    // slush: thick on the shoulders, thin between the tracks; every blob is drawn again a length on, so it repeats clean
+    const tracks = [-4.6, -3.1, -0.78, 0.78];
+    for (let i = 0; i < 15000; i++) {
+      const x = -6 + r() * 12;
+      const near = Math.min(...tracks.map((k) => Math.abs(x - k)));
+      const out = Math.max(0, Math.abs(x + 1.9) - 3.9) / 2;
+      if (r() > (near < 0.24 ? 0.05 : Math.min(0.9, 0.16 + (near - 0.24) * 0.4)) + out) continue;
+      const v = 118 + r() * 60;
+      c.fillStyle = `rgba(${v},${v + 3},${v + 6},${0.1 + r() * 0.3 + out * 0.3})`;
+      const [y, a, b] = [r() * H, 3 + r() * 11, 5 + r() * 26];
+      for (const dy of [-H, 0, H]) {
+        if (y + dy < -40 || y + dy > H + 40) continue;
+        c.beginPath();
+        c.ellipse(X(x), y + dy, a, b, (r() - 0.5) * 0.2, 0, 7);
+        c.fill();
+      }
+    }
+  });
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 260 / ROAD_REPEAT);
+  return t;
+}
+
+function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; marks: Record<string, number> }, townOf: (L: LevelBuilder) => Roadside): Zone & { wipe(): void } {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
   const anchors: Record<string, THREE.Object3D> = {};
   const people: Record<string, THREE.Group> = {};
-  const trim = L.mat({ color: 0x1c1d1e, roughness: 0.8 });
-  const dash = L.mat({ color: 0x141515, roughness: 0.7 });
-  const seat = L.mat({ color: 0x2a2826, roughness: 0.95 });
-  const roof = L.mat({ color: 0x3b3a37, roughness: 1 });
-  const body = L.mat({ color: 0x2b2f33, roughness: 0.35, metalness: 0.5 });
-
-  // cabin: floor, roof, doors, pillars (the car faces -z; Aaron sits on the right)
-  L.box([-0.86, 0, -1.2], [0.86, 0.15, 1.8], trim, { shadow: false });
-  L.box([-0.86, 1.42, -0.25], [0.86, 1.48, 1.7], roof, { shadow: false });
-  for (const s of [-1, 1]) {
-    L.box([s * 0.78, 0.15, -1.2], [s * 0.86, 0.95, 1.8], trim, { shadow: false });
-    L.box([s * 0.76, 0.92, -0.75], [s * 0.86, 1.0, 1.7], dash, { shadow: false });
-    // A pillar (leaning back), B pillar
-    const a = L.box([s * 0.72, 0.95, -0.62], [s * 0.8, 1.5, -0.54], dash, { shadow: false });
-    a.rotation.x = -0.75;
-    a.position.z = -0.48;
-    L.box([s * 0.76, 0.95, 0.45], [s * 0.86, 1.45, 0.6], trim, { shadow: false });
-  }
-  L.box([-0.86, 0.95, 1.65], [0.86, 1.45, 1.75], trim, { shadow: false });
-  // dashboard, gauges, the radio's green glow
-  L.box([-0.8, 0.55, -1.2], [0.8, 0.95, -0.7], dash, { shadow: false });
-  const glow = L.track(new THREE.MeshBasicMaterial({ color: 0x3d6b52 }));
-  const g1 = L.box([-0.55, 0.86, -0.705], [-0.22, 0.93, -0.7], glow, { shadow: false });
-  g1.userData.noRay = true;
-  const radio = L.track(new THREE.MeshBasicMaterial({ color: 0x5a8a3c }));
-  const r1 = L.box([-0.1, 0.72, -0.705], [0.12, 0.76, -0.7], radio, { shadow: false });
-  r1.userData.noRay = true;
-  // the hood beyond the windscreen
-  L.box([-0.9, 0.62, -3.3], [0.9, 0.86, -1.2], body, { shadow: false });
-  // seats
-  for (const x of [-0.38, 0.38]) {
-    L.box([x - 0.26, 0.15, -0.05], [x + 0.26, 0.48, 0.48], seat, { shadow: false });
-    L.box([x - 0.26, 0.48, 0.45], [x + 0.26, 1.18, 0.62], seat, { shadow: false });
-    L.box([x - 0.13, 1.2, 0.5], [x + 0.13, 1.36, 0.6], seat, { shadow: false });
-  }
-  L.box([-0.78, 0.15, 1.05], [0.78, 0.5, 1.6], seat, { shadow: false });
-  L.box([-0.78, 0.5, 1.5], [0.78, 1.15, 1.65], seat, { shadow: false });
-  // steering wheel and Ellis
-  const wheel = new THREE.Mesh(L.track(new THREE.TorusGeometry(0.19, 0.025, 8, 28)), dash);
-  wheel.position.set(-0.38, 0.95, -0.5);
-  wheel.rotation.x = -0.35;
-  L.root.add(wheel);
+  // the cabin itself (cabin.ts), seen from Aaron's seat: act01's spawn in the car, eyes 1.62 m above his feet
+  const cabinParts = buildCabin(L, scene, 0x2b2f33, new THREE.Vector3(0.38, 1.15, 0.2));
   const ellis = figure(L, { coat: 0x3c3a36, pants: 0x1c1c20, hair: 0x2a1d14, height: 1.7, seated: true, longHair: true });
   ellis.position.set(-0.38, 0.48, 0.18);
   L.root.add(ellis);
@@ -625,60 +639,67 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
   anchors.ellisHead = new THREE.Object3D();
   anchors.ellisHead.position.set(-0.38, 1.36, 0.18);
   L.root.add(anchors.ellisHead);
-  // wipers
-  const wiperMat = L.mat({ color: 0x0a0a0a, roughness: 0.6 });
-  const wipers: THREE.Group[] = [];
-  for (const x of [-0.55, 0.15]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, 0.97, -0.82);
-    pivot.rotation.x = -0.75;
-    const arm = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.62, 0.012, 0.012)), wiperMat);
-    arm.position.x = 0.31;
-    pivot.add(arm);
-    L.root.add(pivot);
-    wipers.push(pivot);
-  }
   // cabin light: the dash and the street
-  const cabin = new THREE.PointLight(0x8aa69a, 0.6, 2.4, 2);
+  const cabin = new THREE.PointLight(0x8aa69a, 0.75, 2.6, 2);
   cabin.position.set(0, 0.95, -0.6);
   L.root.add(cabin);
-  const head = new THREE.SpotLight(0xf3ead0, 26, 45, 0.5, 0.6, 1.2);
-  head.position.set(0, 0.7, -3.3);
-  head.target.position.set(0, -0.2, -22);
-  L.root.add(head, head.target);
+  // what little light the snow outside gives everything in the car, so that no side of it is pitch black
+  L.root.add(new THREE.HemisphereLight(0x8fa0aa, 0x4a5054, 1.5));
+  // the headlights: two dipped beams that lie on the road ahead, the nearer verge caught in their edge
+  for (const x of [-0.62, 0.62]) {
+    const head = new THREE.SpotLight(0xfff0d6, 620, 80, 0.42, 0.85, 1.2);
+    // a little over the lamps themselves, or the beam only grazes the road and lights nothing on it
+    head.position.set(x, 1.35, -3.45);
+    head.target.position.set(x * 1.6 + 0.35, -1.1, -24);
+    L.root.add(head, head.target);
+  }
 
-  // the road, and what slides past
-  const asphalt = L.mat({ map: floorTexture(4, 60, 8), roughness: 0.85, color: 0x6a6c6a });
-  const roadTex = asphalt.map!;
+  // their own tail lamps on the snow behind, which is what the mirrors have to show
+  const tail = new THREE.SpotLight(0xffa890, 520, 60, 0.75, 0.9, 1.3);
+  tail.position.set(0, 1.3, 2.7);
+  tail.target.position.set(0, -1.2, 16);
+  L.root.add(tail, tail.target);
+
+  // the road, and what slides past: he drives in the right-hand lane, the double yellow line on Ellis's side
+  const asphalt = L.mat({ map: roadTex(L), roughness: 0.82 });
+  const lane = asphalt.map!;
   L.plane(-6, -220, 6, 40, -0.15, asphalt);
   const verge = L.mat({ color: 0x8d9290, roughness: 1 });
-  L.plane(-20, -220, -6, 40, -0.12, verge);
-  L.plane(6, -220, 20, 40, -0.12, verge);
+  L.plane(-44, -220, -6, 40, -0.12, verge);
+  L.plane(6, -220, 44, 40, -0.12, verge);
   const scroll = new THREE.Group();
   L.root.add(scroll);
   const LOOP = 256;
-  type Mover = { o: THREE.Object3D; z: number };
+  /** `side` and `half` (its length) are a building's: it makes way for a landmark. */
+  type Mover = { o: THREE.Object3D; z: number; side?: 1 | -1; half?: number };
   const movers: Mover[] = [];
   const lamps: THREE.Vector3[] = [];
-  const r = rng(5);
   for (let i = 0; i < 8; i++) {
     const g = new THREE.Group();
     lampPost(L, g, 0, 0, false, -1);
+    mergeScenery(g, (d) => L.track(d));
     g.position.set(7, -0.15, 0);
     scroll.add(g);
     movers.push({ o: g, z: -LOOP + i * 32 });
     lamps.push(g.position);
   }
-  const blocks: THREE.Material[] = [L.mat({ map: windowsTex(L, 8, 6, 12, 0.12), roughness: 0.95 }), L.mat({ map: windowsTex(L, 10, 4, 33, 0.08), roughness: 0.95 })];
-  for (let i = 0; i < 18; i++) {
-    const g = new THREE.Group();
-    const side = i % 2 ? 1 : -1;
-    const w = 10 + r() * 10;
-    const hgt = 5 + r() * 9;
-    L.box([side * 9, 0, -w / 2], [side * (9 + 8), hgt, w / 2], blocks[i % 2], { parent: g, shadow: false });
-    g.position.set(0, -0.15, 0);
-    scroll.add(g);
-    movers.push({ o: g, z: -LOOP + i * (LOOP / 18) + r() * 4 });
+  // (2026-12-26, user) the town going by: stand-in buildings of many kinds (roadside.ts), each side its own row that
+  // fills the loop, gaps between them
+  const town = townOf(L);
+  const rows: [1 | -1, RoadsideKind[]][] = [
+    [1, ['shops2', 'house', 'garage', 'flats', 'house', 'warehouse', 'shops3', 'lot', 'church', 'offices', 'house']],
+    [-1, ['warehouse', 'shops3', 'tower', 'house', 'offices', 'shops2', 'house', 'flats', 'garage', 'lot', 'house']],
+  ];
+  for (const [side, kinds] of rows) {
+    const row = kinds.map((k, i) => town.build(k, side, side * 40 + 60 + i));
+    const gap = (LOOP - row.reduce((n, b) => n + b.len, 0)) / row.length;
+    let z = -LOOP + 40;
+    for (const { mesh, len } of row) {
+      mesh.position.set(side * 9, -0.15, 0);
+      scroll.add(mesh);
+      movers.push({ o: mesh, z: z + len / 2, side, half: len / 2 });
+      z += len + gap;
+    }
   }
   // landmarks: shown once, when the ride brings them up
   const marks: Record<string, THREE.Group> = {};
@@ -727,10 +748,26 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
   // two lights travel with the nearest lamps
   const pass = [new THREE.PointLight(0xffb36b, 0, 14, 1.5), new THREE.PointLight(0xffb36b, 0, 14, 1.5)];
   pass.forEach((p) => L.root.add(p));
-  const fl = snow(L, 700, 12, 4, 0.8);
+  // the car ahead: its tail lights and, close up, its back in the beams. It keeps its distance and leaves them behind
+  // when Ellis slows to turn in
+  const lead = new THREE.Group();
+  {
+    const c = buildSedan(L, { paint: 0x4a3a34, plate: 'GH 7730', snowy: true });
+    c.g.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.emissive?.getHex() === 0xff2010) m.emissiveIntensity = 2.4;
+    });
+    lead.add(c.g);
+    lead.position.y = -0.15;
+    L.root.add(lead);
+    mergeScenery(lead, (g) => L.track(g));
+  }
+  let ahead = -16;
+  let was = 0;
+  const fl = snow(L, 850, 16, 4, 0.8);
+  keepOut(fl.points, [CABIN_AIR]);
   L.root.add(fl.points);
   const atCar = new THREE.Vector3(0, 0, -4);
-  let wipe = 0;
   return {
     id: 'car',
     L,
@@ -740,11 +777,20 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
     bg: 0x05070a,
     fog: 0x07090c,
     fogDensity: 0.045,
+    wipe: cabinParts.wipe,
     update(dt, t) {
       const v = 13 * ride.speed;
       for (const m of movers) {
         m.z += v * dt;
-        if (m.z > 40) m.z -= LOOP;
+        if (m.z > 40) {
+          m.z -= LOOP;
+          m.o.visible = true;
+        }
+        // where a landmark stands, no other building does
+        if (m.side) for (const [id, side] of [['ruby', 1], ['quik', -1]] as const) {
+          const at = ride.marks[id];
+          if (at !== undefined && at < -100 && m.side === side && Math.abs(m.z - at) < m.half! + 9.5) m.o.visible = false;
+        }
         m.o.position.z = m.z;
       }
       for (const [id, g] of Object.entries(marks)) {
@@ -754,7 +800,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
         g.position.y = ride.marks[id] < 45 ? 0 : AWAY;
         g.position.z = ride.marks[id];
       }
-      roadTex.offset.y = (roadTex.offset.y + (v * dt) / (260 / 60)) % 1;
+      lane.offset.y = (lane.offset.y + (v * dt) / ROAD_REPEAT) % 1;
       // the two lamps nearest ahead / alongside light the cabin as they go by
       const near = [...lamps].sort((a, b) => Math.abs(a.z + 2) - Math.abs(b.z + 2)).slice(0, 2);
       near.forEach((p, i) => {
@@ -762,10 +808,14 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
         pass[i].intensity = 7 * Math.max(0, 1 - Math.abs(p.z + 2) / 30);
       });
       fl.update(dt, atCar, 0.1, v * 0.8);
-      // wipers every 2.6 s
-      wipe = (wipe + dt) % 2.6;
-      const a = wipe < 1.1 ? Math.sin((wipe / 1.1) * Math.PI) * 1.9 : 0;
-      wipers.forEach((w) => (w.rotation.z = a));
+      // level with them once both are moving; it was already going when they pull out, and goes on when they slow
+      if (was === 0 && ride.speed > 0) ahead = -13;
+      was = ride.speed;
+      if (ride.speed > 0) ahead -= (1 - ride.speed) * 13 * dt;
+      lead.position.z = ahead + Math.sin(t * 0.21) * 1.8 - 3;
+      lead.position.x = Math.sin(t * 0.33) * 0.12;
+      lead.visible = ride.speed > 0 && ahead > -75;
+      cabinParts.update(dt, t, ride.speed, 0.2 + 0.05 * (pass[0].intensity + pass[1].intensity));
       // the road under the wheels
       L.root.position.y = ride.speed > 0 ? Math.sin(t * 13) * 0.003 * ride.speed : 0;
     },
@@ -2295,14 +2345,18 @@ function emptyZone(id: ZoneId): Zone {
 export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places: ZoneId[] = ['car', 'station']): World {
   const scene = new THREE.Scene();
   const ride = { speed: 0, marks: {} as Record<string, number> };
+  // one sheet of pictures for the stand-in buildings of the street and of the drive
+  let town: Roadside | null = null;
+  const townOf = (L: LevelBuilder) => (town ??= roadside(L));
+  const car = places.includes('car') ? buildCar(scene, quality, ride, townOf) : null;
   const station: ReturnType<typeof buildStation> = places.includes('station')
     ? buildStation(scene, quality)
     : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
   let sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
-    street: buildStreet(scene, quality),
-    car: places.includes('car') ? buildCar(scene, quality, ride) : emptyZone('car'),
+    street: buildStreet(scene, quality, townOf),
+    car: car ?? emptyZone('car'),
     station: station.zone,
     sawmill: sawmill?.zone ?? emptyZone('sawmill'),
   };
@@ -2341,6 +2395,9 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       },
       landmark(id) {
         ride.marks[id] = -150;
+      },
+      wipe() {
+        car?.wipe();
       },
     },
     openBriefDoor: station.openDoor,
@@ -2382,6 +2439,20 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       scene.background = new THREE.Color(z.bg);
       scene.fog = new THREE.FogExp2(z.fog, z.fogDensity);
       return z;
+    },
+    rest(ids) {
+      const uses = (root: THREE.Object3D, to: Set<THREE.BufferGeometry | THREE.Texture>) =>
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.geometry) return;
+          to.add(m.geometry);
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material])
+            for (const v of Object.values(mat)) if (v instanceof THREE.Texture) to.add(v);
+        });
+      const gone = new Set<THREE.BufferGeometry | THREE.Texture>();
+      const kept = new Set<THREE.BufferGeometry | THREE.Texture>();
+      for (const z of Object.values(zones)) uses(z.L.root, ids.includes(z.id) ? gone : kept);
+      for (const d of gone) if (!kept.has(d)) d.dispose();
     },
     dispose() {
       for (const z of Object.values(zones)) z.L.dispose();

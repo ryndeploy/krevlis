@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
+import { mergeScenery } from '../game/mergeLevel';
 import { canvasTex } from './kit';
 import { muckTex, treadTex } from './grime';
 import { SnowCaps } from './snowCap';
@@ -307,5 +308,8 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     glow.position.set(0, 0.75, LEN + 0.4);
     g.add(glow);
   }
+  // (2026-12-26, less lag) the car's own parts, one mesh per material: 47 draw calls a car were 14. The car itself stays
+  // a thing of its own: it drives, stands and is used as before
+  mergeScenery(g, (d) => L.track(d));
   return { g, bar };
 }

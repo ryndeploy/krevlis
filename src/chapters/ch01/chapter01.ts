@@ -1063,17 +1063,9 @@ export class Chapter01 implements Layer {
   private async talk(who: string, lines: Line[], outgoing: boolean, phoneUp = false): Promise<CallStatus> {
     const c = this.caller(who)!;
     this.call.connect(c, outgoing);
-    let cut = false;
-    // once the caller's last line is up, what they called to say is said: hanging up from there on is a finished call.
-    // (2026-12-25, player report: hanging up on David's "check the recorder" left the recorder closed)
-    const lastSaid = lines.map((l) => l.who === 'phone').lastIndexOf(true);
-    let said = false;
-    let ended = false;
-    this.call.onEnd = () => {
-      ended = true;
-      cut = !said;
-      this.dialogue.cancel();
-    };
+    // no hanging up in the middle of the talk (2026-12-26, user request; a player had hung up on David's "check the
+    // recorder" and the recorder stayed closed): the end button and Q work once the lines are over
+    this.call.canEnd = false;
     // the call stays on the phone's screen (timer, controls, end button); the phone comes up if it is not out
     let ownPhone = phoneUp;
     if (!this.myPhone && (this.mode === 'play' || this.mode === 'event')) {
@@ -1085,11 +1077,12 @@ export class Chapter01 implements Layer {
       c.number,
       () => this.call.seconds,
       () => this.call.end(),
+      () => this.call.canEnd,
     );
-    await this.dialogue.play(lines, (i) => (said ||= i >= lastSaid));
+    await this.say(lines);
+    this.call.canEnd = true;
     // the lines are over but the line stays open: the player hangs up (the end button, Q), as on a real phone.
-    // Hanging up from here on counts as a finished call, not a cut one.
-    if (!ended && !this.disposed && this.call.state === 'line') {
+    if (!this.disposed && this.call.state === 'line') {
       await new Promise<void>((done) => (this.call.onEnd = () => done()));
     }
     const dur = this.call.seconds;
@@ -1098,7 +1091,7 @@ export class Chapter01 implements Layer {
     this.myPhone?.os?.clearCall();
     if (ownPhone && this.myPhone) this.myPhone.close();
     if (this.disposed) return 'cut';
-    const status: CallStatus = cut ? 'cut' : outgoing ? 'outgoing' : 'answered';
+    const status: CallStatus = outgoing ? 'outgoing' : 'answered';
     this.logCall(who, status, dur);
     return status;
   }
@@ -1811,8 +1804,8 @@ export class Chapter01 implements Layer {
   }
 
   /**
-   * David calls Aaron's phone. Answer and hear him out, and the story moves on. Miss, decline or hang up
-   * early, and he calls again a little later; the player can also call him back from the phone's history.
+   * David calls Aaron's phone. Answer and hear him out, and the story moves on (he cannot be hung up on
+   * midway). Miss or decline it, and he calls again a little later; the player can also call him back from the phone's history.
    * mode 'in': he calls (after a short pause), 'retry': he calls again, 'out': Aaron calls him back.
    */
   private async davidCall(mode: 'in' | 'retry' | 'out' = 'in'): Promise<void> {

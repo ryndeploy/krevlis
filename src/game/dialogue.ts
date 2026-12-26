@@ -60,11 +60,8 @@ export class Dialogue {
     return m && !this.paused && m.name === name.en ? m.track(m.at()) : SHUT;
   }
 
-  /**
-   * Resolves true when every line was played, false when the sequence was replaced or cancelled.
-   * `onLine(i)` runs as line `i` comes up.
-   */
-  async play(lines: Line[], onLine?: (i: number) => void): Promise<boolean> {
+  /** Resolves true when every line was played, false when the sequence was replaced or cancelled. */
+  async play(lines: Line[]): Promise<boolean> {
     const my = ++this.token;
     // the sequence this one replaces ends now (its caller's await returns): its running line is let go. Before
     // 2026-12-15 a recorded line's end only counted for the current sequence, so a replaced one never returned and
@@ -78,7 +75,7 @@ export class Dialogue {
     this.busy = true;
     this.talking = lines.some((l) => l.who !== 'self');
     let prevWho: Speaker | undefined;
-    for (const [i, line] of lines.entries()) {
+    for (const line of lines) {
       if (this.paused) await new Promise<void>((r) => this.resumeWaiters.push(r));
       if (my !== this.token) return false;
       const text = tr(line.text);
@@ -97,7 +94,6 @@ export class Dialogue {
       }
       prevWho = line.who;
       if (my !== this.token) return false;
-      onLine?.(i);
       this.stopVoice();
       this.clip = null;
       this.mouth = null;

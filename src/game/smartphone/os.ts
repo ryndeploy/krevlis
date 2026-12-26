@@ -810,14 +810,20 @@ export class Smartphone implements Layer {
     ]);
   }
 
-  /** The in-call screen. `elapsed` gives the call's seconds (the game's call clock, which a pause holds). */
-  showInCall(who: Contact | undefined, number: string, elapsed: () => number, end: () => void): void {
+  /**
+   * The in-call screen. `elapsed` gives the call's seconds (the game's call clock, which a pause holds). While `canEnd`
+   * says no, the end button is dimmed; it lights up when the call may be hung up (the game itself holds back `end`).
+   */
+  showInCall(who: Contact | undefined, number: string, elapsed: () => number, end: () => void, canEnd: () => boolean = () => true): void {
     const timer = h('div', { class: 'sp-lc-status', text: '00:00' });
     const el = this.liveCall(who, number, timer, end);
     // marks a call in progress: the game shows the call's subtitles beside the phone (main.css)
     el.classList.add('sp-in-call');
     this.setCall(el);
+    // aria-disabled, not disabled: the button keeps the keyboard focus, so Enter hangs up once it lights up
+    const hang = el.querySelector<HTMLElement>('.sp-lc-end');
     const tick = () => {
+      hang?.setAttribute('aria-disabled', String(!canEnd()));
       const s = Math.max(0, Math.floor(elapsed()));
       timer.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     };

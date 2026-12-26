@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from '../../systems/settings';
-import { mergeLevel } from '../../game/mergeLevel';
+import { gatherPictures, mergeLevel } from '../../game/mergeLevel';
 import type { Zone } from '../world';
 import { buildTenement, type TenementBuild } from './build';
 import { FLOOR_IDS, LEVELS, type FloorId } from './plan';
@@ -30,8 +30,18 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
   for (const id of opts.open ?? []) tb.propOpen(id);
   for (const [key, st] of Object.entries(opts.doors ?? {})) if (st === 'open') tb.propOpen(isUnitKey(key) ? (tb.units[key] ?? '') : key);
   tb.L.root.add(new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35));
-  const keep = [...tb.doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(tb.anchors)];
-  mergeLevel(tb.L.root, keep, (g) => tb.L.track(g));
+  // (2026-12-26, less lag) no door of the building moves in the game: those standing open were turned just above, the
+  // rest are locked. Their parts join the storey's own and are merged with it (eight draw calls a door until now, on
+  // three storeys at once). An ACT that opens one while it is watched has to leave that door out here
+  for (const d of tb.doors) for (const l of d.leaves) {
+    l.g.parent!.updateWorldMatrix(true, false);
+    l.g.updateMatrixWorld(true);
+    for (const c of [...l.g.children]) if ((c as THREE.Mesh).isMesh && !c.children.length) l.g.parent!.attach(c);
+  }
+  const keep = Object.values(tb.anchors);
+  // (2026-12-26, less lag) the door numbers and signs on one sheet: one material, not one each
+  gatherPictures(tb.L.root, (d) => tb.L.track(d));
+  mergeLevel(tb.L.root, keep, (g) => tb.L.track(g), true);
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A

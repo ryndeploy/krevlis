@@ -37,6 +37,8 @@ export class CallCard {
   onOpen: (() => void) | null = null;
   /** Called when the player ends the call while on the line. */
   onEnd: () => void = () => {};
+  /** False while the talk on the line is still running: it cannot be hung up on (2026-12-26, user request). */
+  canEnd = true;
   state: 'idle' | 'ringing' | 'line' = 'idle';
   /** Who is calling or on the line. */
   caller: Caller | null = null;
@@ -158,7 +160,7 @@ export class CallCard {
   }
 
   private endByPlayer(): void {
-    if (this.state !== 'line') return;
+    if (this.state !== 'line' || !this.canEnd) return;
     audio.phoneUi('close');
     this.onEnd();
   }

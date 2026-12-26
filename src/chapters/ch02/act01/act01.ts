@@ -293,6 +293,7 @@ export class Act01 implements Act {
     const wipers = async () => {
       while (driving) {
         audio.wiper();
+        ride.wipe();
         await h.wait(1900);
       }
     };

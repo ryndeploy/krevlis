@@ -143,6 +143,10 @@ interface Placed extends Interactable {
   zone: ZoneId;
 }
 
+/** The places in the order the story reaches them; those side by side are walked between freely. */
+const STAGES: ZoneId[][] = [['building', 'street'], ['car'], ['station'], ['sawmill']];
+const behind = (id: ZoneId): ZoneId[] => STAGES.slice(0, STAGES.findIndex((s) => s.includes(id))).flat();
+
 export class Chapter02Shell implements Layer, ChapterHost {
   world!: World;
   player!: Player;
@@ -231,9 +235,12 @@ export class Chapter02Shell implements Layer, ChapterHost {
     for (const z of Object.values(this.world.zones)) z.L.root.visible = true;
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
     if (this.body) this.body.onBeam = () => audio.flashOn();
-    await warmUp(this.world.scene, r, this.player.camera, this.world);
+    // the story only goes on from here: what lies behind it is not made ready, nor kept on the graphics card
+    const first = this.act.spawn();
+    this.cold = behind(first.zone);
+    await warmUp(this.world.scene, r, this.player.camera, this.world, STAGES.flat().filter((id) => !this.cold.includes(id)));
     hideProgress();
-    this.enter(this.act.spawn());
+    this.enter(first);
 
     document.getElementById('app')!.classList.add('is-playing');
     this.unsubSettings = settings.subscribe(() => (this.cctv.renderer.shadowMap.enabled = true));
@@ -285,9 +292,15 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   // ================================================================ host
 
+  /** Places off the graphics card: behind him in the story. */
+  private cold: ZoneId[] = [];
+
   enter(at: Spawn): void {
     this.zoneId = at.zone;
     this.zone = this.world.show(at.zone);
+    const cold = behind(at.zone);
+    this.world.rest(cold.filter((id) => !this.cold.includes(id)));
+    this.cold = cold;
     this.player.colliders = this.zone.L.colliders;
     this.player.surfaces = this.zone.L.surfaces;
     this.player.floorAt = this.zone.floorAt;
@@ -386,9 +399,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // no cut between ACTs (룡 2026-12-20: an ACT is a planning unit): the player stays where he is when the
     // next ACT starts in the same place; only a different zone moves him
     const at = this.act.spawn();
+    const back = this.cold.includes(at.zone); // an ACT that goes back to an earlier place: made ready again
     if (at.zone !== this.zoneId) this.enter(at);
-    if (far) {
-      await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, 'sawmill');
+    if (far || back) {
+      await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, at.zone);
       if (this.disposed) return;
     }
     this.ambience?.setPlace(PLACE[this.zoneId]);

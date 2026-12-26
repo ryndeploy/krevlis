@@ -2012,6 +2012,11 @@ button.sp-row:hover {
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
+.sp .sp-lc-end[aria-disabled='true'] {
+  opacity: 0.3;
+  cursor: default;
+  box-shadow: none;
+}
 .sp-lc-end svg,
 .sp-cbtn svg {
   width: 34px;

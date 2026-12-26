@@ -198,3 +198,103 @@ export function mergeDecals(meshes: THREE.Mesh[], track: (g: THREE.BufferGeometr
   }
   return n;
 }
+
+/** The largest sheet of gathered pictures, and the biggest picture that goes on one. */
+const SHEET = 2048;
+const SMALL = 512;
+/** Each picture's own edge is drawn this much further round it: seen small, it must not take on its neighbour's colour. */
+const EDGE = 8;
+
+/**
+ * Small drawn pictures (door numbers, signs: a canvas each, on a flat panel) gathered on a few big sheets, so that they
+ * share one material and can become one mesh. Until 2026-12-26 the 150 door plates of the building were 150 materials,
+ * and as many draw calls again in the block across the road. Every picture keeps its pixels. Only for pictures that are
+ * never drawn again: run it before mergeLevel / mergeScenery.
+ */
+export function gatherPictures(root: THREE.Object3D, track: (d: THREE.BufferGeometry | THREE.Material | THREE.Texture) => void): number {
+  if (NO_MERGE) return 0;
+  type Panel = { m: THREE.Mesh; mat: THREE.MeshStandardMaterial; im: HTMLCanvasElement };
+  const alike = new Map<string, Panel[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (!m.isMesh || !mat.isMeshStandardMaterial || mat.transparent || !mat.map || m.geometry.attributes.position.count !== 4) return;
+    const t = mat.map;
+    const im = t.image as HTMLCanvasElement;
+    if (!(im instanceof HTMLCanvasElement) || im.width > SMALL || im.height > SMALL) return;
+    if (mat.normalMap || mat.roughnessMap || mat.alphaMap || mat.emissiveMap || mat.bumpMap || mat.metalnessMap || mat.alphaTest) return;
+    if (t.repeat.x !== 1 || t.repeat.y !== 1 || t.offset.x || t.offset.y || t.rotation || !t.flipY) return;
+    const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < 4; i++) if (uv.getX(i) < 0 || uv.getX(i) > 1 || uv.getY(i) < 0 || uv.getY(i) > 1) return;
+    const key = [mat.color.getHex(), mat.roughness, mat.metalness, mat.emissive.getHex(), mat.emissiveIntensity, mat.side, mat.polygonOffset, mat.polygonOffsetFactor, mat.polygonOffsetUnits, mat.depthWrite, mat.vertexColors, mat.fog, t.colorSpace, t.anisotropy].join('|');
+    const list = alike.get(key);
+    if (list) list.push({ m, mat, im });
+    else alike.set(key, [{ m, mat, im }]);
+  });
+  let gathered = 0;
+  for (const list of alike.values()) {
+    const pics = [...new Set(list.map((p) => p.im))].sort((a, b) => b.height - a.height || b.width - a.width);
+    if (pics.length < 4) continue;
+    // laid in rows, tallest first
+    const spot = new Map<HTMLCanvasElement, { sheet: number; x: number; y: number }>();
+    const ends: number[] = [];
+    let sheet = 0;
+    let x = 0;
+    let y = 0;
+    let row = 0;
+    for (const im of pics) {
+      const w = im.width + EDGE * 2;
+      const h = im.height + EDGE * 2;
+      if (x + w > SHEET) {
+        x = 0;
+        y += row;
+        row = 0;
+      }
+      if (y + h > SHEET) {
+        sheet++;
+        x = y = row = 0;
+      }
+      spot.set(im, { sheet, x: x + EDGE, y: y + EDGE });
+      x += w;
+      row = Math.max(row, h);
+      ends[sheet] = y + row;
+    }
+    const mats = ends.map((end) => {
+      const cv = document.createElement('canvas');
+      cv.width = SHEET;
+      cv.height = THREE.MathUtils.ceilPowerOfTwo(end);
+      const t = list[0].mat.map!.clone();
+      t.source = new THREE.Source(cv);
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.needsUpdate = true;
+      const mat = list[0].mat.clone();
+      mat.map = t;
+      track(t);
+      track(mat);
+      return { cv, c: cv.getContext('2d')!, mat };
+    });
+    for (const [im, at] of spot) {
+      const { c } = mats[at.sheet];
+      const { width: w, height: h } = im;
+      // its outermost pixels first, drawn out over the edge; then the picture
+      c.drawImage(im, 0, 0, w, 1, at.x, at.y - EDGE, w, EDGE);
+      c.drawImage(im, 0, h - 1, w, 1, at.x, at.y + h, w, EDGE);
+      c.drawImage(im, 0, 0, 1, h, at.x - EDGE, at.y, EDGE, h);
+      c.drawImage(im, w - 1, 0, 1, h, at.x + w, at.y, EDGE, h);
+      c.drawImage(im, at.x, at.y);
+    }
+    for (const { m, mat, im } of list) {
+      const at = spot.get(im)!;
+      const { cv, mat: shared } = mats[at.sheet];
+      const g = m.geometry.clone();
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < 4; i++) uv.setXY(i, (at.x + uv.getX(i) * im.width) / cv.width, 1 - (at.y + (1 - uv.getY(i)) * im.height) / cv.height);
+      track(g);
+      m.geometry = g;
+      m.material = shared;
+      mat.map?.dispose();
+      gathered++;
+    }
+  }
+  return gathered;
+}

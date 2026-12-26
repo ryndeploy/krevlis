@@ -590,9 +590,13 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
       loadModel('fir_trees.glb').then((g) => {
         const at = new THREE.Object3D();
         const tint = new THREE.Color();
-        for (let k = 0; k < 6; k++) {
+        // (2026-12-26, less lag) in four quarters round the site, so that the woods behind him are not drawn
+        const quarter = (o: { x: number; z: number }) => (o.x > (SITE.x0 + SITE.x1) / 2 ? 1 : 0) + (o.z > (SITE.z0 + SITE.z1) / 2 ? 2 : 0);
+        for (let n = 0; n < 24; n++) {
+          const k = n % 6;
           const far = k > 2;
-          const here = spots.filter((o, i) => o.far === far && i % 3 === k % 3);
+          const here = spots.filter((o, i) => o.far === far && i % 3 === k % 3 && quarter(o) === Math.floor(n / 6));
+          if (!here.length) continue;
           const src = g.scene.getObjectByName(far ? `FIR_FAR_${k - 3}` : `FIR_${k}`) as THREE.Mesh;
           const geo = L.track(src.geometry.clone());
           const m = new THREE.InstancedMesh(geo, fir, here.length);
