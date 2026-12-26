@@ -1649,7 +1649,8 @@ export class Chapter01 implements Layer {
     // over the shoulder on the side with more glass, a step behind him, as the mirror sees it
     const eye = this.player.camera.position;
     const side = eye.x >= at.x ? -1 : 1;
-    other.position.set(eye.x + side * 0.44, 1.03, Math.max(1.25, eye.z - 0.55));
+    other.position.set(eye.x + side * 0.5, 1.03, Math.max(1.25, eye.z - 0.45));
+    other.scale.x = side; // the neck bends toward him
     other.userData.on = true;
     audio.scare();
     this.cctv.glitch(0.7, 160);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import STRANGER from '../../assets/figure/stranger.webp';
 
 /**
  * The mirror is live only for someone standing in the bathroom (three.js already skips it when it is out of the
@@ -72,45 +73,25 @@ export interface BathMirror {
   dispose(): void;
 }
 
+/** Height of the figure (m), and the picture's width against its height (stranger.webp, 338 x 1024). */
+const TALL = 2.06;
+const SHAPE = 338 / 1024;
+/** How far the traces of hair and cloth in the black are brought up, to be just seen in the old glass. */
+const LIFT = 4.5;
+
 /**
- * Somebody (2026-12-26): a tall black outline, nobody the story knows. Not Noah, whose pictures are not used here.
- * Flat, facing -z to +z like the wall behind it; soft at the edges, no face, the head a little to one side.
+ * Somebody (2026-12-26): a black figure, nobody the story knows, its neck bent over. Not Noah, whose pictures are not
+ * used here. The picture is OpenAI's (2026-12-27; cut out by art/figure/make_stranger.py): black, with no face, and
+ * only a trace of hair and cloth in it. Facing +z; `scale.x` -1 bends the neck the other way.
  */
 export function makeStranger(track: <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(x: T) => T): THREE.Mesh {
-  const W = 320;
-  const H = 768;
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const c = cv.getContext('2d')!;
-  c.filter = 'blur(2.5px)';
-  c.fillStyle = '#000';
-  // the trunk: narrow sloping shoulders, arms hanging long and close, everything running down into one mass
-  c.beginPath();
-  c.moveTo(146, 128);
-  c.bezierCurveTo(140, 160, 100, 164, 82, 186);
-  c.bezierCurveTo(66, 212, 64, 300, 60, 380);
-  c.bezierCurveTo(58, 440, 60, 474, 70, 492);
-  c.bezierCurveTo(78, 500, 88, 480, 92, 452);
-  c.bezierCurveTo(96, 560, 106, 680, 108, 768);
-  c.lineTo(212, 768);
-  c.bezierCurveTo(214, 680, 226, 560, 230, 456);
-  c.bezierCurveTo(236, 486, 246, 506, 254, 496);
-  c.bezierCurveTo(264, 474, 264, 436, 260, 376);
-  c.bezierCurveTo(256, 296, 254, 212, 238, 188);
-  c.bezierCurveTo(220, 166, 186, 160, 180, 128);
-  c.closePath();
-  c.fill();
-  // the head, leaning
-  c.save();
-  c.translate(167, 80);
-  c.rotate(0.17);
-  c.beginPath();
-  c.ellipse(0, 0, 39, 55, 0, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
-  const map = track(new THREE.CanvasTexture(cv));
-  const m = new THREE.Mesh(track(new THREE.PlaneGeometry(0.86, 2.06)), track(new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, alphaTest: 0.02, fog: false })));
+  const map = track(new THREE.TextureLoader().load(STRANGER));
+  map.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(TALL * SHAPE, TALL)),
+    track(new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.02, side: THREE.DoubleSide, fog: false })),
+  );
+  m.material.color.setScalar(LIFT);
   m.visible = false;
   m.userData.noRay = true;
   return m;
