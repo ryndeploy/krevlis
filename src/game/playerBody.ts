@@ -59,6 +59,9 @@ const HAND_ON_THIGH = { along: 0.62, off: 0.165 };
 /** The clips let the shoulders hang (15 degrees down on the left, 24 on the right): they are held at this slope, with this share of the clip's own movement. */
 const SHOULDER = { slope: -0.05, clip: -0.27, follow: 0.1 };
 
+/** How much of the lean to one side is taken out of his trunk, neck and head: standing, and on the move, where some of the sway stays. */
+const UPRIGHT = { still: 1, moving: 0.6 };
+
 type ClipId = 'idle' | 'walk' | 'jog' | 'crouch' | 'down';
 const CLIPS: ClipId[] = ['idle', 'walk', 'jog', 'crouch', 'down'];
 
@@ -93,6 +96,9 @@ export class PlayerBody {
   private legs: Record<'thigh' | 'knee' | 'foot', THREE.Object3D>[];
   private left: Record<'arm' | 'fore' | 'hand' | 'thigh' | 'knee', THREE.Object3D>;
   private right: Record<'arm' | 'fore' | 'hand', THREE.Object3D>;
+  private hips: THREE.Object3D[];
+  /** How far the crouch clips turn him to his right, radians: going down (from standing to all the way), and walking. */
+  private sideOn = { down: [0, 0], crouch: 0 };
   private shoulders: { shoulder: THREE.Object3D; arm: THREE.Object3D }[];
   private readonly tuck = { value: 0 };
   /** Mesh units in a metre. */
@@ -148,6 +154,7 @@ export class PlayerBody {
     };
     this.neck = bone('Neck');
     this.head = bone('Head');
+    this.hips = [bone('LeftUpLeg'), bone('RightUpLeg')];
     this.toes = [bone('LeftToeBase'), bone('RightToeBase')];
     this.root.updateMatrixWorld(true);
     this.toeRest = this.lowestToe();
@@ -165,6 +172,9 @@ export class PlayerBody {
       this.act[id] = a;
     }
     for (const id of CLIPS) this.headZ[id] = this.meanHeadZ(id);
+    const at = Array.from({ length: 9 }, (_, i) => i / 8);
+    this.sideOn.down = at.map((k) => this.hipTurn('down', k * CROUCH_DEPTH));
+    this.sideOn.crouch = at.slice(0, 8).reduce((n, k) => n + this.hipTurn('crouch', k), 0) / 8;
     this.landing = this.rightLands();
     this.torch = new TorchArm(bone, torch);
     this.tails = new CoatTails(model, bone);
@@ -271,6 +281,31 @@ export class PlayerBody {
       }
     }
     return ROOM.full;
+  }
+
+  /**
+   * Stands him up straight as seen from the front. The clips lean a little to the right, and a neck bent forward that is
+   * then turned to the view hangs to the side: 18 degrees after a side step (2026-12-27, user: he leaned in the mirror).
+   */
+  private upright(share: number): void {
+    const yaw = this.player.yaw;
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const up = new THREE.Vector3(0, 1, 0);
+    const straighten = (b: THREE.Object3D, side: number, high: number): void => {
+      const lean = this.v.copy(right).multiplyScalar(side).addScaledVector(up, high).normalize();
+      const back = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(lean, up), share);
+      const q = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(back);
+      b.quaternion.copy(b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      b.updateMatrixWorld(true);
+    };
+    const chain = [this.spine[0], this.spine[2], this.neck, this.head];
+    for (let i = 0; i < 3; i++) {
+      const d = chain[i + 1].getWorldPosition(new THREE.Vector3()).sub(chain[i].getWorldPosition(new THREE.Vector3()));
+      straighten(chain[i], d.dot(right), d.y);
+    }
+    // the head: level from ear to ear (the model's +X is his left)
+    const ear = new THREE.Vector3(1, 0, 0).applyQuaternion(this.head.getWorldQuaternion(new THREE.Quaternion()));
+    straighten(this.head, ear.y, -ear.dot(right));
   }
 
   /** Turns each collarbone up to SHOULDER.slope; the arm keeps its own direction. */
@@ -409,6 +444,19 @@ export class PlayerBody {
     return sum / at.length;
   }
 
+  /** How far a clip has his hips turned to his right at this share of it, radians. */
+  private hipTurn(id: ClipId, share: number): number {
+    const a = this.act[id];
+    a.setEffectiveWeight(1);
+    a.time = share * (a.getClip().duration - 1e-3);
+    this.mixer.update(0);
+    this.root.updateMatrixWorld(true);
+    const [l, r] = this.hips.map((b) => this.root.worldToLocal(b.getWorldPosition(new THREE.Vector3())));
+    a.setEffectiveWeight(0);
+    a.time = 0;
+    return Math.atan2(l.z - r.z, l.x - r.x);
+  }
+
   /** The flashlight: with him or not, on or off. */
   setTorch(held: boolean, lit: boolean): void {
     this.lit = held && lit;
@@ -513,13 +561,19 @@ export class PlayerBody {
     this.mixer.update(dt);
     for (const p of this.posed) p.clip.copy(p.bone.quaternion);
 
+    // the crouch clips have him side-on, 25 to 30 degrees to his right, from the first moment of going down: he is turned
+    // back by as much, and only his head is left to face ahead by itself (2026-12-27, user: he sat down sideways)
+    const deep = c * (this.sideOn.down.length - 1);
+    const i = Math.min(Math.floor(deep), this.sideOn.down.length - 2);
+    const side = this.weight.down * THREE.MathUtils.lerp(this.sideOn.down[i], this.sideOn.down[i + 1], deep - i) + this.weight.crouch * this.sideOn.crouch;
+
     // the head looks where the player looks (seen in a mirror)
     const turn = wrap(P.yaw - this.yaw);
     // with the torch up his chest turns with it: the arm stays in front of the shoulder (2026-12-24, user)
     const chest = turn * this.torch.raised;
     for (const b of this.spine) b.rotateY(chest / this.spine.length);
     for (const b of [this.neck, this.head]) {
-      b.rotateY((turn - chest) / 2);
+      b.rotateY((turn - chest - side) / 2);
       b.rotateX(-P.pitch * 0.42 - sink * c * CROUCH_LOOK);
     }
 
@@ -535,7 +589,7 @@ export class PlayerBody {
     // straight back from the view, not from where the feet turn: in a side step the coat's cut waist came into view (2026-12-24, user)
     const off = EYE_FORWARD + lead + BACK_LOW * Math.max(move, Math.min(1, Math.abs(turn) / TWIST)) * (1 - level);
     // forward is -Z at yaw 0; the model faces +Z
-    this.root.rotation.y = this.yaw + Math.PI;
+    this.root.rotation.y = this.yaw + side + Math.PI;
     this.root.position.set(P.pos.x + s * z + Math.sin(P.yaw) * off, P.floorY, P.pos.y + co * z + Math.cos(P.yaw) * off);
     this.root.updateMatrixWorld(true);
     this.raiseKnees((1 - level) * this.weight.walk);
@@ -544,6 +598,7 @@ export class PlayerBody {
     this.lift += (gap - this.lift) * (dt === 0 ? 1 : Math.min(1, dt * 15));
     this.root.position.y += this.lift;
     this.root.updateMatrixWorld(true);
+    this.upright(THREE.MathUtils.lerp(UPRIGHT.still, UPRIGHT.moving, move));
     this.liftShoulders();
     if (jumped) this.tails.reset();
     this.tails.update(dt, this.root.quaternion);

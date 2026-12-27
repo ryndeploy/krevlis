@@ -7,6 +7,9 @@ import * as THREE from 'three';
  * took the browser over ten seconds to make into shaders, and every pixel then worked out lamps that do not reach it.
  * Only the lamps with a shadow need it written out; the others are now a real loop that passes over a lamp out of
  * reach (it adds exactly nothing: compared pixel by pixel). Made in 4.5 s instead of 11.
+ *
+ * (2026-12-27) A lamp behind the surface adds exactly nothing either, and a lamp with a shadow is now worked out only
+ * where it reaches: the torch was, over the whole picture, for its one circle of light.
  */
 export function loopLamps(): void {
   const chunk = THREE.ShaderChunk as Record<string, string>;
@@ -24,14 +27,18 @@ export function loopLamps(): void {
 		vec3 toLamp = ${k}Lights[ i ].position - geometryPosition;
 		float reach = ${k}Lights[ i ].distance;
 		if ( reach > 0.0 && dot( toLamp, toLamp ) >= reach * reach ) continue;
+		#ifndef USE_CLEARCOAT
+		if ( dot( geometryNormal, toLamp ) <= 0.0 ) continue;
+		#endif
 		${k}Light = ${k}Lights[ i ];
 		get${kind}LightInfo( ${k}Light, geometryPosition, directLight );
 		if ( ! directLight.visible ) continue;
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	}
 `;
-    chunk.lights_fragment_begin =
-      src.slice(0, at) + head.replace(`NUM_${K}_LIGHTS`, `NUM_${K}_LIGHT_SHADOWS`) + src.slice(at + head.length, end + END.length) + loop + src.slice(end + END.length);
+    // the lamps with a shadow, still written out one by one
+    const own = src.slice(at + head.length, end + END.length).replace('RE_Direct(', 'if ( directLight.visible ) RE_Direct(');
+    chunk.lights_fragment_begin = src.slice(0, at) + head.replace(`NUM_${K}_LIGHTS`, `NUM_${K}_LIGHT_SHADOWS`) + own + loop + src.slice(end + END.length);
   };
   if (chunk.lights_fragment_begin.includes('float reach')) return;
   rest('Point');

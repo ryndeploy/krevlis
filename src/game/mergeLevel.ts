@@ -32,38 +32,51 @@ const NO_MERGE = import.meta.env.DEV && typeof location !== 'undefined' && new U
 
 // ---------------------------------------------------------------- plain colours, one draw (2026-12-26, less lag)
 
-/** The materials that take colour, roughness and metalness from the vertices: one per side and shading. */
+/** The materials that take colour, roughness and metalness from the vertices: one per side and shading, */
 const painted = new Map<string, THREE.MeshStandardMaterial>();
+/** and one more for each picture of a grain (a bump map; its depth is on the vertices too). */
+const grained = new WeakMap<THREE.Texture, Map<string, THREE.MeshStandardMaterial>>();
+/** The deepest grain that fits on a vertex. */
+const DEEPEST = 4;
 const NO_PATCH = THREE.Material.prototype.onBeforeCompile;
 
 /**
  * Two plain materials (a colour, a roughness, a metalness, no picture) differ only in numbers, yet each costs a draw call
  * of its own: well over half of what the station drew. With the numbers written on the vertices they are one material.
- * The picture is the same. Null: this one must stay as it is (pictures, glow, glass, or changed later: userData.live).
+ * The picture is the same. A grain (bump map) may be shared: those with the same one go together. Null: this one must stay as it is (pictures, glow, glass, or changed later: userData.live).
  */
 function plainKey(m: THREE.Material): string | null {
   const s = m as THREE.MeshStandardMaterial;
   if (s.type !== 'MeshStandardMaterial' || s.transparent || !s.visible || s.vertexColors || s.wireframe || s.alphaTest || s.userData.live) return null;
-  if (s.map || s.normalMap || s.roughnessMap || s.metalnessMap || s.bumpMap || s.emissiveMap || s.alphaMap || s.aoMap || s.lightMap || s.envMap || s.displacementMap) return null;
+  if (s.map || s.normalMap || s.roughnessMap || s.metalnessMap || s.emissiveMap || s.alphaMap || s.aoMap || s.lightMap || s.envMap || s.displacementMap) return null;
   if (s.emissive.getHex() !== 0 || s.opacity !== 1 || s.onBeforeCompile !== NO_PATCH || s.polygonOffset || !s.depthWrite || !s.depthTest || !s.fog || !s.toneMapped) return null;
-  return `${s.side}|${s.flatShading}|${s.shadowSide}`;
+  if (s.bumpMap && !(s.bumpScale >= 0 && s.bumpScale <= DEEPEST)) return null;
+  return `${s.side}|${s.flatShading}|${s.shadowSide}` + (s.bumpMap ? '|' + s.bumpMap.uuid : '');
 }
 
 function paintedMaterial(like: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   const key = plainKey(like)!;
-  let m = painted.get(key);
+  const grain = like.bumpMap;
+  let kept = painted;
+  if (grain) {
+    if (!grained.has(grain)) grained.set(grain, new Map());
+    kept = grained.get(grain)!;
+  }
+  let m = kept.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ vertexColors: true, side: like.side, flatShading: like.flatShading, shadowSide: like.shadowSide });
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, side: like.side, flatShading: like.flatShading, shadowSide: like.shadowSide, bumpMap: grain });
     m.name = 'painted';
+    const kind = grain ? 'vec4' : 'vec2';
     m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute ${kind} finish;\nvarying ${kind} vFinish;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+        .replace('#include <common>', `#include <common>\nvarying ${kind} vFinish;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+      if (grain) sh.fragmentShader = sh.fragmentShader.replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace('uniform float bumpScale;', '').replace(/\bbumpScale\b/g, `( vFinish.z * ${DEEPEST}.0 )`));
     };
-    m.customProgramCacheKey = () => 'painted';
-    painted.set(key, m);
+    m.customProgramCacheKey = () => (grain ? 'painted-grain' : 'painted');
+    kept.set(key, m);
   }
   return m;
 }
@@ -82,16 +95,23 @@ function paint(m: THREE.Mesh, at: THREE.Matrix4): THREE.BufferGeometry {
   g.setAttribute('position', plain(src.attributes.position));
   g.setAttribute('normal', plain(src.attributes.normal));
   const col = new Uint16Array(n * 4);
-  const fin = new Uint16Array(n * 2);
+  const wide = mat.bumpMap ? 4 : 2;
+  const fin = new Uint16Array(n * wide);
   const u = (v: number): number => Math.round(THREE.MathUtils.clamp(v, 0, 1) * 65535);
   const c = [u(mat.color.r), u(mat.color.g), u(mat.color.b), 65535];
-  const f = [u(mat.roughness), u(mat.metalness)];
+  const f = [u(mat.roughness), u(mat.metalness), ...(mat.bumpMap ? [u(mat.bumpScale / DEEPEST), 0] : [])];
   for (let i = 0; i < n; i++) {
     col.set(c, i * 4);
-    fin.set(f, i * 2);
+    fin.set(f, i * wide);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
-  g.setAttribute('finish', new THREE.BufferAttribute(fin, 2, true));
+  g.setAttribute('finish', new THREE.BufferAttribute(fin, wide, true));
+  if (mat.bumpMap) {
+    const from = src.attributes.uv;
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) uv.set([from.getX(i), from.getY(i)], i * 2);
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
   const count = src.index ? src.index.count : n;
   const index = new Uint32Array(count);
   const turned = at.determinant() < 0; // a mirrored copy: its faces turn round
@@ -105,7 +125,7 @@ function paint(m: THREE.Mesh, at: THREE.Matrix4): THREE.BufferGeometry {
 }
 
 /** Is there enough on this mesh to paint it? */
-const paintable = (m: THREE.Mesh): boolean => !!m.geometry.attributes.normal && !m.geometry.morphAttributes.position && !Array.isArray(m.material) && plainKey(m.material) !== null;
+const paintable = (m: THREE.Mesh): boolean => !!m.geometry.attributes.normal && !m.geometry.morphAttributes.position && !Array.isArray(m.material) && plainKey(m.material) !== null && (!(m.material as THREE.MeshStandardMaterial).bumpMap || !!m.geometry.attributes.uv);
 
 export function mergeLevel(
   root: THREE.Object3D,
@@ -115,6 +135,8 @@ export function mergeLevel(
   noRay = false,
   /** Plain colours together too (see plainKey). For places whose code changes no plain material later. */
   plain = false,
+  /** Names keep things apart (KEEP_NAME). False: only `keep` does, for a model or a part known to hold nothing that moves. */
+  byName = true,
 ): MergeReport {
   root.updateMatrixWorld(true);
   const kept = new Set<THREE.Object3D>();
@@ -125,7 +147,8 @@ export function mergeLevel(
       if (!n.visible || kept.has(n)) return true;
       // GLTFLoader copies every node's original name into userData.name: that alone is not a reason
       if (Object.keys(n.userData).some((k) => k !== 'name' && !(noRay && k === 'noRay'))) return true;
-      if (n.name && KEEP_NAME.test(n.name)) return true;
+      // 'asset:...' is only the file's label: 'asset:furn-doors' kept that whole file apart, casings and vents too (2026-12-27)
+      if (byName && n.name && !n.name.startsWith('asset:') && KEEP_NAME.test(n.name)) return true;
     }
     return false;
   };
@@ -242,6 +265,147 @@ export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeomet
 }
 
 /**
+ * Many things that each turn or slide as a whole, few of them at any time (a building's door leaves with their levers):
+ * drawn as one mesh per material, and only the points of one that has moved are written again. Until 2026-12-27 the
+ * station's 26 leaves were some 90 draw calls. What a ray may meet stays where it was, undrawn; the rest is taken out.
+ */
+export class HungParts {
+  private readonly parts: { mesh: THREE.Mesh; node: number; into: THREE.BufferGeometry; first: number; pos: Float32Array; nor: Float32Array }[] = [];
+  private readonly turning: THREE.Object3D[][];
+  private readonly last: number[];
+  /** What is drawn: always there, whichever of the parts are in sight. */
+  readonly drawn: THREE.Mesh[] = [];
+
+  constructor(
+    private root: THREE.Object3D,
+    private nodes: THREE.Object3D[],
+    track: (d: THREE.BufferGeometry | THREE.Material) => void,
+  ) {
+    this.turning = nodes.map((n) => {
+      const l: THREE.Object3D[] = [];
+      n.traverse((o) => void ((o === n || o.children.length || (o as THREE.Mesh).isMesh) && l.push(o)));
+      return l;
+    });
+    this.last = nodes.map(() => NaN);
+    if (NO_MERGE) return;
+    root.updateMatrixWorld(true);
+    const groups = new Map<string, { m: THREE.Mesh; node: number }[]>();
+    nodes.forEach((n, node) =>
+      n.traverseVisible((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.morphTargetInfluences || m.children.length || Array.isArray(m.material)) return;
+        if (!m.material.visible || m.material.transparent || m.renderOrder !== 0 || !m.geometry.attributes.normal) return;
+        const key = [paintable(m) ? 'painted' + plainKey(m.material) : m.material.uuid + !!m.geometry.index + Object.keys(m.geometry.attributes).sort().join(), m.castShadow, m.receiveShadow].join('|');
+        const list = groups.get(key);
+        if (list) list.push({ m, node });
+        else groups.set(key, [{ m, node }]);
+      }),
+    );
+    const unseen = new THREE.MeshBasicMaterial({ visible: false });
+    track(unseen);
+    const still = new THREE.Matrix4();
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const mat = list[0].m.material as THREE.MeshStandardMaterial;
+      const mixed = paintable(list[0].m);
+      const geos = list.map(({ m }) => {
+        if (mixed) return paint(m, still);
+        const g = m.geometry.clone();
+        g.clearGroups();
+        return g;
+      });
+      const merged = mergeGeometries(geos, false);
+      if (!merged) continue;
+      let first = 0;
+      list.forEach(({ m, node }, i) => {
+        const p = geos[i].attributes.position;
+        const n = geos[i].attributes.normal;
+        const read = (a: typeof p): Float32Array => {
+          const out = new Float32Array(a.count * 3);
+          for (let k = 0; k < a.count; k++) out.set([a.getX(k), a.getY(k), a.getZ(k)], k * 3);
+          return out;
+        };
+        this.parts.push({ mesh: m, node, into: merged, first, pos: read(p), nor: read(n) });
+        first += p.count;
+        geos[i].dispose();
+        if (m.userData.noRay) m.visible = false;
+        else m.material = unseen;
+      });
+      (merged.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+      (merged.attributes.normal as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+      track(merged);
+      const mesh = new THREE.Mesh(merged, mixed ? paintedMaterial(mat) : mat);
+      mesh.name = 'hung';
+      mesh.castShadow = list[0].m.castShadow;
+      mesh.receiveShadow = list[0].m.receiveShadow;
+      mesh.frustumCulled = false; // it reaches all over the place
+      mesh.userData.noRay = true;
+      root.add(mesh);
+      this.drawn.push(mesh);
+    }
+    this.update();
+  }
+
+  /** Every frame; it writes only what has turned since the last. */
+  update(): void {
+    const at = new THREE.Matrix4();
+    const inv = new THREE.Matrix4();
+    const turn = new THREE.Matrix3();
+    const v = new THREE.Vector3();
+    let ready = false;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const bare = this.nodes[i].userData.bare === true; // a model's own leaf hangs there instead (stationModel.ts)
+      let sig = bare ? 1000 : 0;
+      for (const o of this.turning[i]) sig = sig * 1.37 + o.quaternion.x + o.quaternion.y * 2 + o.quaternion.z * 3 + o.quaternion.w * 5 + o.position.x + o.position.y * 2 + o.position.z * 3;
+      if (sig === this.last[i]) continue;
+      this.last[i] = sig;
+      if (!ready) {
+        this.root.updateWorldMatrix(true, false);
+        inv.copy(this.root.matrixWorld).invert();
+        ready = true;
+      }
+      this.nodes[i].updateWorldMatrix(true, true);
+      for (const p of this.parts) {
+        if (p.node !== i) continue;
+        at.multiplyMatrices(inv, p.mesh.matrixWorld);
+        turn.getNormalMatrix(at);
+        const pos = p.into.attributes.position as THREE.BufferAttribute;
+        const nor = p.into.attributes.normal as THREE.BufferAttribute;
+        const n = p.pos.length / 3;
+        for (let k = 0; k < n; k++) {
+          v.fromArray(p.pos, k * 3).multiplyScalar(bare ? 0 : 1).applyMatrix4(at);
+          pos.setXYZ(p.first + k, v.x, v.y, v.z);
+          v.fromArray(p.nor, k * 3).applyMatrix3(turn).normalize();
+          nor.setXYZ(p.first + k, v.x, v.y, v.z);
+        }
+        for (const a of [pos, nor]) {
+          a.addUpdateRange(p.first * 3, n * 3);
+          a.needsUpdate = true;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * See-through things with two sides are drawn twice over, back then front. What is flat shows only one of them at a time:
+ * once is enough, and the picture is the same. Leaves a material alone when anything not flat has it too.
+ */
+export function onePass(root: THREE.Object3D): void {
+  const flat = new Map<THREE.Material, boolean>();
+  const size = new THREE.Vector3();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || !m.material.transparent || m.material.side !== THREE.DoubleSide) return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    m.geometry.boundingBox!.getSize(size);
+    const thin = Math.min(size.x, size.y, size.z) < 1e-5;
+    flat.set(m.material, thin && flat.get(m.material) !== false);
+  });
+  for (const [mat, yes] of flat) if (yes) mat.forceSinglePass = true;
+}
+
+/**
  * Flat decals (snow patches, footprints...) laid one by one: those sharing a material become one mesh, in their
  * parent's space. Transparent on purpose (mergeLevel leaves those alone); fine for decals that lie flat and do not
  * overlap in a way the eye can sort. Mirrored copies (negative scale) come out wound the other way: give their
@@ -287,6 +451,8 @@ export function mergeDecals(meshes: THREE.Mesh[], track: (g: THREE.BufferGeometr
 /** The largest sheet of gathered pictures, and the biggest picture that goes on one. */
 const SHEET = 2048;
 const SMALL = 512;
+/** For a place with long signs: as wide as a sheet takes. */
+export const LONG_SIGNS = 2032;
 /** Each picture's own edge is drawn this much further round it: seen small, it must not take on its neighbour's colour. */
 const EDGE = 8;
 
@@ -294,9 +460,9 @@ const EDGE = 8;
  * Small drawn pictures (door numbers, signs: a canvas each, on a flat panel) gathered on a few big sheets, so that they
  * share one material and can become one mesh. Until 2026-12-26 the 150 door plates of the building were 150 materials,
  * and as many draw calls again in the block across the road. Every picture keeps its pixels. Only for pictures that are
- * never drawn again: run it before mergeLevel / mergeScenery.
+ * never drawn again (one that is: its texture's userData.live): run it before mergeLevel / mergeScenery.
  */
-export function gatherPictures(root: THREE.Object3D, track: (d: THREE.BufferGeometry | THREE.Material | THREE.Texture) => void): number {
+export function gatherPictures(root: THREE.Object3D, track: (d: THREE.BufferGeometry | THREE.Material | THREE.Texture) => void, widest = SMALL): number {
   if (NO_MERGE) return 0;
   type Panel = { m: THREE.Mesh; mat: THREE.MeshStandardMaterial; im: HTMLCanvasElement };
   const alike = new Map<string, Panel[]>();
@@ -306,7 +472,7 @@ export function gatherPictures(root: THREE.Object3D, track: (d: THREE.BufferGeom
     if (!m.isMesh || !mat.isMeshStandardMaterial || mat.transparent || !mat.map || m.geometry.attributes.position.count !== 4) return;
     const t = mat.map;
     const im = t.image as HTMLCanvasElement;
-    if (!(im instanceof HTMLCanvasElement) || im.width > SMALL || im.height > SMALL) return;
+    if (!(im instanceof HTMLCanvasElement) || im.width > widest || im.height > SMALL || t.userData.live) return;
     if (mat.normalMap || mat.roughnessMap || mat.alphaMap || mat.emissiveMap || mat.bumpMap || mat.metalnessMap || mat.alphaTest) return;
     if (t.repeat.x !== 1 || t.repeat.y !== 1 || t.offset.x || t.offset.y || t.rotation || !t.flipY) return;
     const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
@@ -382,4 +548,51 @@ export function gatherPictures(root: THREE.Object3D, track: (d: THREE.BufferGeom
     }
   }
   return gathered;
+}
+
+/**
+ * Decals that differ only by their picture and how faint it is (the looks of a footprint, of a snow patch): the pictures
+ * side by side on one sheet, each as faint as its material had it, so that all of them can be one mesh. Run it before
+ * mergeDecals. The pictures are clear along their edges: nothing of a neighbour shows.
+ */
+export function gatherDecals(meshes: THREE.Mesh[], track: (d: THREE.BufferGeometry | THREE.Material | THREE.Texture) => void): void {
+  const mats = [...new Set(meshes.map((m) => m.material as THREE.MeshStandardMaterial))];
+  if (NO_MERGE || mats.length < 2) return;
+  const size = mats.map((m) => m.map!.image as HTMLCanvasElement);
+  const cv = document.createElement('canvas');
+  cv.width = THREE.MathUtils.ceilPowerOfTwo(size.reduce((n, i) => n + i.width + EDGE * 2, 0));
+  cv.height = THREE.MathUtils.ceilPowerOfTwo(Math.max(...size.map((i) => i.height)) + EDGE * 2);
+  const c = cv.getContext('2d')!;
+  const at: number[] = [];
+  let x = EDGE;
+  mats.forEach((m, i) => {
+    c.globalAlpha = m.opacity;
+    c.drawImage(size[i], x, EDGE);
+    at.push(x);
+    x += size[i].width + EDGE * 2;
+  });
+  const map = mats[0].map!.clone();
+  map.source = new THREE.Source(cv);
+  map.needsUpdate = true;
+  const shared = mats[0].clone();
+  shared.map = map;
+  shared.opacity = 1;
+  track(map);
+  track(shared);
+  const cut = new Map<string, THREE.BufferGeometry>();
+  for (const m of meshes) {
+    const i = mats.indexOf(m.material as THREE.MeshStandardMaterial);
+    const key = m.geometry.uuid + i;
+    let g = cut.get(key);
+    if (!g) {
+      g = m.geometry.clone();
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (at[i] + uv.getX(k) * size[i].width) / cv.width, 1 - (EDGE + (1 - uv.getY(k)) * size[i].height) / cv.height);
+      track(g);
+      cut.set(key, g);
+    }
+    m.geometry = g;
+    m.material = shared;
+  }
+  for (const m of mats) m.map!.dispose();
 }

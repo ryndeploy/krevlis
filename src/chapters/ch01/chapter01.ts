@@ -31,7 +31,7 @@ import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITE
 import { BeamDust } from '../../game/beamDust';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
-import { mergeLevel } from '../../game/mergeLevel';
+import { mergeLevel, onePass } from '../../game/mergeLevel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
@@ -198,7 +198,23 @@ export class Chapter01 implements Layer {
         if (box.setFromObject(m).max.x < -1.1) m.receiveShadow = true;
       });
     }
-    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, W.mirror.mesh, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g));
+    // (2026-12-27, less lag) first what a name kept apart though nothing in it moves by itself: the flat's doors stand
+    // open for good, so that whole file; the fridge but its two doors and the food, then each of those as one thing;
+    // and every prop, which is lifted or left whole
+    const own = (o: THREE.Object3D, keep: THREE.Object3D[] = [], byName = false): void => void mergeLevel(o, keep, (g) => W.L.track(g), true, true, byName);
+    const doorsFile = W.L.root.getObjectByName('asset:furn-doors');
+    if (doorsFile) own(doorsFile);
+    const fridgeFile = W.L.root.getObjectByName('asset:fridge');
+    if (fridgeFile) {
+      const apart = [...W.fridge.doors(), ...W.fridge.items.map((i) => i.mesh)];
+      own(fridgeFile, apart);
+      for (const o of apart) own(o);
+    }
+    W.L.root.traverseVisible((o) => {
+      if (o.userData.propId) for (const c of [...o.children]) if (c.visible && /^PROP_/.test(c.name)) own(c, [], true);
+    });
+    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, W.mirror.mesh, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g), true, true);
+    onePass(W.L.root);
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
     r.shadowMap.enabled = true;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeScenery } from './mergeLevel';
 
 /** Where the grip lies in the right hand, from the wrist: along the palm, and off it. */
 const IN_HAND = new THREE.Vector3(0, 0.075, 0.037);
@@ -102,6 +103,7 @@ export class TorchArm {
     const back = beam.clone().negate();
     const button = new THREE.Vector3(Math.sin(SLANT), -Math.cos(SLANT), 0).multiplyScalar(0.7).add(new THREE.Vector3(0, 0, 0.7)).normalize();
     torch.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(button.clone().cross(back), button, back));
+    mergeScenery(torch, () => {}); // its body, reflector, grip and rubber are plain colours: one mesh (its geometry goes with the body's)
     torch.visible = false;
     torch.traverse((o) => {
       const m = o as THREE.Mesh;

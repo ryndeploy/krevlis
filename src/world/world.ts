@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import aaronIdUrl from '../assets/characters/aaron_id.jpg';
 import helenaIdUrl from '../assets/characters/helena_id.jpg';
 import ellisIdUrl from '../assets/characters/ellis_id.jpg';
@@ -15,7 +16,7 @@ import { CELLS_AT, supplyCabinet } from './supplyCabinet';
 import { canvasTex, figure, keepOut, rng, sign, sleet, snow } from './kit';
 import { dressPerson } from './person';
 import { stationMat, stationDoorMat } from './stationTex';
-import { buildSedan, type Sedan } from './cars';
+import { buildSedan, CarLights, type Sedan } from './cars';
 import { crossingTex, driftTex } from './grime';
 import { audio, type Weather } from '../systems/audio';
 import type { Tx } from '../game/text';
@@ -38,7 +39,7 @@ import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
 import { buildExterior, buildRecycling, ALLEY_Y, STOOP, STOOP_AREA, yardFloor } from './tenement/exterior';
 import { buildStreetProps } from './streetProps';
-import { mergeLevel, mergeScenery } from '../game/mergeLevel';
+import { gatherPictures, HungParts, LONG_SIGNS, mergeDecals, mergeLevel, mergeScenery, onePass } from '../game/mergeLevel';
 import { ENTRANCE, MAIN_X, YARD as PLAN_YARD } from './tenement/plan';
 
 /**
@@ -133,11 +134,14 @@ export const YARD = PLAN_YARD;
 export const STREET_ELLIS = { x: MAIN_X - 6.6, z: -3.25 - 3.3 } as const;
 
 
+const lampHeads = new WeakMap<LevelBuilder, { lit?: THREE.Material; dead?: THREE.Material }>();
+
 function lampPost(L: LevelBuilder, parent: THREE.Object3D, x: number, z: number, light: boolean, arm = 1, power = 7): THREE.PointLight | null {
   const pole = L.mat({ color: 0x2a2c2c, roughness: 0.6, metalness: 0.4 });
   L.box([x - 0.07, 0, z - 0.07], [x + 0.07, 5.2, z + 0.07], pole, { parent, shadow: false });
   L.box([x - 0.05, 5.1, z], [x + 0.05, 5.18, z + 0.9 * arm], pole, { parent, shadow: false });
-  const lampMat = L.track(new THREE.MeshBasicMaterial({ color: light ? 0xffc27a : 0x2a2622 }));
+  const heads = (lampHeads.get(L) ?? lampHeads.set(L, {}).get(L))!; // every lamp's glass alike: they go into one mesh
+  const lampMat = (heads[light ? 'lit' : 'dead'] ??= L.track(new THREE.MeshBasicMaterial({ color: light ? 0xffc27a : 0x2a2622 })));
   const head = L.box([x - 0.18, 4.98, z + 0.75 * arm - 0.22], [x + 0.18, 5.1, z + 0.75 * arm + 0.22], lampMat, { parent, shadow: false });
   head.userData.noRay = true;
   if (!light) return null;
@@ -339,6 +343,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   ellis.rotation.y = Math.PI;
   L.root.add(ellis);
   people.ellis = ellis;
+  mergeScenery(ellis, (g) => L.track(g)); // the stand-in moves no limb: one mesh, not thirteen
   ellis.visible = !day;
   if (!day) L.colliders.push({ minX: STREET_ELLIS.x - 0.25, maxX: STREET_ELLIS.x + 0.25, minZ: STREET_ELLIS.z - 0.25, maxZ: STREET_ELLIS.z + 0.25 });
   anchors.ellisHead = new THREE.Object3D();
@@ -390,7 +395,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   // (2026-12-22, less lag) everything that never moves and is never used becomes one mesh per material. Left alone:
   // the cars (parked and passing), Ellis, the interaction anchors, and whatever mergeLevel itself keeps (hidden,
   // tagged, transparent). The block across the road is merged in buildWorld, once its rooms are in.
-  mergeLevel(L.root, [patrol.g, car.g, ...(pool ? [pool.g] : []), ellis, ...Object.values(anchors)], (g) => L.track(g), false, true);
+  mergeLevel(L.root, [patrol.g, car.g, ...(pool ? [pool.g] : []), ellis, ...Object.values(anchors)], (g) => L.track(g), true, true);
 
   // the sun low in the south-east, on the building's front; its shadow is drawn once, and again when all is in
   const sun = new THREE.DirectionalLight(0xe2dccd, 1);
@@ -509,6 +514,14 @@ function crossingSignals(L: LevelBuilder, day = false): { update(t: number): voi
           }
         });
         mergeScenery(root, (g) => L.track(g)); // the lamps blink by their materials: nothing in it moves
+        // the painted lines and the signs, each colour one mesh (2026-12-27: 20 meshes, each drawn twice)
+        const flat: THREE.Mesh[] = [];
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && /^(line_|xsign)/.test((m.material as THREE.Material).name)) flat.push(m);
+        });
+        mergeDecals(flat, (g) => L.track(g));
+        onePass(root);
       },
     },
   });
@@ -567,6 +580,10 @@ function passingTraffic(L: LevelBuilder, day = false): { update(dt: number, eye:
     rec: boolean;
   }
   const runs: Run[] = [];
+  const lamps = day ? null : new CarLights(L.root, 2);
+  // both ways in turn, uneven, but never more than two in a row the same way (2026-12-27, user)
+  let last: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+  let same = 0;
   // the moon (2026-12-22, user request): a pale disc with a faint halo, high over the road and the block across it (seen turning back from the door), behind the falling snow.
   // The camera sees only 60 m, so it rides along with the eye at 50 m, always in the same part of the sky.
   const MOON_DIR = new THREE.Vector3(0.35, 0.77, -0.53).normalize();
@@ -618,7 +635,9 @@ function passingTraffic(L: LevelBuilder, day = false): { update(dt: number, eye:
         wait = 2 + Math.random() * 2;
         const car = pool.find((c) => c.g.position.y === AWAY);
         if (car) {
-          const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+          const dir: 1 | -1 = same >= 2 || Math.random() < 0.5 ? (last === 1 ? -1 : 1) : last;
+          same = dir === last ? same + 1 : 1;
+          last = dir;
           // one lane each way: heading +x in the near lane (kept to the centre line, clear of the parked cars),
           // heading -x in the far lane
           const z = dir === 1 ? -10.4 : -13.25;
@@ -651,6 +670,7 @@ function passingTraffic(L: LevelBuilder, day = false): { update(dt: number, eye:
           runs.splice(i, 1);
         }
       }
+      lamps?.update(dt, runs.map((r) => r.car.g), eye);
     },
   };
 }
@@ -725,6 +745,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
   ellis.position.set(-0.38, 0.48, 0.18);
   L.root.add(ellis);
   people.ellis = ellis;
+  mergeScenery(ellis, (g) => L.track(g)); // as in the street: one mesh
   anchors.ellisHead = new THREE.Object3D();
   anchors.ellisHead.position.set(-0.38, 1.36, 0.18);
   L.root.add(anchors.ellisHead);
@@ -851,6 +872,38 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
     L.root.add(lead);
     mergeScenery(lead, (g) => L.track(g));
   }
+  // the other way: cars come toward them on the far side of the double yellow line (2026-12-27, user: all of it went one
+  // way), now one alone, now two close together. Their lamps are what the dark shows of them first
+  const haloTex = canvasTex(L, 64, 64, (c) => {
+    const r = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, 'rgba(255,246,226,1)');
+    r.addColorStop(0.18, 'rgba(255,240,210,0.55)');
+    r.addColorStop(0.5, 'rgba(255,232,196,0.12)');
+    r.addColorStop(1, 'rgba(255,232,196,0)');
+    c.fillStyle = r;
+    c.fillRect(0, 0, 64, 64);
+  });
+  // the glare round both lamps, one mesh: it comes through the snow before the car does
+  const haloGeo = (() => {
+    const quads = [-0.62, 0.62].map((x) => new THREE.PlaneGeometry(1.5, 1.5).rotateY(Math.PI).translate(x, 0.72, -2.55));
+    const geo = L.track(mergeGeometries(quads)!);
+    quads.forEach((q) => q.dispose());
+    return geo;
+  })();
+  const oncoming = [0x5a5e62, 0x4a1e1e].map((paint, i) => {
+    const c = buildSedan(L, { paint, repaint: true, lit: true, plate: i ? 'KR 3075' : 'GH 6612' });
+    c.g.rotation.y = Math.PI;
+    c.g.position.set(-3.85, AWAY, 0);
+    const glare = L.track(new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    const halo = new THREE.Mesh(haloGeo, glare);
+    halo.userData.noRay = true;
+    c.g.add(halo);
+    L.root.add(c.g);
+    return { g: c.g, glare, z: 0, on: false };
+  });
+  const theirs = new CarLights(L.root, 1, 0.2);
+  const beside = new THREE.Vector3(-3.85, 0, -6);
+  let next = 5;
   let ahead = -16;
   let was = 0;
   const fl = snow(L, 850, 16, 4, 0.8);
@@ -904,6 +957,28 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
       lead.position.z = ahead + Math.sin(t * 0.21) * 1.8 - 3;
       lead.position.x = Math.sin(t * 0.33) * 0.12;
       lead.visible = ride.speed > 0 && ahead > -75;
+      // at their own 47 km/h and his together; standing still, he is passed at theirs
+      if (ride.speed > 0) next -= dt;
+      if (next <= 0) {
+        const car = oncoming.find((c) => !c.on);
+        next = Math.random() < 0.3 ? 1.6 : 6 + Math.random() * 7;
+        if (car) {
+          car.on = true;
+          car.z = -120;
+          (car.g.userData.paint as THREE.MeshStandardMaterial).color.setHex([0x2b2d30, 0x5a5e62, 0x1d2a3a, 0x4a1e1e, 0x8a8c88][Math.floor(Math.random() * 5)]);
+          audio.carPass(118 / (13 + v), 0.45, -0.5);
+        }
+      }
+      for (const c of oncoming) {
+        if (!c.on) continue;
+        c.z += (13 + v) * dt;
+        c.on = c.z < 45;
+        c.g.position.y = c.on ? -0.15 : AWAY;
+        c.g.position.z = c.z;
+        // out of the dark at 58 m (the picture ends at 60), and thinner close by, where the lamps themselves are seen
+        c.glare.opacity = THREE.MathUtils.smoothstep(c.z, -58, -34) * (1 - 0.6 * THREE.MathUtils.smoothstep(c.z, -26, -8));
+      }
+      theirs.update(dt, oncoming.filter((c) => c.on).map((c) => c.g), beside);
       cabinParts.update(dt, t, ride.speed, 0.2 + 0.05 * (pass[0].intensity + pass[1].intensity));
       // the road under the wheels
       L.root.position.y = ride.speed > 0 ? Math.sin(t * 13) * 0.003 * ride.speed : 0;
@@ -1902,6 +1977,7 @@ function buildStation(
       });
     };
     const rosterTex = canvasTex(L, RW, RH, draw);
+    rosterTex.userData.live = true; // drawn again as each photo comes in
     const roster = new THREE.Mesh(L.track(new THREE.PlaneGeometry(1.6, 1.0)), L.mat({ map: rosterTex, roughness: 0.85 }));
     roster.position.set(10.75, F2 + 1.55, 11.085); // faces +z, into Homicide; the wall's face is at 11.07
     L.root.add(roster);
@@ -2114,6 +2190,7 @@ function buildStation(
           nt.lines.forEach((ln, i) => c.fillText(ln, 22, 108 + i * 64));
         };
         const tex = canvasTex(L, 256, 256, draw);
+        tex.userData.live = true;
         void document.fonts.load('400 50px "Caveat"', nt.lines[0]).then(() => {
           draw((tex.image as HTMLCanvasElement).getContext('2d')!);
           tex.needsUpdate = true;
@@ -2219,6 +2296,7 @@ function buildStation(
 
   let still: StillShadows | null = null;
   let sight: Sight | null = null;
+  let hung: HungParts | null = null;
   const zone: Zone = {
     id: 'station',
     L,
@@ -2258,7 +2336,8 @@ function buildStation(
       }
       const swinging = doors.some((d) => d.t !== (d.open ? 1 : 0));
       swingDoors(doors, dt);
-      sight ??= new Sight(L.root, STATION_SIGHT, new Set<THREE.Object3D>([...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)]));
+      hung?.update();
+      sight ??= new Sight(L.root, STATION_SIGHT, new Set<THREE.Object3D>([...(hung?.drawn ?? []), ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)]));
       sight.update(eye);
       (still ??= new StillShadows(L.root)).update(dt, swinging);
       // the levers: down and back up over 0.45 s (an arc, 32 degrees at the bottom)
@@ -2393,12 +2472,15 @@ function buildStation(
   });
   // (2026-12-24, less lag) as the street: what never moves and is never used, one mesh per material. Left alone: the
   // cars, the people, the doors with their levers, and the interaction anchors
+  gatherPictures(L.root, (d) => L.track(d), LONG_SIGNS); // the signs and papers on the walls, on a few sheets
   mergeLevel(L.root, [parked.g, pool.g, ...supplies.apart, ...patrols, ...Object.values(people), ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true, true);
   // a door's fittings, one mesh a leaf (its levers, which turn, one each)
   for (const d of doors) {
     for (const lv of d.levers) mergeScenery(lv, (g) => L.track(g));
     for (const l of d.leaves) mergeLevel(l.g, [...d.levers, ...Object.values(anchors)], (g) => L.track(g), true, true);
   }
+  // and all the leaves together: they turn, but hardly ever two at once
+  hung = new HungParts(L.root, doors.flatMap((d) => d.leaves.map((l) => l.g)), (g) => L.track(g));
   loadStationModel(L, doors);
   return {
     zone,
@@ -2488,6 +2570,7 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
   flashlight.shadow.bias = -0.0006;
   flashlight.shadow.camera.near = 0.1;
   for (const z of Object.values(zones)) z.L.root.visible = false;
+  for (const z of Object.values(zones)) onePass(z.L.root);
   return {
     scene,
     flashlight,
@@ -2521,6 +2604,7 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
         sawmill = buildSawmill(scene, quality);
         sawmill.zone.L.root.visible = false;
         zones.sawmill = sawmill.zone;
+        onePass(sawmill.zone.L.root);
       }
       await sawmill.ready;
     },
@@ -2534,6 +2618,7 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       zones.building = building(scene, quality);
       zones.street = street = buildStreet(scene, quality, roadside, true);
       fillOpposite();
+      for (const id of ['building', 'street'] as const) onePass(zones[id].L.root);
       zones.building.L.root.visible = zones.street.L.root.visible = false;
     },
     useSawmillDoor: (d) => {

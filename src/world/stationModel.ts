@@ -76,6 +76,7 @@ export function loadStationModel(L: LevelBuilder, doors: (SwingDoor & { id: stri
               const n = named.get(`door_${d.id}${key}`.toLowerCase()) ?? named.get(`doorlocked_${d.id}${key}`.toLowerCase());
               if (!n) return;
               for (const c of leaf.g.children) c.visible = false;
+              leaf.g.userData.bare = true;
               root.updateMatrixWorld(true);
               L.root.updateMatrixWorld(true);
               leaf.g.attach(n);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import STRANGER from '../../assets/figure/stranger.webp';
+import { narrowTo } from '../../render/mirrorView';
 
 /**
  * The mirror is live only for someone standing in the bathroom (three.js already skips it when it is out of the
@@ -11,7 +12,7 @@ const FADE = 0.35;
 /** What the glass can show: the bathroom and the bit of living room past its doorway. The rest of the flat is left out. */
 const SEEN = new THREE.Box3(new THREE.Vector3(-10.4, -0.2, 0.9), new THREE.Vector3(-5.6, 3.4, 3.8));
 /** Share of the torch's light the old glass gives back. */
-const BOUNCE = 0.5;
+const BOUNCE = 0.8;
 
 const SHADER = {
   name: 'BathMirror',
@@ -46,9 +47,9 @@ const SHADER = {
       vec3 seen = texture2DProj(tDiffuse, vRef).rgb;
       // dried condensation: heavier at the foot and the edges, thin runs down the glass
       vec2 e = min(vUv, 1.0 - vUv);
-      float edge = 1.0 - smoothstep(0.0, 0.16, min(e.x, e.y));
+      float edge = 1.0 - smoothstep(0.0, 0.12, min(e.x, e.y));
       float film = noise(vUv * vec2(7.0, 9.0)) * 0.5 + noise(vUv * vec2(46.0, 5.0)) * 0.3 + noise(vUv * 90.0) * 0.2;
-      film *= 0.10 + 0.45 * edge + 0.25 * (1.0 - smoothstep(0.0, 0.35, vUv.y));
+      film *= 0.03 + 0.45 * edge + 0.22 * (1.0 - smoothstep(0.0, 0.25, vUv.y)); // clear in the middle, where he sees his face
       vec3 glass = seen * color * (1.0 - film) + vec3(dot(seen, vec3(0.33))) * film * 0.6;
       gl_FragColor = vec4(mix(vec3(0.0012, 0.0015, 0.0016), glass, uLive), 1.0);
       #include <tonemapping_fragment>
@@ -100,7 +101,7 @@ export function makeStranger(track: <T extends THREE.BufferGeometry | THREE.Mate
 /** The mirror over the bathroom sink. Only Aaron is in it (and once, for a moment, `onlyHere`). */
 export function makeBathMirror(w: number, h: number): BathMirror {
   const geo = new THREE.PlaneGeometry(w, h);
-  const mesh = new Reflector(geo, { textureWidth: 384, textureHeight: 504, clipBias: 0.002, multisample: 2, shader: SHADER, color: 0xc4cdc9 });
+  const mesh = new Reflector(geo, { textureWidth: 768, textureHeight: 1005, clipBias: 0.002, multisample: 4, shader: SHADER, color: 0xe4eae7 });
   const live = (mesh.material as THREE.ShaderMaterial).uniforms.uLive;
   const at = new THREE.Vector3();
   const eye = new THREE.Vector3();
@@ -136,6 +137,7 @@ export function makeBathMirror(w: number, h: number): BathMirror {
       fl.target.updateMatrixWorld();
     };
   };
+  const narrow = narrowTo(mesh, w, h);
   const self: BathMirror = {
     mesh,
     body: null,
@@ -171,7 +173,10 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     if (other) other.visible = true;
     const putBack = self.torch?.parent ? bounce(self.torch, self.torch.parent) : null;
     const armBack = self.pose?.() ?? null;
+    const eyes = a[2] as THREE.Camera;
+    const wide = narrow(eyes);
     draw.apply(mesh, a);
+    wide();
     armBack?.();
     putBack?.();
     if (body) body.visible = was;

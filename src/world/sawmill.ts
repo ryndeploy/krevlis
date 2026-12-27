@@ -12,7 +12,7 @@ import tilesUrl from '../assets/sawmill/tiles.webp';
 import trampledUrl from '../assets/sawmill/trampled.webp';
 import { loadAssets, loadModel } from '../game/assets';
 import { LevelBuilder } from '../game/level';
-import { mergeLevel } from '../game/mergeLevel';
+import { gatherPictures, HungParts, LONG_SIGNS, mergeLevel, mergeScenery } from '../game/mergeLevel';
 import { textures } from '../game/textures';
 import { StillShadows } from '../render/lighter';
 import type { Quality } from '../systems/settings';
@@ -661,12 +661,25 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
     zone.fogDensity = k.fog;
   };
 
+  gatherPictures(L.root, (d) => L.track(d), LONG_SIGNS);
   mergeLevel(L.root, [car.g, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors)], (g) => L.track(g), true, true);
+  // the doors, as the station's: a lever is one mesh, and all the leaves are drawn together
+  for (const d of doors) {
+    for (const lv of d.levers) mergeScenery(lv, (g) => L.track(g));
+    for (const l of d.leaves) mergeLevel(l.g, d.levers, (g) => L.track(g), true, true);
+  }
+  const hung = new HungParts(L.root, doors.flatMap((d) => d.leaves.map((l) => l.g)), (g) => L.track(g));
   const scene03 = buildMillScene(L, models);
   // the locker is two files: its door in the break building's, the padlock and the forms in its own
   const ready = Promise.all(models).then(() => {
     scene03.locker.bind(L.root);
     scene03.locker.door?.attach(L.root.getObjectByName('ANIM_LOCK')!);
+    // (2026-12-27, less lag) the two big models came in after the merging: their plain colours, one mesh each. Not
+    // Nathan's locker, which is a node of its own beside them
+    for (const n of ['SAWMILL_BREAK', 'SAWMILL_YARD']) {
+      const o = L.root.getObjectByName(n);
+      if (o) mergeLevel(o, scene03.locker.door ? [scene03.locker.door] : [], (g) => L.track(g), true, true, false);
+    }
   });
   let lampsAt = 1;
   let still: StillShadows | null = null;
@@ -694,6 +707,7 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
         }
       }
       swingDoors(doors, dt);
+      hung.update();
       (still ??= new StillShadows(L.root)).update(dt, swinging);
       // a hemisphere light goes through roofs: under one, his eye gets used to the room's own lamps
       dayTo = indoors(eye) ? 0.5 : 1;

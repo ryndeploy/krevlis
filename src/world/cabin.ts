@@ -3,6 +3,8 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { LevelBuilder } from '../game/level';
+import { mergeScenery } from '../game/mergeLevel';
+import { narrowTo } from '../render/mirrorView';
 import { canvasTex, rng } from './kit';
 import { CARD_T, CELL_R, makeSpareCell } from './spareCell';
 
@@ -103,6 +105,7 @@ class Parts {
 
   /** Everything collected, as one mesh per material under `into` (two where some of it lies ahead of the mirrors). */
   build(into: THREE.Object3D): void {
+    const halves = [new THREE.Group(), new THREE.Group()];
     for (const [mat, list] of this.by) {
       const ahead: THREE.BufferGeometry[] = [];
       const rest: THREE.BufferGeometry[] = [];
@@ -114,12 +117,19 @@ class Parts {
         if (!part.length) continue;
         const m = new THREE.Mesh(this.L.track(mergeGeometries(part)!), mat);
         m.receiveShadow = true;
-        m.userData.ahead = part === ahead;
-        into.add(m);
+        halves[part === ahead ? 0 : 1].add(m);
       }
       list.forEach((x) => x.dispose());
     }
     this.by.clear();
+    // (2026-12-27, less lag) what differs only by colour and finish goes into one mesh as well, each half for itself
+    halves.forEach((h, i) => {
+      mergeScenery(h, (g) => this.L.track(g));
+      for (const m of [...h.children]) {
+        m.userData.ahead = i === 0;
+        into.add(m);
+      }
+    });
   }
 }
 
@@ -405,8 +415,9 @@ function reachesBack(o: THREE.Object3D): boolean {
 /** A mirror that shows the road behind, turned so that someone at `eye` looks into it at `seen`. */
 function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, eye: THREE.Vector3, seen: THREE.Vector3, first: number): { mesh: Reflector; turn: THREE.Matrix4 } {
   const geo = L.track(new THREE.ShapeGeometry(outline([[-size[0] / 2, -size[1] / 2], [size[0] / 2, -size[1] / 2], [size[0] / 2, size[1] / 2], [-size[0] / 2, size[1] / 2]], 0.022), 6));
-  // the picture is the whole view as the mirror has it, of which the glass shows a small part: hence its size and shape
-  const mesh = new Reflector(geo, { textureWidth: 1024, textureHeight: 576, clipBias: 0.002, multisample: 2 });
+  // about as many pixels as the glass has on the screen (2026-12-27, less lag: it was the whole view, 1024 x 576)
+  const mesh = new Reflector(geo, { textureWidth: Math.round(size[0] * 2200), textureHeight: Math.round(size[1] * 2200), clipBias: 0.002, multisample: 2 });
+  const narrow = narrowTo(mesh, size[0], size[1]);
   // brighter than true (about twice): the road behind is so dim that the glass would otherwise look blank
   (mesh.material as THREE.ShaderMaterial).uniforms.color.value.setRGB(1, 1.03, 1.05);
   L.track({ dispose: () => mesh.dispose() });
@@ -430,7 +441,9 @@ function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, ey
     // nor the snow: its flakes are sized for the screen, and in this small picture each would be a great blot
     for (const o of own.children) if (o.visible && (o.userData.ahead || (o as THREE.Points).isPoints || (o.position.z < -12 && !(o as THREE.Light).isLight && !reachesBack(o)))) out.push(o);
     out.forEach((o) => (o.visible = false));
+    const wide = narrow(a[2] as THREE.Camera);
     draw.apply(mesh, a);
+    wide();
     out.forEach((o) => (o.visible = true));
   };
   const turn = new THREE.Matrix4().makeRotationFromQuaternion(mesh.quaternion).setPosition(p);

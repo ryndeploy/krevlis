@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
 import { SnowCaps } from './snowCap';
 import { MAIN_X } from './tenement/plan';
-import { mergeDecals } from '../game/mergeLevel';
+import { gatherDecals, mergeDecals } from '../game/mergeLevel';
 
 /** Kept clear of snow heaps: the zebra crossing, the path to the door, round Ellis's car door. */
 const CLEAR: [number, number][] = [
@@ -180,6 +180,7 @@ function scatterSnow(L: LevelBuilder, x0: number, x1: number): void {
     put(x, z, 0.5 + rnd() * 1.4, 0.4 + rnd() * 0.9);
   }
   // (2026-12-22, less lag) hundreds of patches become one mesh per picture
+  gatherDecals(laid, (d) => L.track(d));
   mergeDecals(laid, (g) => L.track(g));
 }
 
@@ -369,5 +370,6 @@ function tracks(L: LevelBuilder): void {
   walk(-40, -5.0, -8, -5.3);
   walk(4, -5.4, -30, -5.0);
   // (2026-12-22, less lag) a few hundred prints become one mesh per look
+  gatherDecals(prints, (d) => L.track(d));
   mergeDecals(prints, (g) => L.track(g));
 }

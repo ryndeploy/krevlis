@@ -24,7 +24,7 @@ export interface SedanOpts {
   police?: boolean;
   /** Number plate text. */
   plate?: string;
-  /** Headlights and tail lights on (a moving car): glowing lamps, a beam ahead, a red glow behind. */
+  /** Headlights and tail lights on (a moving car): glowing lamps. What they throw on the road is `CarLights`. */
   lit?: boolean;
   /** Snow lying on roof, bonnet and boot (a parked car). */
   snowy?: boolean;
@@ -150,6 +150,56 @@ function doorTex(L: LevelBuilder, number: string): THREE.CanvasTexture {
     c.fillStyle = '#3a3d44';
     c.fillText(number, 400, 170);
   });
+}
+
+/**
+ * What the lamps of moving cars throw: a beam ahead on the road and a red glow behind. A few sets for all the cars, worn
+ * by those nearest the eye (2026-12-27, less lag: each of six cars had its own two lights, and every pixel of the street
+ * worked out all twelve, those of the cars put away too). A set changes cars only while it is dark, so nothing jumps.
+ */
+export class CarLights {
+  private sets: { g: THREE.Group; beam: THREE.SpotLight; glow: THREE.PointLight; car: THREE.Object3D | null; on: number }[] = [];
+
+  constructor(
+    private root: THREE.Object3D,
+    count: number,
+    /** Seconds to come up or go down. */
+    private fade = 0.35,
+  ) {
+    for (let i = 0; i < count; i++) {
+      const g = new THREE.Group();
+      const beam = new THREE.SpotLight(0xfff0d0, 0, 26, 0.5, 0.6, 1.4);
+      beam.position.set(0, 0.75, -LEN);
+      beam.target.position.set(0, 0, -LEN - 10);
+      const glow = new THREE.PointLight(0xff2010, 0, 4, 2);
+      glow.position.set(0, 0.75, LEN + 0.4);
+      g.add(beam, beam.target, glow);
+      root.add(g);
+      this.sets.push({ g, beam, glow, car: null, on: 0 });
+    }
+  }
+
+  /** Every frame. cars: those on the road, in `root`'s own space, as `eye` is. */
+  update(dt: number, cars: THREE.Object3D[], eye: THREE.Vector3): void {
+    const near = [...cars].sort((a, b) => Math.abs(a.position.x - eye.x) + Math.abs(a.position.z - eye.z) - Math.abs(b.position.x - eye.x) - Math.abs(b.position.z - eye.z)).slice(0, this.sets.length);
+    const free = near.filter((c) => !this.sets.some((s) => s.car === c));
+    for (const s of this.sets) {
+      const keep = !!s.car && near.includes(s.car);
+      if (s.car && !cars.includes(s.car)) s.on = 0; // off the road
+      else s.on = THREE.MathUtils.clamp(s.on + (keep ? dt : -dt) / this.fade, 0, 1);
+      if (!keep && s.on === 0) s.car = free.shift() ?? null;
+      if (s.car) {
+        s.g.position.copy(s.car.position);
+        s.g.rotation.copy(s.car.rotation);
+      }
+      s.beam.intensity = 14 * s.on;
+      s.glow.intensity = 1.2 * s.on;
+    }
+  }
+
+  dispose(): void {
+    for (const s of this.sets) this.root.remove(s.g);
+  }
 }
 
 export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
@@ -302,16 +352,6 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     g.userData.barLens = [red, blue];
   }
 
-  if (o.lit) {
-    // a beam ahead on the road, and a red glow behind
-    const beam = new THREE.SpotLight(0xfff0d0, 14, 26, 0.5, 0.6, 1.4);
-    beam.position.set(0, 0.75, -LEN);
-    beam.target.position.set(0, 0, -LEN - 10);
-    g.add(beam, beam.target);
-    const glow = new THREE.PointLight(0xff2010, 1.2, 4, 2);
-    glow.position.set(0, 0.75, LEN + 0.4);
-    g.add(glow);
-  }
   // (2026-12-26, less lag) the car's own parts, one mesh per material: 47 draw calls a car were 14. The car itself stays
   // a thing of its own: it drives, stands and is used as before
   mergeScenery(g, (d) => L.track(d));
