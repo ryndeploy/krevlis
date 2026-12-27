@@ -1,11 +1,23 @@
 import { h, input, type Layer } from '../../core/stage';
 import { getLang } from '../../i18n';
 import { audio } from '../../systems/audio';
+import { licenceUrl, SOUND_CREDITS } from './soundCredits';
 
 interface Block {
   role: { ko: string; en: string };
   names: string[];
 }
+
+/** The recordings whose makers must be named (CC BY), and one line for the rest (CC0). */
+const recordings = (lang: 'ko' | 'en'): string[] => {
+  const by = SOUND_CREDITS.filter((s) => s.licence !== 'CC0 1.0');
+  return [
+    ...by.map((s) => `“${s.title}” — ${s.by}, freesound.org/s/${s.id}, ${s.licence}`),
+    ...[...new Set(by.map((s) => s.licence))].map((l) => `${l} — ${licenceUrl(l)}`),
+    lang === 'ko' ? '그 밖의 녹음 — Freesound, CC0 1.0' : 'Other recordings — Freesound, CC0 1.0',
+    lang === 'ko' ? '모든 녹음은 게임에 맞게 자르고 다듬음' : 'All recordings were cut and processed for the game',
+  ];
+};
 
 const credits = (lang: 'ko' | 'en'): Block[] => [
   { role: { ko: '기획 · 시나리오 · 개발', en: 'Design · Story · Development' }, names: ['은룡'] },
@@ -28,8 +40,12 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
     role: { ko: '음악 · 효과음 · 환경음', en: 'Music · Sound · Ambience' },
     names:
       lang === 'ko'
-        ? ['Web Audio API로 실시간 합성', '발소리 · 종이 · 펜 · 배관 · TV · 지나가는 차 등 일부 효과음 — 녹음 파일']
-        : ['Synthesised in real time with the Web Audio API', 'Some effects (footsteps, paper, pen, pipes, TV, a passing car) — recordings'],
+        ? ['Web Audio API로 실시간 합성']
+        : ['Synthesised in real time with the Web Audio API'],
+  },
+  {
+    role: { ko: '녹음 효과음', en: 'Recorded effects' },
+    names: recordings(lang),
   },
   {
     role: { ko: '음성', en: 'Voices' },

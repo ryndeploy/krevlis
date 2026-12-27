@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { basename, dirname, join, relative } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { Plugin } from 'vite';
+import { licenceUrl, SOUND_CREDITS } from '../src/scenes/title/soundCredits';
 
 /**
  * The CHAPTER 01 demo (`npm run build:demo`), made for a game site that plays an uploaded ZIP inside a frame.
@@ -99,7 +100,7 @@ function zipOf(dir: string, files: string[]): Buffer {
   return Buffer.concat([...body, dirBytes, end]);
 }
 
-/** The licences that must travel with the files: the fonts (OFL, Apache), three.js (MIT). */
+/** The licences that must travel with the files: the fonts (OFL, Apache), three.js (MIT), the recordings (CC BY, CC0). */
 function licences(dir: string, css: string): void {
   mkdirSync(join(dir, 'licenses'), { recursive: true });
   const fonts = readdirSync('node_modules/@fontsource').filter((f) => css.includes(`/${f}-`) || css.includes(`(${f}-`));
@@ -107,6 +108,8 @@ function licences(dir: string, css: string): void {
     ['three.js', 'node_modules/three/LICENSE'],
     ...fonts.map((f) => [`Font: ${f}`, `node_modules/@fontsource/${f}/LICENSE`]),
   ].map(([name, file]) => `${'='.repeat(78)}\n${name}\n${'='.repeat(78)}\n\n${readFileSync(file, 'utf8').trim()}\n`);
+  const sounds = SOUND_CREDITS.map((s) => `${s.files}: "${s.title}" by ${s.by}, https://freesound.org/s/${s.id}/\n  ${s.licence}, https://${licenceUrl(s.licence)}/`);
+  parts.push(`${'='.repeat(78)}\nRecordings\n${'='.repeat(78)}\n\nFrom Freesound. All were cut, filtered and levelled for KREVLIS.\n\n${sounds.join('\n')}\n`);
   writeFileSync(join(dir, 'licenses', 'THIRD-PARTY.txt'), parts.join('\n'));
 }
 

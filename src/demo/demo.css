@@ -1,4 +1,17 @@
 /* the CHAPTER 01 demo only (demo.ts) */
+.demo-badge {
+  position: absolute;
+  left: 6px;
+  top: -52px;
+  padding: 7px 16px 6px;
+  border: 1px solid rgba(190, 60, 60, 0.75);
+  background: rgba(124, 31, 31, 0.45);
+  font-family: var(--mono);
+  font-size: 20px;
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  color: #f0e6e4;
+}
 .demo-end-text {
   text-align: center;
   font-family: var(--serif);

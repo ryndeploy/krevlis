@@ -137,6 +137,7 @@ export function tell(what: Trouble): void {
 /** Watches for a refused mouse lock, and keeps presses on the demo's own buttons from the game's "press any key". */
 export function initDemo(): void {
   document.head.append(h('style', { text: css }));
+  document.title = 'KREVLIS — CHAPTER 01 DEMO'; // the tab too: never taken for the full game
   let held = false;
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement) return;

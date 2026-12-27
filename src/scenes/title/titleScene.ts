@@ -63,7 +63,7 @@ export class TitleScene {
         h('div', { class: 'hud-left' }, [h('span', { class: 'rec-dot' }), h('span', { text: 'REC' }), h('span', { class: 'hud-sep' }), h('span', { i18n: 'hud.case' })]),
         h('div', { class: 'hud-right' }, [h('span', { i18n: 'hud.cam' }), h('span', { class: 'hud-sep' }), this.clockEl]),
       ]),
-      h('div', { class: 'brand' }, [this.logo, h('div', { class: 'logo-rule' }), h('div', { class: 'logo-sub', i18n: 'logo.sub' }), this.whisper]),
+      h('div', { class: 'brand' }, [__DEMO__ ? h('div', { class: 'demo-badge', text: 'CHAPTER 01 DEMO' }) : null, this.logo, h('div', { class: 'logo-rule' }), h('div', { class: 'logo-sub', i18n: 'logo.sub' }), this.whisper]),
       h('div', { class: 'press' }, [h('div', { class: 'press-main', i18n: 'press.any' }), h('div', { class: 'press-sub', i18n: 'press.audio' }),
         // shown to everyone before the first click: turn on the browser's graphics acceleration, then lower the settings
         // (the game no longer drops the resolution on its own, 2026-12-15); a browser drawing without the graphics card
