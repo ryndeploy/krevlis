@@ -58,6 +58,8 @@ export interface PhoneHooks {
   sentPhotos?(to: string, photos: string[]): void;
   /** Photos the game adds (Aaron's scene photos). */
   extraPhotos?(): Photo[];
+  /** Whose a number is that is not in the contacts (one Aaron has from somewhere else). */
+  known?(number: string): Tx | undefined;
   unlocked?(): void;
 }
 
@@ -159,7 +161,7 @@ export class Smartphone implements Layer {
       earlyHint('phone') ? h('div', { class: 'sp-hint', text: tr(UI.hint) }) : null,
     ]);
     this.root.addEventListener('click', (e) => {
-      if (e.target === this.root) this.spec.hooks.close();
+      if (e.target === this.root && !this.callLayer) this.spec.hooks.close(); // never in the middle of a call
     });
     parent.append(this.root);
     input.push(this);
@@ -219,6 +221,19 @@ export class Smartphone implements Layer {
     if (e.code === settings.get().controls.keys.phone && !e.repeat) {
       if (!this.callLayer) this.spec.hooks.close();
       return true;
+    }
+    // on the phone app's keypad the keyboard's digits dial, Backspace takes one back, Enter calls
+    if (!this.callLayer && (/^[0-9*#]$/.test(e.key) || e.code === 'Backspace')) {
+      const pad = this.screen.querySelector('.sp-keypadpage');
+      const key =
+        e.code === 'Backspace'
+          ? pad?.querySelector('.sp-dialnum')?.textContent && pad.querySelector<HTMLElement>('.sp-ddel')
+          : [...(pad?.querySelectorAll<HTMLElement>('.sp-dkey') ?? [])].find((k) => k.textContent === e.key);
+      if (pad && key) {
+        key.click();
+        pad.querySelector<HTMLElement>('.sp-dcall')?.focus({ preventScroll: true });
+        return true;
+      }
     }
     switch (e.code) {
       case 'Escape':
@@ -470,7 +485,8 @@ export class Smartphone implements Layer {
     if (id === 'me') return tr(T('나', 'Me'));
     if (id === 'private') return tr(T('발신자 정보 없음', 'No caller ID'));
     const c = this.contact(id);
-    return c ? tr(c.name) : id;
+    const known = c ? c.name : this.hooks.known?.(id);
+    return known ? tr(known) : id;
   }
 
   /** "어제", "2월 12일 목요일", or the time for today. */
@@ -831,6 +847,13 @@ export class Smartphone implements Layer {
     };
     tick();
     this.callTimer = window.setInterval(tick, 250);
+  }
+
+  /** Dialled, not picked up yet; the game goes on to showInCall when it is. */
+  showCalling(who: Contact | undefined, number: string): void {
+    const el = this.liveCall(who, number, h('div', { class: 'sp-lc-status', text: tr(UI.calling) }), () => {});
+    el.querySelector('.sp-lc-end')?.setAttribute('aria-disabled', 'true');
+    this.setCall(el);
   }
 
   clearCall(): void {

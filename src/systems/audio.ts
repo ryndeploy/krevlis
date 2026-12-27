@@ -4,6 +4,7 @@
  *
  * Buses: master <- music / sfx / ambience / voice, each tied to a settings slider.
  */
+import { loadPacked } from '../demo/packed';
 import { settings, type Settings } from './settings';
 import { CLIPS, CAR_PASS_PEAK, type ClipSet } from './ambienceClips';
 
@@ -892,6 +893,95 @@ class AudioEngine {
         /* already stopped */
       }
     };
+  }
+
+  /** A phone buzzing twice on a table over there. */
+  tableBuzz(x: number, y: number, z: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.02;
+    const to = this.spot({ x, y, z }, 1.6);
+    const s = this.send(to, 0.4);
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = 165;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    for (const at of [t, t + 0.45]) {
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.13, at + 0.02);
+      g.gain.setValueAtTime(0.13, at + 0.32);
+      g.gain.linearRampToValueAtTime(0.0001, at + 0.36);
+    }
+    o.connect(lp).connect(g).connect(to);
+    o.start(t);
+    o.stop(t + 0.9);
+    this.cleanup(o, lp, g, s);
+  }
+
+  /** A pot simmering in somebody's kitchen, down a telephone line: the hiss of it and its bubbles. Returns a stop. */
+  potOnStove(): () => void {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const t = ctx.currentTime;
+    const line = ctx.createBiquadFilter();
+    line.type = 'bandpass';
+    line.frequency.value = 900;
+    line.Q.value = 0.6;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.linearRampToValueAtTime(1, t + 1.2);
+    line.connect(out).connect(this.buses.sfx);
+    const n = this.noiseSource();
+    n.loop = true;
+    const hiss = ctx.createGain();
+    hiss.gain.value = 0.018;
+    n.connect(hiss).connect(line);
+    n.start(t);
+    const bubble = () => {
+      const at = ctx.currentTime + 0.01;
+      const o = ctx.createOscillator();
+      const f = rand(240, 520);
+      o.frequency.setValueAtTime(f, at);
+      o.frequency.exponentialRampToValueAtTime(f * 1.9, at + 0.07);
+      const g = ctx.createGain();
+      this.env(g, at, 0.006, rand(0.015, 0.05), 0.07);
+      o.connect(g).connect(line);
+      o.start(at);
+      o.stop(at + 0.12);
+      o.onended = () => (o.disconnect(), g.disconnect());
+    };
+    const timer = window.setInterval(() => ctx.state === 'running' && Math.random() < 0.7 && bubble(), 110);
+    return () => {
+      clearInterval(timer);
+      const now = ctx.currentTime;
+      out.gain.cancelScheduledValues(now);
+      out.gain.setValueAtTime(out.gain.value, now);
+      out.gain.linearRampToValueAtTime(0.0001, now + 0.05);
+      n.stop(now + 0.08);
+      setTimeout(() => [n, hiss, line, out].forEach((x) => x.disconnect()), 300);
+    };
+  }
+
+  /** Two notes of a doorbell in another house, down the line. */
+  farDoorbell(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    for (const [i, f] of [659, 523].entries()) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      this.env(g, t + i * 0.55, 0.005, 0.05, 0.9);
+      o.connect(g).connect(this.buses.sfx);
+      o.start(t + i * 0.55);
+      o.stop(t + i * 0.55 + 1.1);
+      this.cleanup(o, g);
+    }
   }
 
   /** A short notification buzz in the pocket: one pulse per 'on' step of a vibration pattern (ms on, off, ...). */
@@ -2430,8 +2520,7 @@ class AudioEngine {
     if (!ctx) return Promise.resolve(null);
     let p = this.clips.get(url);
     if (!p) {
-      p = fetch(url)
-        .then((r) => r.arrayBuffer())
+      p = (__DEMO__ ? loadPacked(url) : fetch(url).then((r) => r.arrayBuffer()))
         .then((b) => ctx.decodeAudioData(b))
         .catch(() => null);
       this.clips.set(url, p);

@@ -4,6 +4,8 @@ dist/
 .DS_Store
 .vite/
 dist-artifact/
+dist-demo/
+release/
 
 # reference photos of real people: never commit (2026-12-21)
 art/reference/

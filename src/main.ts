@@ -10,6 +10,7 @@ import { BriefingScene } from './scenes/briefing/briefingScene';
 import { OpeningScene } from './scenes/opening/openingScene';
 import { Chapter01 } from './chapters/ch01/chapter01';
 import { CH02_ENABLED } from './config';
+import { initDemo, showDemoEnd } from './demo/demo';
 import { showExitScreen } from './scenes/exitScreen';
 import { TitleScene } from './scenes/title/titleScene';
 import { audio } from './systems/audio';
@@ -22,6 +23,7 @@ const canvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 
 initStage(document.getElementById('app')!);
 watchFullscreen();
+if (__DEMO__) initDemo();
 
 const cctv = new CctvView(canvas);
 const bg = new Background(cctv);
@@ -106,7 +108,17 @@ async function quitToTitle(chapter: { dispose(): void }): Promise<void> {
  * the save is at); a VITE_CH02=1 test build keeps opening the older CHAPTER 02 (chapters/ch02/chapter02.ts) instead.
  */
 async function runChapter(rec: SaveRecord): Promise<void> {
-  if (rec.state.chapter === 'ch02' && !CH02_ENABLED) {
+  if (__DEMO__ && rec.state.chapter === 'ch02') {
+    // the demo ends with CHAPTER 01: a save from further on (brought in from the full game) opens its last card
+    const card = showDemoEnd(stage);
+    await fade(fadeEl, 0, START_FADE_MS);
+    await card;
+    await fade(fadeEl, 1, 900);
+    stage.querySelectorAll('.ch-end').forEach((e) => e.remove());
+    await showTitle();
+    return;
+  }
+  if (!__DEMO__ && rec.state.chapter === 'ch02' && !CH02_ENABLED) {
     const { Chapter02Shell } = await import('./chapters/ch02/chapter');
     const ch2: InstanceType<typeof Chapter02Shell> = new Chapter02Shell(stage, cctv, rec, () => void quitToTitle(ch2));
     await ch2.start();
@@ -115,7 +127,7 @@ async function runChapter(rec: SaveRecord): Promise<void> {
     await fade(fadeEl, 0, START_FADE_MS);
     return;
   }
-  if (CH02_ENABLED && rec.state.chapter === 'ch02') {
+  if (!__DEMO__ && CH02_ENABLED && rec.state.chapter === 'ch02') {
     // loaded on demand: a build with CHAPTER 02 off drops this branch and the chapter's code with it
     const { Chapter02 } = await import('./chapters/ch02/chapter02');
     const ch2 = new Chapter02(stage, cctv, rec, () => void quitToTitle(ch2));
@@ -166,7 +178,7 @@ async function runChapter(rec: SaveRecord): Promise<void> {
           await runChapter(next);
         })();
       };
-  const chapter: Chapter01 = new Chapter01(stage, cctv, rec, () => void quitToTitle(chapter), onNext);
+  const chapter: Chapter01 = new Chapter01(stage, cctv, rec, () => void quitToTitle(chapter), __DEMO__ ? undefined : onNext);
   await chapter.start();
   // hold the black a moment after loading, then fade in slowly
   await sleep(START_HOLD_MS);

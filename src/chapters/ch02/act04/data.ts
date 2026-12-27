@@ -103,6 +103,8 @@ export const PEGGY: Line[] = [
   peggy('조용했어. 그게 이상했지. 여긴 조용한 적이 없거든.', "Quiet. That was the odd part. It's never quiet here."),
   aaron('네이선 콜 씨는 어떤 분이었습니까?', 'What was Nathan Cole like?'),
   peggy('조용한 청년이었어. 라디에이터도 그 사람이 고쳐 줬지. 관리인은 안 고쳐도.', 'A quiet young man. He fixed my radiator once. More than that super ever did.'),
+  peggy('어제 저녁에 봤어. 흰 상자를 두 손으로 들고 올라오더라고.', 'I saw him last evening. Coming up with a white box in both hands.'),
+  peggy('떨어뜨릴까 봐 한 계단씩. 그 사람이 웃는 건 처음 봤지.', "One step at a time, so he wouldn't drop it. First time I ever saw that man smile."),
   aaron('찾아오는 사람은 없었고요?', 'Did anyone come to see him?'),
   peggy('…남의 집 얘기는 안 해, 허니.', "…I don't talk about other people's doors, honey."),
   aaron('그 사람이 왜 죽었는지 알아야 합니다.', 'I need to know why he died.'),

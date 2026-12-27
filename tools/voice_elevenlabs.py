@@ -34,6 +34,9 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     # a +3.4 semitone lift made him sound jittery (user, 2026-12-16), so he keeps his own ~97-123 Hz, slowed 7% and
     # behind the glass; he never shares a scene with Noah
     'guard': ('IDnQ7bZayM4vuzVVjGRe', 'Christian - Calm Conversational Agent'),
+    # the lobby guard since 2026-12-28 (a small old man, 룡 picked him out of three). Christian ('guard') is kept for
+    # someone else: his files stay in src/assets/voice, unused by CHAPTER 01
+    'booth': ('bRlp5mUWs01wX4H4oW4X', 'Frank Sullivan - Warm & Authentic'),
     'sergeant': ('cymHWdiF8WjUCg6vvFxx', 'Vane - Rugged and gravelly'),  # ~99 Hz but gravel, never Noah's smooth flat
     'helena': ('xlicDQTKpL4FQEp0IehJ', 'Autumn - Velvet Authority'),  # alto ~139 Hz, far under Ellis
     'maya': ('Gm4V1CcdBcNIc6ixcwHO', 'Clara - mid-to-late twenties'),  # 룡 2026-12-20 (was Elaris J0KADMibqki6Kui5EyUc, too young; maya_01/02)
@@ -41,10 +44,11 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     'dennis': ('ddInHvnsYt4CIfy3fYLV', 'Jason'),  # the mill's night guard, warm and worn, ~119 Hz; picked by 룡 out of four, 2026-12-25
 }
 LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
-        'guard': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5}
+        'guard': -27.0, 'booth': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5}
 # Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
 # boxy middle and a very short slap off the glass.
-ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22'}
+ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22',
+           'booth': 'highpass=f=150,lowpass=f=3000,equalizer=f=950:t=q:w=1.2:g=3,aecho=0.85:0.5:7:0.22'}
 
 LINES = {
     'david_01': "[calm] Aaron, it's me. Got your photos.",
@@ -78,6 +82,11 @@ LINES = {
     'aaron_14': "[tired] I'll put it together and send you the rest of the records.",
     'ellis_07': "[matter of fact] I'm talking with David right now. Send it over, I'll pass it on.",
     # CH.01 longer version, the lobby (src/chapters/ch01/approachData.ts APPROACH_LINES)
+    'booth_01': "[polite] [tired] You're all set. Your signature, please.",
+    'booth_07': '[polite] [tired] Detective. Can I see your ID?',
+    'booth_02': "[matter of fact] 307's on three. Only unit twelve and Detective Ellis have been up, and they came back down.",
+    'booth_03': "[polite] With a witness. She'll radio you when you're up.",
+    'booth_04': '[firmly] [polite] Detective — the log first.',
     'guard_01': "[polite] [tired] You're all set. Your signature, please.",  # 2026-12-22: after the ID check
     'guard_07': '[polite] [tired] Detective. Can I see your ID?',
     'guard_02': "[matter of fact] 307's on three. Only unit twelve and Detective Ellis have been up, and they came back down.",

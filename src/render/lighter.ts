@@ -64,6 +64,11 @@ export class StillShadows {
     });
   }
 
+  /** The next frame draws them again: everything that throws one has to be there. */
+  get due(): boolean {
+    return this.lamps.some((l) => l.shadow.needsUpdate);
+  }
+
   /** Every frame; `moving`: something is on the move now (a door), so do not wait for the next look (4 a second). */
   update(dt: number, moving: boolean): void {
     this.wait -= dt;

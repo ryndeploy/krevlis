@@ -215,7 +215,7 @@ export function mergeLevel(
  * plain colours one more (a material changed later by its colour: userData.live). Never
  * for anything that is used, moves or is hidden later. Hidden, skinned and see-through meshes stay as they are.
  */
-export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeometry) => void): number {
+export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeometry) => void, /** See-through ones of one material too (panes, signs, snow): only where nobody comes close enough to see which is in front. */ glass = false): number {
   if (NO_MERGE) return 0;
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert();
@@ -223,7 +223,7 @@ export function mergeScenery(root: THREE.Object3D, track: (g: THREE.BufferGeomet
   root.traverseVisible((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || (m as THREE.InstancedMesh).isInstancedMesh || m.morphTargetInfluences || m.children.length) return;
-    if (Array.isArray(m.material) || !m.material.visible || m.material.transparent || m.renderOrder !== 0) return;
+    if (Array.isArray(m.material) || !m.material.visible || (m.material.transparent && !glass) || m.renderOrder !== 0) return;
     const g = m.geometry;
     const key = paintable(m) ? [plainKey(m.material), m.castShadow, m.receiveShadow, !!m.userData.noRay, 'painted'].join('|') : [m.material.uuid, m.castShadow, m.receiveShadow, !!m.userData.noRay, g.index ? 'i' : 'n', Object.keys(g.attributes).sort().join()].join('|');
     const list = groups.get(key);

@@ -26,9 +26,14 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
   },
   {
     role: { ko: '음악 · 효과음 · 환경음', en: 'Music · Sound · Ambience' },
-    names: [
-      lang === 'ko' ? 'Web Audio API로 실시간 합성 (외부 음원 미사용)' : 'Synthesised in real time with the Web Audio API (no external audio)',
-    ],
+    names:
+      lang === 'ko'
+        ? ['Web Audio API로 실시간 합성', '발소리 · 종이 · 펜 · 배관 · TV · 지나가는 차 등 일부 효과음 — 녹음 파일']
+        : ['Synthesised in real time with the Web Audio API', 'Some effects (footsteps, paper, pen, pipes, TV, a passing car) — recordings'],
+  },
+  {
+    role: { ko: '음성', en: 'Voices' },
+    names: [lang === 'ko' ? 'ElevenLabs로 만든 AI 음성' : 'AI voices made with ElevenLabs'],
   },
   {
     role: { ko: '배경 · 텍스처', en: 'Environment · Textures' },
@@ -48,7 +53,9 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
         ? [
             '에런 밀러의 머리 · 옷 — Tripo로 제작',
             '에런 밀러의 손 · 뼈대 — Epic Games MetaHuman (Unreal Engine EULA)',
-            '경찰서 경사 · 제분소 경비원의 얼굴 · 몸 — Epic Games MetaHuman (Unreal Engine EULA)',
+            '로비 경비원의 얼굴 · 몸 — Epic Games MetaHuman (Unreal Engine EULA)',
+            // the CHAPTER 01 demo has none of these three
+            ...(__DEMO__ ? [] : ['경찰서 경사 · 제분소 경비원 · 월트 쿠퍼의 얼굴 · 몸 — Epic Games MetaHuman (Unreal Engine EULA)']),
             '동작 — Adobe Mixamo',
             'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
             'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',
@@ -57,7 +64,8 @@ const credits = (lang: 'ko' | 'en'): Block[] => [
         : [
             'Aaron Miller’s head · clothes — made with Tripo',
             'Aaron Miller’s hands · skeleton — Epic Games MetaHuman (Unreal Engine EULA)',
-            'The desk sergeant’s and the mill guard’s face · body — Epic Games MetaHuman (Unreal Engine EULA)',
+            'The lobby guard’s face · body — Epic Games MetaHuman (Unreal Engine EULA)',
+            ...(__DEMO__ ? [] : ['The desk sergeant’s, the mill guard’s and Walt Cooper’s face · body — Epic Games MetaHuman (Unreal Engine EULA)']),
             'Motion — Adobe Mixamo',
             'KREVLIS uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.',
             'Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.',

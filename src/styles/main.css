@@ -4019,6 +4019,8 @@ html:lang(ko) .c2-split-row {
 /* dialogue choices (above the subtitles) */
 .choice {
   position: absolute;
+  /* over a phone held up on a call (its screen is 45): the click went to the phone's backdrop, which put it away */
+  z-index: 60;
   left: 50%;
   bottom: 250px;
   display: flex;

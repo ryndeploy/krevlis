@@ -59,7 +59,9 @@ export class SnowCaps {
     for (let r = 0; r < n; r++)
       for (let k = 0; k < SEG; k++) {
         const q = base + r * row + k;
-        this.i.push(q, q + row, q + 1, q + 1, q + row, q + row + 1);
+        // the first and last sections are drawn in to a point: half of each end's triangles would have no area
+        if (r > 0) this.i.push(q, q + row, q + 1);
+        if (r < n - 1) this.i.push(q + 1, q + row, q + row + 1);
       }
   }
 
@@ -79,7 +81,8 @@ export class SnowCaps {
       for (let lo = 0; lo < LON; lo++) {
         const q = base + la * LON + lo;
         const q1 = base + la * LON + ((lo + 1) % LON);
-        this.i.push(q, q1, q + LON, q1, q1 + LON, q + LON);
+        this.i.push(q, q1, q + LON);
+        if (la < LAT - 1) this.i.push(q1, q1 + LON, q + LON); // the top ring is one point
       }
   }
 
@@ -102,6 +105,46 @@ export class SnowCaps {
   /** How many triangles so far. */
   get tris(): number {
     return this.i.length / 3;
+  }
+
+  /**
+   * Everything as one mesh for each square of `cell` metres (2026-12-28, less lag): over a wide yard, the snow behind the
+   * eye is then not drawn. Each piece keeps the shading it had.
+   */
+  meshes(L: LevelBuilder, mat: THREE.Material, cell: number, parent: THREE.Object3D = L.root): THREE.Mesh[] {
+    const whole = this.mesh(L, mat, parent);
+    const g = whole.geometry;
+    const [pos, nor] = [g.attributes.position, g.attributes.normal];
+    const cells = new Map<string, { p: number[]; n: number[]; i: number[]; at: Map<number, number> }>();
+    for (let t = 0; t < this.i.length; t += 3) {
+      const v0 = this.i[t];
+      const key = `${Math.floor(pos.getX(v0) / cell)},${Math.floor(pos.getZ(v0) / cell)}`;
+      let c = cells.get(key);
+      if (!c) cells.set(key, (c = { p: [], n: [], i: [], at: new Map() }));
+      for (let k = 0; k < 3; k++) {
+        const v = this.i[t + k];
+        let to = c.at.get(v);
+        if (to === undefined) {
+          c.at.set(v, (to = c.p.length / 3));
+          c.p.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+          c.n.push(nor.getX(v), nor.getY(v), nor.getZ(v));
+        }
+        c.i.push(to);
+      }
+    }
+    parent.remove(whole);
+    return [...cells.values()].map((c) => {
+      const part = L.track(new THREE.BufferGeometry());
+      part.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3));
+      part.setAttribute('normal', new THREE.Float32BufferAttribute(c.n, 3));
+      part.setIndex(c.i);
+      const m = new THREE.Mesh(part, mat);
+      m.receiveShadow = true;
+      m.userData.noRay = true;
+      m.userData.cell = true; // mergeLevel would make them one again
+      parent.add(m);
+      return m;
+    });
   }
 
   /** Everything as one mesh. */

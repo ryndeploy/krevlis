@@ -9,7 +9,8 @@ import { ACT02_EVIDENCE } from '../act02/data';
 import type { TenementZoneOpts } from '../../../world/tenement/zone';
 import { turnTo, type Act, type ChapterHost, type Spawn } from '../chapter';
 import { NOAH, type MillScene } from '../../../world/millScene';
-import { ACT03_EVIDENCE, ACT03_STEPS, AFTER, AGAIN, ASK, ASK_FORMS, ASK_LOG, CHOICE, CHOICE_KEY, CHOICE_REPLY, CLOCK, MEET, MEET_SIT, NAME, NAMES, NOAH_LINES, OBJ, THOUGHT, type Act03Step, type Choice } from './data';
+import { PaperView } from '../../../game/paperView';
+import { ACT03_EVIDENCE, ACT03_STEPS, AFTER, AGAIN, ASK, ASK_FORMS, ASK_LOG, CARD, CHLOE, CHLOE_CHOICE, CHLOE_END, CHLOE_KEY, CHLOE_REPLY, CHOICE, CHOICE_KEY, CHOICE_REPLY, CLOCK, MEET, MEET_SIT, NAME, NAMES, NOAH_LINES, OBJ, THOUGHT, type Act03Step, type ChloeChoice, type Choice } from './data';
 
 /** Nathan's phone, CHAPTER 01: the memo with the locker's number. */
 const MEMO = 'note:note-codes';
@@ -67,6 +68,7 @@ export class Act03 implements Act {
     host.add('sawmill', 'keys', NAMES.keys, 'use', () => this.takeKey(), () => !this.busy && (this.step === 'talked' || this.step === 'roster_done') && !this.memo && !this.flag('a03.key'));
     host.add('sawmill', 'locker', NAMES.locker, 'use', () => void this.locker(), () => !this.busy && (this.step === 'start' || this.step === 'talked' || this.step === 'roster_done'));
     host.add('sawmill', 'forms', NAMES.forms, 'examine', () => void this.take(ACT03_EVIDENCE[2]), () => free('mill_forms')() && (this.step === 'locker_open' || this.step === 'noah_done' || this.step === 'asked'));
+    host.add('sawmill', 'card', NAMES.card, 'examine', () => void this.card(), () => !this.busy && !host.dialogue.busy && (this.step === 'locker_open' || this.step === 'noah_done' || this.step === 'asked'));
     host.add('sawmill', 'roster', NAMES.roster, 'use', () => void this.take(ACT03_EVIDENCE[0]), free('mill_roster'));
     host.add('sawmill', 'gatelog', NAMES.gatelog, 'use', () => void this.take(ACT03_EVIDENCE[1]), free('mill_gatelog'));
     host.add('sawmill', 'poolglove', { ko: '공용차 글러브박스', en: 'Pool car glove box' }, 'use', () => {
@@ -340,14 +342,58 @@ export class Act03 implements Act {
     this.busy = false;
   }
 
+  /** The birthday card he never finished: read where it lies, and left there. */
+  private async card(): Promise<void> {
+    this.busy = true;
+    const h = this.host;
+    audio.paper();
+    await h.overlay(() => new PaperView(h.stage, { kind: 'note', text: tr(CARD) }).run());
+    if (!this.flag('a03.card')) this.think('a03.card', THOUGHT.card);
+    this.looked = Math.min(this.looked, 9);
+    this.busy = false;
+  }
+
+  /** In behind the wheel, the door still open on the yard; his sister rings. */
+  private async chloe(): Promise<void> {
+    const h = this.host;
+    const p = h.player;
+    const from = { x: p.pos.x, z: p.pos.y };
+    void this.turnTo(4, 1, 6, 1000);
+    const N = 70;
+    for (let i = 1; i <= N; i++) {
+      await h.wait(16);
+      const k = i / N;
+      const down = k * k * (3 - 2 * k);
+      p.pos.x = from.x + (11.82 - from.x) * down;
+      p.pos.y = from.z + (5 - from.z) * down;
+      p.floorY = -0.5 * down;
+    }
+    await h.wait(1300);
+    h.hush(0.35, 1);
+    await h.phoneCall('chloe', '08:15', async () => {
+      await h.say(CHLOE);
+      const pick = ((await h.ask([...CHLOE_CHOICE])) || 'silent') as ChloeChoice;
+      this.st.choices[CHLOE_KEY] = pick;
+      if (pick === 'silent') await h.wait(1200);
+      await h.say(CHLOE_REPLY[pick]);
+      await h.say(CHLOE_END);
+    });
+    this.st.ch02.flags['a03.chloe'] = true;
+    await h.wait(1400);
+    h.hush(1, 1);
+  }
+
   /** The car again, and the drive back in the dark: from here on it is ACT 04 (act04.ts), which begins at the tenement. */
   private async leave(): Promise<void> {
     this.busy = true;
     const h = this.host;
     await h.run(async () => {
       audio.carDoor();
+      await this.chloe();
+      audio.carDoor();
       await h.fade(0);
       await h.fade(0, true);
+      h.player.floorY = 0;
       h.setPlace('car');
       h.drive(1);
       await h.wait(1800);

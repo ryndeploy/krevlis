@@ -11,6 +11,7 @@ import { StillShadows } from '../render/lighter';
 import { Sight, STATION_SIGHT } from '../render/sight';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { roadside, type Roadside, type RoadsideKind } from './roadside';
+import { cornerStore } from './cornerStore';
 import { buildCabin, CABIN_AIR, type Cabin } from './cabin';
 import { CELLS_AT, supplyCabinet } from './supplyCabinet';
 import { canvasTex, figure, keepOut, rng, sign, sleet, snow } from './kit';
@@ -74,8 +75,12 @@ export interface Zone {
   building?: TenementBuild;
   /** The caretaker, where the ACT has him ('building' only). */
   walt?: Person;
+  /** The lobby's guard in his booth, where the chapter has him ('building' only). */
+  guard?: Person;
   /** The chair in 3F's corridor, where the chapter has it (hallChair.ts). */
   chair?: HallChair;
+  /** What comes down on someone standing here (the eye): null under a roof, on a dry day, or in a place with no sky. */
+  sky?: (eye: THREE.Vector3) => Weather | null;
   bg: number;
   fog: number;
   fogDensity: number;
@@ -268,6 +273,10 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
     mergeScenery(ends, (g) => L.track(g));
     L.root.add(ends);
   }
+  // the corner store, in the yard of the block across, its front on the far pavement (2026-12-28, user)
+  const store = cornerStore(L, day);
+  store.position.set(-9.5, 0, -19.5);
+  L.root.add(store);
   L.colliders.push({ minX: W1, maxX: W0, minZ: -20.05, maxZ: -19.45 });
   // the way in (used only by CHAPTER 01's walk in, see chapters/ch01/approach.ts): the main door's outside face
   anchors.entrance = L.proxy([ENTRANCE.x, ENTRANCE.y + STOOP, ENTRANCE.z - 0.02], [1.7, 2.3, 0.16]);
@@ -401,6 +410,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   // (2026-12-22, less lag) everything that never moves and is never used becomes one mesh per material. Left alone:
   // the cars (parked and passing), Ellis, the interaction anchors, and whatever mergeLevel itself keeps (hidden,
   // tagged, transparent). The block across the road is merged in buildWorld, once its rooms are in.
+  gatherPictures(L.root, (d) => L.track(d), LONG_SIGNS); // the notices and plates, on a few sheets (2026-12-28)
   mergeLevel(L.root, [patrol.g, car.g, ...(pool ? [pool.g] : []), ellis, ...Object.values(anchors)], (g) => L.track(g), true, true);
 
   // the sun low in the south-east, on the building's front; its shadow is drawn once, and again when all is in
@@ -429,10 +439,13 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
     overcast: { sky: 4.2, skyCol: 0xb8c6d4, sun: 5.5, sunCol: 0xffdcae, air: 0xb6bdc0, fog: 0.01 },
   };
 
+  let now: Weather = 'snow';
   const zone: Zone & { setWeather(w: Weather): void } = {
+    sky: () => (day ? now : 'snow'),
     id: 'street',
     L,
     setWeather(w) {
+      now = w;
       if (!day) return;
       const k = SKY[w];
       moon.intensity = k.sky;
@@ -2541,11 +2554,12 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
   // one sheet of pictures for the stand-in buildings of the street and of the drive
   let town: Roadside | null = null;
   const townOf = (L: LevelBuilder) => (town ??= roadside(L));
-  const car = places.includes('car') ? buildCar(scene, quality, ride, townOf) : null;
-  const station: ReturnType<typeof buildStation> = places.includes('station')
+  // (`!__DEMO__`: the CHAPTER 01 demo never goes there, and is built without them)
+  const car = !__DEMO__ && places.includes('car') ? buildCar(scene, quality, ride, townOf) : null;
+  const station: ReturnType<typeof buildStation> = !__DEMO__ && places.includes('station')
     ? buildStation(scene, quality)
     : { zone: emptyZone('station'), openDoor: () => {}, setWeather: () => {}, setTime: () => {}, doors: [], useDoor: () => false };
-  let sawmill = places.includes('sawmill') ? buildSawmill(scene, quality) : null;
+  let sawmill = !__DEMO__ && places.includes('sawmill') ? buildSawmill(scene, quality) : null;
   let street = buildStreet(scene, quality, day ? roadside : townOf, day);
   const zones: Record<ZoneId, Zone> = {
     building: buildBuilding(scene, quality),
@@ -2564,10 +2578,19 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     });
     for (const n of lights) n.removeFromParent();
     rooms.visible = true;
+    // (2026-12-28) what lies under the ground is never seen from the street: the whole of B1
+    const box = new THREE.Box3();
+    const under: THREE.Object3D[] = [];
+    rooms.updateMatrixWorld(true);
+    rooms.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh && !n.children.length && box.setFromObject(n).max.y < 0.02) under.push(n);
+    });
+    for (const n of under) n.removeFromParent();
     opposite.add(lookOnly(rooms));
     // (2026-12-24, less lag) the whole block across the road is scenery, its doors and rooms too: one mesh per material
     lookOnly(opposite);
-    mergeScenery(opposite, (g) => street.L.track(g));
+    gatherPictures(opposite, (d) => street.L.track(d), LONG_SIGNS);
+    mergeScenery(opposite, (g) => street.L.track(g), true);
   };
   fillOpposite();
   const shadowSize = quality === 'high' ? 1024 : 512;
@@ -2611,13 +2634,13 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       return sawmill?.scene ?? null;
     },
     async addSawmill() {
-      if (!sawmill) {
+      if (!__DEMO__ && !sawmill) {
         sawmill = buildSawmill(scene, quality);
         sawmill.zone.L.root.visible = false;
         zones.sawmill = sawmill.zone;
         onePass(sawmill.zone.L.root);
       }
-      await sawmill.ready;
+      await sawmill?.ready;
     },
     setSawmillWeather: (w) => sawmill?.setWeather(w),
     setStreetWeather: (w) => street.setWeather(w),

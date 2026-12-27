@@ -24,9 +24,7 @@ const RING_SECONDS = 14;
  */
 export class CallCard {
   private root: HTMLElement | null = null;
-  private timerEl: HTMLElement | null = null;
   private started = 0;
-  private tick = 0;
   private resolveRing: ((r: RingResult) => void) | null = null;
   private ringTimeout = 0;
   /** When the ring runs out (performance.now ms), so a pause can hold the rest of it. */
@@ -124,29 +122,15 @@ export class CallCard {
     res(r);
   }
 
-  /** Shows the in-call card (after an answered ring, or for an outgoing call). */
-  connect(c: Caller, outgoing = false): void {
+  /**
+   * On the line (after an answered ring, or an outgoing call). No card over the game (2026-12-28, user request, as for
+   * the ring): the call is on the phone's own screen, which stays up until it is over.
+   */
+  connect(c: Caller): void {
     this.clear();
     this.state = 'line';
     this.caller = c;
-    const end = h('button', { class: 'call-btn call-btn--no', type: 'button', text: t('call.end') });
-    end.addEventListener('click', () => this.endByPlayer());
-    this.timerEl = h('span', { class: 'call-timer', text: '00:00' });
-    this.root = h('div', { class: 'call-card is-line' }, [
-      h('div', { class: 'call-label' }, [h('span', { text: outgoing ? t('call.s.outgoing') : t('call.onLine') }), this.timerEl]),
-      h('div', { class: 'call-name', text: tr(c.name) }),
-      h('div', { class: 'call-sub', text: `${tr(c.sub)}  ·  ${c.number}` }),
-      h('div', { class: 'call-btns' }, [end]),
-      h('div', { class: 'call-keys', text: t('call.keysLine') }),
-    ]);
-    this.stage.append(this.root);
-    requestAnimationFrame(() => this.root?.classList.add('is-on'));
     this.started = performance.now();
-    this.tick = window.setInterval(() => {
-      if (!this.timerEl || this.pausedAt) return;
-      const s = Math.floor((performance.now() - this.started) / 1000);
-      this.timerEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    }, 250);
   }
 
   /** Seconds since connect(). */
@@ -190,8 +174,6 @@ export class CallCard {
 
   private clear(): void {
     clearTimeout(this.ringTimeout);
-    clearInterval(this.tick);
-    this.timerEl = null;
     this.state = 'idle';
     this.caller = null;
     const r = this.root;

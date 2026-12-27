@@ -9,7 +9,7 @@ import { narrowTo } from '../../render/mirrorView';
 const ROOM = { maxX: -7.95, minZ: 1.0 };
 const FADE = 0.35;
 /** What the glass can show: the bathroom and the bit of living room past its doorway. The rest of the flat is left out. */
-const SEEN = new THREE.Box3(new THREE.Vector3(-10.4, -0.2, 0.9), new THREE.Vector3(-5.6, 3.4, 3.8));
+export const MIRROR_SEES = new THREE.Box3(new THREE.Vector3(-10.4, -0.2, 0.9), new THREE.Vector3(-5.6, 3.4, 3.8));
 /** Share of the torch's light the old glass gives back. */
 const BOUNCE = 0.8;
 
@@ -68,7 +68,7 @@ export interface BathMirror {
   hidden: THREE.Object3D[];
   /** Drawn in the glass and nowhere else, while its `userData.on` is set: turn round and there is nobody. */
   onlyHere: THREE.Object3D | null;
-  /** The level: its meshes outside SEEN are found once, on the first look, and skipped. */
+  /** The level: its meshes outside MIRROR_SEES are found once, on the first look, and skipped. */
   level: THREE.Object3D | null;
   dispose(): void;
 }
@@ -137,7 +137,7 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     if (self.level) {
       const box = new THREE.Box3();
       self.level.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && o !== mesh && !o.children.length && !box.setFromObject(o).intersectsBox(SEEN)) self.hidden.push(o);
+        if ((o as THREE.Mesh).isMesh && o !== mesh && !o.children.length && !box.setFromObject(o).intersectsBox(MIRROR_SEES)) self.hidden.push(o);
       });
       self.level = null;
     }

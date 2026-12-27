@@ -21,6 +21,7 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBJECTIVES, START_ITEMS } from './data';
 import { APPROACH_BUILDING, APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES, LEDGER_PAGE } from './approachData';
+import { weather } from '../../game/weathering';
 import type { PaperSpec } from '../../game/paperView';
 import { STREET_ELLIS, buildWorld, shownChain, type World, type Zone } from '../../world/world';
 import { buildTenementZone } from '../../world/tenement/zone';
@@ -131,7 +132,7 @@ export class Approach implements Layer {
     const quality = this.cctv.getQuality();
     // the shared world, with the WEST TENEMENTS building as its 'building' zone (B1, 1F and the stairwell; the 1F stair
     // door wedged open, the way up)
-    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'], liftsOut: APPROACH_BUILDING.liftsOut }).zone, []);
+    this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, { floors: ['B1', '1F'], open: ['1F:stair'], liftsOut: APPROACH_BUILDING.liftsOut, guard: true }).zone, []);
     const Z = this.world.zones;
     // 04:35, before CHAPTER 02's 05:10: Ellis is upstairs with a witness, so she is not on the street
     Z.street.people.ellis.visible = false;
@@ -167,6 +168,8 @@ export class Approach implements Layer {
     this.hud.onCaseFile = () => this.mode === 'play' && this.openCase('objectives');
     this.hud.onPhone = () => this.hud.notice(tr({ ko: '이 장면에서는 휴대폰을 쓸 수 없다.', en: "The phone isn't used in this scene." }), 'log');
     this.dialogue = new Dialogue(this.hud);
+    const guard = Z.building.guard;
+    if (guard) guard.lips = () => this.dialogue.lips(APPROACH_LINES.officerStop[0].name);
     this.buildInteractables();
     this.enter(this.f.approachLobby ? 'building' : 'street');
 
@@ -323,6 +326,7 @@ export class Approach implements Layer {
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
     this.body?.update(dt);
+    weather(dt, this.zone.sky?.(this.player.camera.position) ?? null);
     this.updateGear(dt);
     this.zone.update(dt, tt, this.player.camera.position);
     this.updateFocus();
@@ -606,8 +610,17 @@ export class Approach implements Layer {
     }
   }
 
-  private say(lines: Line[]): Promise<boolean> {
-    return this.dialogue.play(lines);
+  /** Lines with the guard in them: he looks up at Aaron while they last. */
+  private async say(lines: Line[]): Promise<boolean> {
+    const g = this.world.zones.building.guard;
+    if (!g || !lines.some((l) => l.who === 'npc')) return this.dialogue.play(lines);
+    g.look = this.player.camera.position;
+    g.talk = true;
+    try {
+      return await this.dialogue.play(lines);
+    } finally {
+      g.talk = false;
+    }
   }
 
   private wait(ms: number): Promise<void> {

@@ -176,9 +176,11 @@ function keypad(c: AppCtx, bar: HTMLElement): HTMLElement {
   const update = (v: string) => {
     show.textContent = v;
     const k = c.data.contacts.find((ct) => ct.number.replace(/\D/g, '') === v.replace(/\D/g, '') && v.length > 2);
-    match.textContent = k ? x(k.name) : '';
+    const name = k?.name ?? c.hooks.known?.(v);
+    match.textContent = name ? x(name) : '';
   };
   let val = c.view.arg ?? '';
+  update(val);
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].map((k) =>
     h('button', {
       class: 'sp-dkey',

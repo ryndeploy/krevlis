@@ -2,16 +2,16 @@ import type { Line } from '../../game/dialogue';
 import type { Tx } from '../../game/text';
 import type { LogRow } from '../../game/signLog';
 import type { TenementContents } from '../../world/tenement/contents';
-// voiced 2026-12-16 (tools/voice_elevenlabs.py guard_01..04, aaron_15..16)
-import GUARD_01 from '../../assets/voice/guard_01.mp3';
-import GUARD_02 from '../../assets/voice/guard_02.mp3';
+// voiced 2026-12-16 (tools/voice_elevenlabs.py aaron_15..16); the guard again 2026-12-28 (booth_*: the old man)
+import GUARD_01 from '../../assets/voice/booth_01.mp3';
+import GUARD_02 from '../../assets/voice/booth_02.mp3';
 import AARON_15 from '../../assets/voice/aaron_15.mp3';
-import GUARD_03 from '../../assets/voice/guard_03.mp3';
+import GUARD_03 from '../../assets/voice/booth_03.mp3';
 import AARON_16 from '../../assets/voice/aaron_16.mp3';
 import AARON_29 from '../../assets/voice/aaron_29.mp3';
-import GUARD_04 from '../../assets/voice/guard_04.mp3';
+import GUARD_04 from '../../assets/voice/booth_04.mp3';
 // 2026-12-22: the guard asks for the ID first, then for the signature (guard_07 new, guard_01 re-read)
-import GUARD_07 from '../../assets/voice/guard_07.mp3';
+import GUARD_07 from '../../assets/voice/booth_07.mp3';
 import AARON_34 from '../../assets/voice/aaron_34.mp3';
 
 /**

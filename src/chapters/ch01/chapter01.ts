@@ -1,6 +1,7 @@
 import { loadFingerFont } from '../../render/fingerBlood';
 import * as THREE from 'three';
 import { h, input, type Layer } from '../../core/stage';
+import { demoEndNodes, tell } from '../../demo/demo';
 import { applyI18n, t } from '../../i18n';
 import { PLAY_PROFILE, type CctvView } from '../../render/cctv';
 import { audio, type GameAmbience } from '../../systems/audio';
@@ -22,6 +23,9 @@ import { preloadPhonePhotos, type PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { PlayerBody } from '../../game/playerBody';
+import { Doorways } from '../../render/doorways';
+import { FLAT_ROOMS, STREET_ROOMS } from './rooms';
+import { weather } from '../../game/weathering';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import type { Surface } from '../../systems/audio';
@@ -39,6 +43,8 @@ import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
 import { BathDoor } from './bathDoor';
+import { Choice } from '../../game/choice';
+import { MOTHER_BREAKS, MOTHER_CALL, MOTHER_CHOICE, MOTHER_KEY, MOTHER_REPLY, MOTHER_SEEN, MOTHER_TEXTS, RingingScreen, type MotherChoice } from './motherCall';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
@@ -82,6 +88,14 @@ const INSPECT_MODE: Record<string, { mode: 'pickup' | 'fixed'; sides?: 'front' |
   idcard: { mode: 'pickup', sides: 'front' },
   // the back has the pencilled "West apartments, winter 2021"
   photo: { mode: 'pickup', sides: 'both' },
+};
+
+/** A phone number without its brackets and dashes. */
+const digits = (n: string): string => n.replace(/\D/g, '');
+/** His mother's number, dialled with the area code or without it (a local call). */
+const isMother = (n: string): boolean => {
+  const all = digits(CALLERS.mother.number);
+  return digits(n) === all || digits(n) === all.slice(3);
 };
 
 /**
@@ -182,6 +196,7 @@ export class Chapter01 implements Layer {
     await loadFingerFont('그날 일은 그냥 묻어 둬 LEAVE THAT DAY BURIED'); // the wall's handwriting must be ready before the wall is painted
     const t0 = performance.now();
     this.world = buildCh01(quality);
+    this.momScreen = new RingingScreen(this.world.L, { x: -2.92, y: 0.425, z: 5.62, ry: 0.5 });
     // Blender models; a missing/broken file keeps the code-built stand-in
     await loadAssets(CH01_ASSETS, this.world, (d, n) => showProgress('models', d, n));
     // static meshes sharing a material become one draw call (doors, the fridge, interactables,
@@ -288,6 +303,10 @@ export class Chapter01 implements Layer {
     this.cctv.setProfile(PLAY_PROFILE);
     this.cctv.setDimNow(0);
     this.prewarm();
+    // (2026-12-28, less lag) from here on, what no doorway shows is left out
+    const W1 = this.world;
+    const outside = W1.scene.getObjectByName('outside');
+    this.doorways = [new Doorways(W1.L.root, FLAT_ROOMS, new Set([W1.mirror.mesh, W1.noah, ...(this.bath ? [this.bath.leaf] : [])])), ...(outside ? [new Doorways(outside, STREET_ROOMS, new Set())] : [])];
     this.cctv.setDim(1);
     this.cctv.start((dt, tt) => this.frame(dt, tt));
     this.ambience = audio.startGameAmbience();
@@ -307,8 +326,7 @@ export class Chapter01 implements Layer {
     // in (2026-12-14, user request; the objective used to come 1.6 s later)
     const obj = this.currentObjective();
     if (obj) this.hud.setObjective(tr(obj));
-    const pr = this.progress();
-    this.hud.pinProgress(pr.required.have, pr.required.total);
+    this.hud.pinProgress(...this.steps());
     if (!this.st.flags.arrived) {
       this.st.flags.arrived = true;
       this.addLog('arrive', false);
@@ -345,6 +363,7 @@ export class Chapter01 implements Layer {
     this.phoneView?.dispose();
     this.myPhone?.dispose();
     this.call.dispose();
+    this.choice?.cancel();
     this.davidRetry++;
     this.hud.dispose();
     this.endRoot?.remove();
@@ -429,6 +448,7 @@ export class Chapter01 implements Layer {
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.flashOn);
     this.body?.update(dt);
+    weather(dt, null); // up here his coat only dries
     this.inspect.update(dt);
     this.inboxCheckIn -= dt;
     if (this.inboxCheckIn <= 0) {
@@ -449,12 +469,20 @@ export class Chapter01 implements Layer {
     this.checkMirror(dt);
     this.checkBath(dt);
     this.checkFollow();
+    this.checkMom(dt);
     this.runQueue();
     // slight handheld sway in the post pass, stronger when the scene dims
     const sway = 0.0006 + (1 - this.sceneLevel) * 0.0012;
     this.cctv.setShake(Math.sin(t * 0.7) * sway, Math.cos(t * 0.53) * sway);
     if (this.inspect.showsModel) this.inspect.renderModel(t, dt);
-    else this.cctv.render(this.world.scene, this.player.camera, t, dt);
+    else this.draw(t, dt);
+  }
+
+  private doorways: Doorways[] = [];
+  /** The room as Aaron sees it. */
+  private draw(t: number, dt: number): void {
+    for (const d of this.doorways) d.update(this.player.camera);
+    this.cctv.render(this.world.scene, this.player.camera, t, dt);
   }
 
   private updateLights(dt: number, t: number): void {
@@ -500,7 +528,7 @@ export class Chapter01 implements Layer {
       // the phone is used in the world (see openPhone), not examined as a card
       const kind = EVIDENCE_KIND[ev.id];
       if (!kind) console.error(`[ch01] evidence "${ev.id}" has no interaction kind in EVIDENCE_KIND`);
-      if (ev.id === 'phone') add({ id: 'phone', name: ev.name, hit, kind: kind ?? 'check', onUse: () => void this.openPhone() });
+      if (ev.id === 'phone') add({ id: 'phone', name: ev.name, hit, kind: kind ?? 'check', onUse: () => (this.momRinging ? this.lookAtMom() : void this.openPhone()) });
       else add({ id: ev.id, name: ev.name, hit, kind: kind ?? 'investigate', onUse: () => void this.examineEvidence(ev.id) });
     }
     for (const id of ['door305', 'door306', 'door308']) {
@@ -648,6 +676,7 @@ export class Chapter01 implements Layer {
     // drag-only for the rest of the game)
     if (!locked && !this.expectUnlock && this.player.lockDroppedAtOnce()) {
       this.player.lockUnreliable = true;
+      if (__DEMO__) tell('lock');
       this.expectUnlock = false;
       this.hud.setLookHint(this.mode === 'play');
       return;
@@ -1005,9 +1034,10 @@ export class Chapter01 implements Layer {
   }
 
   /** The call itself (answered, or dialled out). */
-  private async talk(who: string, lines: Line[], outgoing: boolean, phoneUp = false): Promise<CallStatus> {
+  /** `rest`: what follows the lines on the call; the other side hangs up after it. */
+  private async talk(who: string, lines: Line[], outgoing: boolean, phoneUp = false, rest?: () => Promise<void>): Promise<CallStatus> {
     const c = this.caller(who)!;
-    this.call.connect(c, outgoing);
+    this.call.connect(c);
     // no hanging up in the middle of the talk (2026-12-26, user request; a player had hung up on David's "check the
     // recorder" and the recorder stayed closed): the end button and Q work once the lines are over
     this.call.canEnd = false;
@@ -1018,16 +1048,19 @@ export class Chapter01 implements Layer {
       ownPhone = true;
     }
     this.myPhone?.os?.showInCall(
-      AARON_PHONE.contacts.find((k) => k.id === c.id),
+      AARON_PHONE.contacts.find((k) => k.id === c.id) ?? c,
       c.number,
       () => this.call.seconds,
       () => this.call.end(),
       () => this.call.canEnd,
     );
     await this.say(lines);
-    this.call.canEnd = true;
+    if (rest && !this.disposed) {
+      await rest();
+      if (!this.disposed) audio.phoneUi('close');
+    } else this.call.canEnd = true;
     // the lines are over but the line stays open: the player hangs up (the end button, Q), as on a real phone.
-    if (!this.disposed && this.call.state === 'line') {
+    if (!rest && !this.disposed && this.call.state === 'line') {
       await new Promise<void>((done) => (this.call.onEnd = () => done()));
     }
     const dur = this.call.seconds;
@@ -1173,7 +1206,11 @@ export class Chapter01 implements Layer {
   private aaronHooks(): Omit<PhoneHooks, 'close'> {
     return {
       ...this.phoneHooks(),
-      dial: (contact) => {
+      dial: (contact, number) => {
+        if (this.momDial && isMother(number)) {
+          this.momDial();
+          return true;
+        }
         // calling David back is the story call (once he has the photos); anyone else does not pick up at this hour
         if (contact?.id === 'david' && this.st.flags.photosSent && !this.st.flags.david && this.call.state === 'idle' && !this.runningEvent) {
           this.myPhone?.close();
@@ -1182,10 +1219,11 @@ export class Chapter01 implements Layer {
         }
         return false;
       },
+      known: (number) => (isMother(number) && (this.st.flags.momText || this.momDial) ? CALLERS.mother.name : undefined),
       extraCalls: () =>
         this.st.calls.map(
           (c): CallRec => ({
-            who: c.who,
+            who: c.who === 'mother' ? CALLERS.mother.number : c.who, // not in his contacts
             dir: c.status === 'missed' ? 'missed' : c.status === 'declined' ? 'rejected' : c.status === 'outgoing' ? 'out' : 'in',
             day: AARON_PHONE.today,
             time: c.at,
@@ -1365,6 +1403,7 @@ export class Chapter01 implements Layer {
         variant: 'table',
         hooks: {
           ...this.phoneHooks(),
+          extraCalls: () => (this.st.flags.momTold ? [{ who: 'mom', dir: 'missed', day: VICTIM_PHONE.today, time: '05:04' }] : []),
           evidence: (id) => this.secureFromPhone(id),
           hasEvidence: (id) => this.st.evidence.includes(id),
         },
@@ -1429,7 +1468,7 @@ export class Chapter01 implements Layer {
   private grabFrame(W: number, H: number): string | undefined {
     try {
       if (this.inspect.showsModel) this.inspect.renderModel(this.lastT, 0);
-      else this.cctv.render(this.world.scene, this.player.camera, this.lastT, 0);
+      else this.draw(this.lastT, 0);
       const src = this.cctv.renderer.domElement;
       const c = document.createElement('canvas');
       c.width = W;
@@ -1518,11 +1557,17 @@ export class Chapter01 implements Layer {
   }
 
   private async useStairs(): Promise<void> {
+    // his mother first
+    if (this.st.flags.noahDone && !this.st.flags.momTold) {
+      audio.locked();
+      this.hud.notice(tr(OBJECTIVES.mother.text));
+      return;
+    }
     if (!this.canLeave()) {
       audio.locked();
       const pr = this.progress();
       const lines = pr.requiredDone ? [t('prog.blocked')] : [t('prog.missing'), t('prog.blocked')];
-      this.hud.showProgress(pr.required.have, pr.required.total, lines, 'block', 6500);
+      this.hud.showProgress(...this.steps(), lines, 'block', 6500);
       await this.say([{ who: 'self', text: OBSERVATIONS.stairs.body }]);
       return;
     }
@@ -1559,25 +1604,31 @@ export class Chapter01 implements Layer {
     return chapterProgress(this.st, EVIDENCE, Object.keys(OBSERVATIONS));
   }
 
-  /** Leaving the scene needs every required piece of evidence and the story beat they unlock. */
+  /** The corner count: the required evidence, and the call to his mother as the last one (2026-12-27, user request). */
+  private steps(): [number, number] {
+    const { have, total } = this.progress().required;
+    return [have + (this.st.flags.momTold ? 1 : 0), total + 1];
+  }
+
+  /** Leaving the scene needs every required piece of evidence, the story beat they unlock and the call to his mother. */
   private canLeave(): boolean {
-    return this.progress().requiredDone && !!this.st.flags.noahDone;
+    return this.progress().requiredDone && !!this.st.flags.noahDone && !!this.st.flags.momTold;
   }
 
   /** O key: the panel with the current count, and what it means. */
   private showProgress(): void {
     const pr = this.progress();
     const line = this.canLeave() ? t('prog.complete') : pr.requiredDone ? '' : t('prog.left').replace('{n}', String(pr.required.total - pr.required.have));
-    this.hud.showProgress(pr.required.have, pr.required.total, line ? [line] : [], this.canLeave() ? 'done' : 'info', 4500);
+    this.hud.showProgress(...this.steps(), line ? [line] : [], this.canLeave() ? 'done' : 'info', 4500);
   }
 
   private requiredSecured(): void {
     const pr = this.progress();
     if (pr.requiredDone) {
       this.st.flags.requiredDone = true;
-      this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.allFound')], 'done', 6000);
+      this.hud.showProgress(...this.steps(), [t('prog.allFound')], 'done', 6000);
       this.checkNoah();
-    } else this.hud.showProgress(pr.required.have, pr.required.total, [], 'info', 3500);
+    } else this.hud.showProgress(...this.steps(), [], 'info', 3500);
   }
 
   /** The next story beat (the sound from the bathroom) opens once the key evidence and David's call are in. */
@@ -1623,6 +1674,8 @@ export class Chapter01 implements Layer {
     if (!f.david) return f.photosSent || !this.surveyDone() ? OBJECTIVES.survey.text : OBJECTIVES.photos.text;
     if (!f.tape) return OBJECTIVES.recorder.text;
     if (!f.noahDone) return this.progress().requiredDone ? OBJECTIVES.sound.text : OBJECTIVES.clues.text;
+    if (!f.momTold && this.momRinging) return OBJECTIVES.mother.text;
+    if (!f.momTold && this.momDial) return OBJECTIVES.motherDial.text;
     if (!f.left) return OBJECTIVES.leave.text;
     return null;
   }
@@ -1637,6 +1690,7 @@ export class Chapter01 implements Layer {
     if (f.david) out.push(OBJECTIVES.survey.text);
     if (f.tape) out.push(OBJECTIVES.recorder.text);
     if (f.noahDone) out.push(OBJECTIVES.sound.text);
+    if (f.momTold) out.push(OBJECTIVES.mother.text);
     if (f.left) out.push(OBJECTIVES.leave.text);
     return out;
   }
@@ -1859,10 +1913,12 @@ export class Chapter01 implements Layer {
     let res: CallStatus;
     if (mode === 'out') {
       // the ringback tone on Aaron's end until David picks up
+      void this.openMyPhone();
+      this.myPhone?.os?.showCalling(AARON_PHONE.contacts.find((k) => k.id === 'david'), CALLERS.david.number);
       const stopTone = audio.ringback();
       await this.wait(3400);
       stopTone();
-      res = await this.talk('david', lines, true);
+      res = await this.talk('david', lines, true, true);
     } else {
       await this.wait(mode === 'in' ? 2200 : 400);
       res = await this.phoneCall('david', lines);
@@ -1984,8 +2040,165 @@ export class Chapter01 implements Layer {
     this.addLog('noah');
     await this.say(LINES.noahGone);
     this.setObjective();
-    const pr = this.progress();
-    this.hud.showProgress(pr.required.have, pr.required.total, [t('prog.complete')], 'done', 6500);
+  }
+
+  // ================================================================ Nathan's mother (motherCall.ts)
+
+  private momScreen: RingingScreen | null = null;
+  /** His phone is ringing on the table. Not saved: a load before the call lets it ring again. */
+  private momRinging = false;
+  private momWait = 0;
+  private nextBuzz = 0;
+  private choice: Choice | null = null;
+
+  /** With Noah gone, his phone rings as Aaron comes by it on the way out (or a little later, wherever he is), until he sees to it. */
+  private checkMom(dt: number): void {
+    const f = this.st.flags;
+    if (!f.noahDone || f.momTold || f.left || this.runningEvent && !this.momRinging) return;
+    const at = this.world.anchors.phone.position;
+    const p = this.player.pos;
+    const far = Math.hypot(p.x - at.x, p.y - at.z);
+    if (this.momRinging) {
+      if (this.gameTime >= this.nextBuzz) {
+        this.nextBuzz = this.gameTime + 1.6;
+        audio.tableBuzz(at.x, at.y, at.z);
+      }
+      if (this.runningEvent || this.mode !== 'play' || this.dialogue.busy || far > 1.9) return;
+      const to = new THREE.Vector3(at.x, at.y, at.z).sub(this.player.camera.position).normalize();
+      if (to.dot(this.player.forward()) > 0.8) this.lookAtMom();
+      return;
+    }
+    if (this.mode !== 'play' || this.dialogue.busy) return;
+    this.momWait += dt;
+    if (this.momWait < 2.5 || (far > 3.2 && this.momWait < 12)) return;
+    this.momRinging = true;
+    this.nextBuzz = 0;
+    this.momScreen?.show(true, this.clock());
+    this.ambience?.duck(0.45, 1);
+    this.setObjective();
+  }
+
+  private momQueued = false;
+
+  private lookAtMom(): void {
+    if (this.momQueued) return;
+    this.momQueued = true;
+    this.queue(() => this.motherCall());
+  }
+
+  private async motherCall(): Promise<void> {
+    const at = this.world.anchors.phone.position;
+    const cam = this.player.camera;
+    const zoom = async (to: number, ms: number) => {
+      const from = cam.zoom;
+      const n = Math.round(ms / 16);
+      for (let i = 1; i <= n && !this.disposed; i++) {
+        const k = i / n;
+        cam.zoom = from + (to - from) * k * k * (3 - 2 * k);
+        cam.updateProjectionMatrix();
+        await this.wait(16);
+      }
+    };
+    this.mode = 'event';
+    this.holdStill(true);
+    this.hud.setCrosshair(false);
+    await this.turnTo(at.x, at.y, at.z, 700);
+    await zoom(2.2, 900);
+    await this.wait(1000);
+    // close enough to read who it is; he does not take the call on it, and it stops
+    this.mode = 'inspect';
+    this.release();
+    const view = new PhoneView(this.stage, this.player, { data: VICTIM_PHONE, layout: VICTIM_LAYOUT, state: this.st.phone, passcode: PHONE_PASSCODE, variant: 'table', hooks: this.phoneHooks() });
+    this.phoneView = view;
+    const away = view.run();
+    const mom = VICTIM_PHONE.contacts.find((c) => c.id === 'mom')!;
+    view.os?.showIncoming(mom, mom.number, () => {}, () => {});
+    await this.wait(3600);
+    if (this.disposed) return;
+    this.momRinging = false;
+    this.momScreen?.show(false);
+    view.os?.clearCall();
+    view.close();
+    await away;
+    this.phoneView = null;
+    this.mode = 'event';
+    await this.wait(900);
+    await this.say(MOTHER_SEEN);
+    await zoom(1, 700);
+    if (this.disposed) return;
+    this.st.flags.momText = true; // both texts are in his messenger from here on
+    await this.say(MOTHER_TEXTS);
+    await this.dialMother();
+    if (this.disposed) return;
+    this.myPhone?.os?.showCalling(CALLERS.mother, CALLERS.mother.number);
+    const stopTone = audio.ringback();
+    await this.wait(4200);
+    stopTone();
+    if (this.disposed) return;
+    await this.talk('mother', MOTHER_CALL, true, true, () => this.motherBreaks());
+    if (this.disposed) return;
+    const last = this.st.calls[this.st.calls.length - 1];
+    if (last?.who === 'mother') last.script = 'motherCall';
+    this.st.flags.momTold = true;
+    await this.wait(1200);
+    this.ambience?.duck(1, 4);
+    this.holdStill(false);
+    this.mode = 'play';
+    this.hud.setCrosshair(true);
+    void this.relock();
+    this.addLog('mother');
+    this.setObjective();
+    this.hud.showProgress(...this.steps(), [t('prog.complete')], 'done', 6500);
+  }
+
+  /** Set while Aaron's phone waits for the player to ring her. */
+  private momDial: (() => void) | null = null;
+
+  /**
+   * The player rings her (2026-12-28, user request): Aaron's phone comes up on an empty keypad, and the number
+   * (it is in the objective) and the green button are theirs to press. Put away without it, the phone comes up again a moment later.
+   */
+  private async dialMother(): Promise<void> {
+    if (!this.hasItem('my_phone')) return;
+    let dialled = false;
+    const pressed = new Promise<void>((done) => {
+      this.momDial = () => {
+        dialled = true;
+        this.momDial = null;
+        done();
+      };
+    });
+    this.setObjective();
+    while (!dialled && !this.disposed) {
+      const away = this.openMyPhone();
+      this.myPhone?.os?.open('phone', 'keypad');
+      requestAnimationFrame(() => this.stage.querySelector<HTMLElement>('.sp-dcall')?.focus({ preventScroll: true }));
+      await Promise.race([pressed, away]);
+      if (!dialled) await this.wait(1200);
+    }
+    this.momDial = null;
+  }
+
+  /** The silence, what she says, the one thing he says to it, and her crying until the officer is at her door. */
+  private async motherBreaks(): Promise<void> {
+    this.ambience?.duck(0.08, 1.5);
+    const stopPot = audio.potOnStove();
+    try {
+      await this.wait(5200);
+      await this.say(MOTHER_BREAKS);
+      if (this.disposed) return;
+      this.release();
+      this.choice = new Choice(this.stage, MOTHER_CHOICE.filter((c) => c.id !== 'cake' || this.st.examined.includes('fridge_cake')));
+      const pick = (await this.choice.run()) as MotherChoice | '';
+      this.choice = null;
+      if (this.disposed || !pick) return;
+      this.st.choices[MOTHER_KEY] = pick;
+      await this.say(MOTHER_REPLY[pick]);
+      audio.farDoorbell();
+      await this.wait(2600);
+    } finally {
+      stopPot();
+    }
   }
 
   private async endChapter(): Promise<void> {
@@ -2015,7 +2228,7 @@ export class Chapter01 implements Layer {
         h('div', {}, [h('span', { i18n: 'end.optional' }), h('b', { text: `${pr.optional.have} / ${pr.optional.total}` })]),
         h('div', {}, [h('span', { i18n: 'end.time' }), h('b', { text: formatPlayTime(this.playTime) })]),
       ]),
-      h('div', { class: 'ch-end-next', i18n: this.onNext ? 'end.nextPlay' : 'end.next' }),
+      ...(__DEMO__ ? demoEndNodes() : [h('div', { class: 'ch-end-next', i18n: this.onNext ? 'end.nextPlay' : 'end.next' })]),
       ...(this.onNext ? [h('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' })] : []),
       h('button', { class: 'ch-end-btn ch-end-btn--title', type: 'button', i18n: 'end.toTitle' }),
     ]);

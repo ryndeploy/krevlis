@@ -1444,6 +1444,8 @@ export function makeFridge(L: LevelBuilder): Fridge {
         // negative turn: the free edge (north) swings out into the room (+x)
         for (const d of doors) d.rotation.y = -angle;
       }
+      // behind shut doors the food is not drawn (2026-12-28, less lag)
+      if (items.length && items[0].mesh.visible !== angle > 0) for (const it of items) it.mesh.visible = angle > 0;
       const lit = open && powered ? 2.4 : 0;
       lightLevel += (lit - lightLevel) * Math.min(1, dt * 8);
       light.intensity = lightLevel;

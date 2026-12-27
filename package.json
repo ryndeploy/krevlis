@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:artifact": "tsc --noEmit && vite build --mode artifact",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

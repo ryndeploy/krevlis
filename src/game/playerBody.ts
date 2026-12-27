@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadModel } from './assets';
 import type { Player } from './player';
 import { CoatTails } from './coatTails';
+import { takesWeather } from './weathering';
 import { placeHand, TorchArm } from './torchArm';
 
 const FILE = 'aaron_player.glb';
@@ -162,6 +163,11 @@ export class PlayerBody {
     if (coat?.isSkinnedMesh) this.hideFromEye(coat, this.chestFirst(coat));
     const trousers = model.getObjectByName('Trousers') as THREE.SkinnedMesh | undefined;
     if (trousers?.isSkinnedMesh) this.tuckThighs(trousers);
+    for (const [name, hair] of [['Coat'], ['Trousers'], ['Shoes'], ['Head', true]] as [string, boolean?][]) {
+      const o = model.getObjectByName(name);
+      const m = ((o as THREE.Mesh)?.isMesh ? o : o?.children.find((c) => (c as THREE.Mesh).isMesh)) as THREE.Mesh | undefined;
+      if (m) takesWeather(m.material as THREE.MeshStandardMaterial, 1 / m.getWorldScale(this.v).x, hair);
+    }
     this.mixer = new THREE.AnimationMixer(model);
     for (const id of CLIPS) {
       const clip = THREE.AnimationClip.findByName(clips, id);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loadPacked } from '../demo/packed';
 import type { LevelBuilder } from './level';
 import { textures } from './textures';
 import type { Collider } from './types';
@@ -206,6 +207,8 @@ export async function loadAssets(
 
 /** One model file as it is, for things that are not level furniture (the player's body). */
 export function loadModel(file: string): Promise<GLTF> {
+  // the demo's page may not fetch, not even its own files (see demo/packed.ts)
+  if (__DEMO__) return loadPacked(MODEL_BASE + file).then((bin) => getLoader().parseAsync(bin, MODEL_BASE));
   const url = MODEL_BASE + file + (ARTIFACT ? '.json' : '');
   return ARTIFACT ? loadWrapped(url) : getLoader().loadAsync(url);
 }

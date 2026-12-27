@@ -3,6 +3,7 @@
  * close its own tab). A desktop wrapper (Electron / Tauri) can expose
  * `window.krevlisNative` to provide the real behaviour without touching the UI.
  */
+import { tell } from './demo/demo';
 import { settings, type DisplayMode } from './systems/settings';
 
 interface NativeBridge {
@@ -26,6 +27,7 @@ export async function setDisplayMode(mode: DisplayMode): Promise<void> {
     else if (mode === 'windowed' && document.fullscreenElement) await document.exitFullscreen();
   } catch {
     /* request denied (no user gesture / iframe policy) — fall through to sync */
+    if (__DEMO__ && mode === 'fullscreen') tell('full');
   }
   syncDisplayMode(native?.setFullscreen ? mode : undefined);
   lockGameKeys();

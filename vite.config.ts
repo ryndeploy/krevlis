@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { demoBuild } from './tools/demo_build';
 
 /**
  * The claude.ai artifact host won't serve .glb, and its page may fetch only
@@ -34,10 +35,11 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: mode === 'artifact' ? [glbToJson('dist-artifact')] : [],
+  plugins: mode === 'artifact' ? [glbToJson('dist-artifact')] : mode === 'demo' ? [demoBuild('dist-demo')] : [],
   server: { host: true },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __DEMO__: JSON.stringify(mode === 'demo'),
   },
   resolve: {
     // the claude.ai artifact sandbox only loads fonts from Google Fonts
@@ -46,6 +48,8 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
-    outDir: mode === 'artifact' ? 'dist-artifact' : 'dist',
+    outDir: mode === 'artifact' ? 'dist-artifact' : mode === 'demo' ? 'dist-demo' : 'dist',
+    // its polyfill fetches, which the demo's page forbids; every browser that runs the game has the real thing
+    ...(mode === 'demo' ? { modulePreload: { polyfill: false } } : {}),
   },
 }));

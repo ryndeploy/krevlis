@@ -1,3 +1,4 @@
+import { MOTHER_BREAKS, MOTHER_CALL } from './motherCall';
 import AARON_01 from '../../assets/voice/aaron_01.mp3';
 import AARON_02 from '../../assets/voice/aaron_02.mp3';
 import AARON_03 from '../../assets/voice/aaron_03.mp3';
@@ -350,6 +351,12 @@ export const CALLERS: Record<string, CallerDef> = {
     sub: { ko: '법의학자', en: 'Forensic pathologist' },
     number: '(427) 555-0113',
   },
+  mother: {
+    id: 'mother',
+    name: { ko: '네이선의 어머니', en: "Nathan's mother" },
+    sub: { ko: '유족', en: 'Next of kin' },
+    number: '(427) 555-0123',
+  },
   dispatch: {
     id: 'dispatch',
     name: { ko: '상황실', en: 'Dispatch' },
@@ -373,6 +380,8 @@ export const OBJECTIVES: Record<string, ObjectiveDef> = {
   // all of them (checkNoah), so the objective says so instead of promising a sound that will not come (2026-12-14)
   clues: { id: 'clues', text: { ko: '현장에서 놓친 단서를 마저 찾는다', en: 'Find the clues still missing at the scene' } },
   sound: { id: 'sound', text: { ko: '욕실 쪽 소리를 확인한다', en: 'Check the sound from the bathroom' } },
+  mother: { id: 'mother', text: { ko: '울리는 네이선의 휴대폰을 확인한다', en: "Check Nathan's phone, it is ringing" } },
+  motherDial: { id: 'motherDial', text: { ko: '네이선의 어머니에게 전화한다 — (427) 555-0123', en: "Call Nathan's mother — (427) 555-0123" } },
   leave: { id: 'leave', text: { ko: '현장을 떠난다 — 복도 끝 계단', en: 'Leave — the stairwell at the end of the hall' } },
 };
 
@@ -404,6 +413,7 @@ export const LOG: Record<string, LogDef> = {
   david: { id: 'david', time: '04:55', text: { ko: '데이비드: 흉터 위치가 나와 같다. 혈연 관계 없음.', en: 'David: the scar sits where mine does. No blood relation.' } },
   recorder: { id: 'recorder', time: '04:58', text: { ko: '녹음기 재생. 목소리가 나와 닮았다 — 편집 가능성.', en: 'Played the tape. The voice resembles mine — possibly edited.' } },
   noah: { id: 'noah', time: '05:03', text: { ko: '노아가 현장에 왔다. 오늘은 여기까지.', en: 'Noah came by. That is enough for tonight.' } },
+  mother: { id: 'mother', time: '05:04', text: { ko: '네이선 콜의 어머니에게 전화로 사망 사실을 알림. 순찰대가 댁으로 감.', en: "Called Nathan Cole's mother and told her. A patrol car went to her." } },
   leave: { id: 'leave', time: '05:06', text: { ko: '현장 이탈. 녹음기는 감정 의뢰.', en: 'Left the scene. Tape sent for analysis.' } },
 };
 
@@ -449,6 +459,7 @@ export const LINES = {
     { who: 'phone', name: N.david, text: { ko: '혹시 몰라서 기록도 돌려 봤어. 혈연 관계는 없어. 서류상으론 남이야.', en: "I ran the records just in case. No blood relation. On paper you're strangers." }, voice: DAVID_03 },
     { who: 'aaron', name: N.says, text: { ko: '그럼 별거 아니네. 고마워, 데이비드.', en: "Then it's nothing. Thanks, David." }, voice: AARON_05 },
   ] satisfies Line[],
+  motherCall: [...MOTHER_CALL, ...MOTHER_BREAKS],
   tape: [
     { who: 'tape', name: N.tape, text: { ko: '(잡음)', en: '(hiss)' }, dur: 1.6 },
     { who: 'tape', name: N.tape, text: { ko: '…그날 난 아무도 못 봤어요. 아무도.', en: "…I didn't see anyone that day. No one." }, voice: TAPE_01 },
@@ -493,8 +504,8 @@ export const FRIDGE_ITEMS: Record<string, { name: Tx; body: Tx }> = {
   },
   cake: {
     name: { ko: '케이크', en: 'Cake' },
-    // an untouched cake for tonight's dinner at Mom's (his calendar: 18:00; his note: off on the 14th, Mom's). It used
-    // to be half a birthday cake, but nobody's birthday is near: Mom's is March 21 (2026-12-15, user report)
+    // the cake he was taking to his mother tonight: February 14 is her birthday (2026-12-27, user's decision; his
+    // calendar: dinner at 18:00; his note: off on the 14th, Mom's). Whole and in its box
     body: { ko: '흰 상자에 든 케이크. 아직 손대지 않았다. 옆면 스티커: "2/13 픽업". 오늘 저녁 어디 가져가려던 걸까.', en: 'A cake in a white box, untouched. A sticker on the side: "Pick-up 2/13". Meant for somewhere tonight?' },
   },
 };

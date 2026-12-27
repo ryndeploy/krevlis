@@ -49,6 +49,7 @@ export const NAMES = {
   key: { ko: '사물함 열쇠', en: 'Locker key' },
   locker: { ko: '네이선의 사물함', en: "Nathan's locker" },
   forms: { ko: '근무 변경 신청서', en: 'Shift change requests' },
+  card: { ko: '쓰다 만 카드', en: 'An unfinished card' },
   locked: { ko: '잠김', en: 'Locked' },
 } satisfies Record<string, Tx>;
 
@@ -89,6 +90,7 @@ export const NAME = {
   aaron: { ko: '에런', en: 'Aaron' },
   dennis: { ko: '데니스', en: 'Dennis' },
   noah: { ko: '노아', en: 'Noah' },
+  chloe: { ko: '클로이', en: 'Chloe' },
 } satisfies Record<string, Tx>;
 const self = (ko: string, en: string): Line => ({ who: 'self', text: { ko, en } });
 const aaron = (ko: string, en: string): Line => ({ who: 'aaron', name: NAME.aaron, text: { ko, en } });
@@ -115,6 +117,7 @@ export const THOUGHT = {
   gatelog: self('…글씨가 다르다. 두 줄만.', '…Different handwriting. Just two lines.'),
   locker: self('콜. 여기다.', 'Cole. This one.'),
   open: self('근무 변경 신청서. 세 장. 하나도 내지 않았어.', 'Shift change requests. Three of them. He never turned one in.'),
+  card: self('…여기서 멈췄다.', '…He stopped here.'),
   forms: self('야간에서 주간으로. 이유 칸은 비어 있다.', 'Nights to days. He left the reason blank.'),
 } satisfies Record<string, Line>;
 
@@ -178,3 +181,33 @@ export const AFTER: Record<Choice, Line> = {
   press: self('화를 낸 게 아니다. 겁을 먹었다.', "That wasn't anger. He was scared."),
   leave: self('네이선 자리에 누가 있었는지는, 끝까지 말하지 않았다.', "He never did say who was in Nathan's place."),
 };
+
+/** Nathan's card for his mother's birthday (February 14), in his locker: nobody has to find it (2026-12-27, approved by 룡). */
+export const CARD: Tx = { ko: '엄마, 생신 축하해요.\n올해는 꼭', en: 'Happy birthday, Mom.\nThis year I will' };
+
+/**
+ * Chloe, Aaron's sister, rings him in the car before he drives back (2026-12-27, the script 룡 approved). Everybody has
+ * this call. Subtitles only until 룡 has picked a voice for her. The answer is kept for her texts in later ACTs.
+ */
+const chloe = (ko: string, en: string): Line => ({ who: 'npc', name: NAME.chloe, text: { ko, en } });
+export const CHLOE_KEY = 'ch02.a03.chloe';
+export const CHLOE: Line[] = [
+  chloe('오빠! 또 밤샜지.', 'Aaron! You were up all night again.'),
+  aaron('…어떻게 알았어.', '…How did you know?'),
+  chloe('목소리가 다 말해 줘. 아빠가 이번 주에 밥 먹으러 오래.', 'Your voice gives you away. Dad says come for dinner this week.'),
+];
+export const CHLOE_CHOICE = [
+  { id: 'go', text: { ko: '갈게.', en: "I'll come." } },
+  { id: 'busy', text: { ko: '이번 주는 힘들 것 같아.', en: "I don't think I can this week." } },
+  { id: 'silent', text: { ko: '(대답하지 않는다)', en: '(Say nothing)' } },
+] as const;
+export type ChloeChoice = (typeof CHLOE_CHOICE)[number]['id'];
+export const CHLOE_REPLY: Record<ChloeChoice, Line[]> = {
+  go: [aaron('갈게.', "I'll come."), chloe('진짜지? 아빠한테 말한다? 취소 없기!', "For real? I'm telling Dad. No take-backs!")],
+  busy: [aaron('이번 주는 힘들 것 같아.', "I don't think I can this week."), chloe('알았어. 그럼 내가 도시락 싸서 쳐들어간다.', "Fine. Then I'm packing a lunch and storming your office.")],
+  silent: [chloe('…오빠? 무슨 일 있어?', '…Aaron? Is something wrong?')],
+};
+export const CHLOE_END: Line[] = [
+  aaron('클로이. …집에 가면 문 잘 잠그고.', 'Chloe. …Lock your door when you get home.'),
+  chloe('갑자기? 알았어. 오빠도 밥 먹어.', 'Where did that come from? Okay. You eat something too.'),
+];

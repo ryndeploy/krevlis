@@ -14,6 +14,7 @@ import { loadAssets, loadModel } from '../game/assets';
 import { LevelBuilder } from '../game/level';
 import { gatherPictures, HungParts, LONG_SIGNS, mergeLevel, mergeScenery } from '../game/mergeLevel';
 import { textures } from '../game/textures';
+import { Doorways, type Gap, type Rooms } from '../render/doorways';
 import { StillShadows } from '../render/lighter';
 import type { Quality } from '../systems/settings';
 import { buildSedan } from './cars';
@@ -388,6 +389,7 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
     solid(5.5, 12.5, 19.5, 19.93, 0, 2.2); // the lockers
     anchors.locker = L.proxy([8.75, 1.05, 19.49], [0.48, 1.7, 0.08]);
     anchors.forms = L.proxy([8.75, 1.67, 19.8], [0.48, 0.2, 0.2]);
+    anchors.card = L.proxy([8.93, 1.67, 19.69], [0.12, 0.18, 0.1]);
     solid(6.5, 11.5, 17.3, 17.7, 0, 0.46); // the bench
     solid(5.07, 5.62, 14.07, 15.32, 0, 1.35); // the coffee corner
     solid(5.13, 5.47, 15.43, 15.77, 0, 0.55); // its bin
@@ -617,7 +619,7 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
       }),
     );
   }
-  caps.mesh(L, snowM);
+  caps.meshes(L, snowM, 25);
 
   // a morning under this play's weather: the sky does most of it, the sun (low in the south-east) or the cloud it is
   // behind throws the one shadow outside. Nothing out here moves but the doors: its shadow is drawn once and kept
@@ -683,12 +685,48 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
   });
   let lampsAt = 1;
   let still: StillShadows | null = null;
+  // (2026-12-28, less lag) what no door or window shows is not drawn: the break room from the yard, the yard from the
+  // break room. The hall stands open and is all one with the yard
+  const shutDoor = (id: string) => {
+    const d = doors.find((k) => k.id === id)!;
+    return () => !d.open && d.t === 0;
+  };
+  const LOOK: Record<string, Gap[]> = {
+    booth: [
+      { axis: 'x', at: 2, from: 2.1, to: 3.9 },
+      { axis: 'z', at: 1.5, from: 3, to: 5 },
+      { axis: 'z', at: 4.5, from: 4.5, to: 5.4, shut: shutDoor('booth') },
+    ],
+    break: [
+      { axis: 'z', at: 14, from: 11, to: 13 },
+      { axis: 'z', at: 14, from: 6, to: 7 },
+      { axis: 'z', at: 14, from: 8.5, to: 9.5, shut: shutDoor('break') },
+    ],
+    yard: [],
+  };
+  const inBooth = (b: THREE.Box3) => b.min.x > 1.8 && b.max.x < 6.2 && b.min.z > 1.3 && b.max.z < 4.7;
+  const inBreak = (b: THREE.Box3) => b.min.x > 4.8 && b.max.x < 15.2 && b.min.z > 13.8 && b.max.z < 20.2;
+  const MILL_ROOMS: Rooms = {
+    // walls, windows and doors are in the wall's own thickness: seen from both sides
+    of: (b) => {
+      if (inBooth(b)) return b.min.x > 2 && b.max.x < 6 && b.min.z > 1.5 && b.max.z < 4.5 && b.max.y < 2.6 ? ['booth'] : [];
+      if (inBreak(b)) return b.min.x > 5 && b.max.x < 15 && b.min.z > 14 && b.max.z < 20 && b.max.y < 2.75 ? ['break'] : [];
+      return ['yard'];
+    },
+    eye: (e) => (e.x > 2 && e.x < 6 && e.z > 1.5 && e.z < 4.5 ? 'booth' : e.x > 5 && e.x < 15 && e.z > 14 && e.z < 20 ? 'break' : 'yard'),
+    ways: (from, to) => (from === 'yard' ? LOOK[to].map((g) => [g]) : to === 'yard' ? LOOK[from].map((g) => [g]) : LOOK[from].flatMap((g) => LOOK[to].map((h) => [g, h]))),
+  };
+  let seen: Doorways | null = null;
+  void ready.then(() => {
+    seen = new Doorways(L.root, MILL_ROOMS, new Set<THREE.Object3D>([...hung.drawn, ...doors.flatMap((d) => d.leaves.map((l) => l.g)), ...Object.values(anchors), scene03.noah.group]), [scene03.dennis.group]);
+  });
   const zone: Zone = {
     id: 'sawmill',
     L,
     floorAt: null,
     anchors,
     people: { dennis: scene03.dennis.group },
+    sky: (eye) => (indoors(eye) ? null : weather),
     bg: 0x949da1,
     fog: 0x949da1,
     fogDensity: 0.022,
@@ -708,7 +746,9 @@ if (vMapUv.y < 0.75 && !gl_FrontFacing) diffuseColor.rgb = min(diffuseColor.rgb,
       }
       swingDoors(doors, dt);
       hung.update();
+      seen?.all();
       (still ??= new StillShadows(L.root)).update(dt, swinging);
+      if (!still.due) seen?.update(eye);
       // a hemisphere light goes through roofs: under one, his eye gets used to the room's own lamps
       dayTo = indoors(eye) ? 0.5 : 1;
       day += (dayTo - day) * Math.min(1, dt * 3);

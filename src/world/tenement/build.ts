@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LevelBuilder } from '../../game/level';
 import type { Collider } from '../../game/types';
 import { texAniso } from '../kit';
+import { umbrellaStand } from '../cornerStore';
 import { doorState, type DoorTable } from './units';
 import { concreteTexture, floorTexture, tileTexture } from '../../render/textures';
 import { buildBasement, type Basement } from './basement';
@@ -1127,7 +1128,7 @@ export function buildTenement(opts: {
 
     if (f === '1F') buildLobby(f);
   }
-  const basement = opts.basement && floors.B1 ? buildBasement({ L, g: floors.B1, anchors, box, flat, picture, fixture, band }) : null;
+  const basement = !__DEMO__ && opts.basement && floors.B1 ? buildBasement({ L, g: floors.B1, anchors, box, flat, picture, fixture, band }) : null;
   const stair = opts.stair ? buildStair() : null;
 
   // ================================================================ 1F: lobby furniture, booth, main and back doors
@@ -1148,6 +1149,10 @@ export function buildTenement(opts: {
       p.position.set(x, y + 2.5, z);
       g.add(p);
     }
+
+    // wet umbrellas in a tin just inside the main door, on its west side, clear of the way in (2026-12-28, user)
+    g.add(umbrellaStand(L, -18.1, y, 12.72));
+    L.colliders.push(band(f, -18.23, -17.97, 12.59, 12.85));
 
     // ---- mailboxes: an L of small doors, the east wall and a short north wall, flush against the notice board side
     const numbers: string[] = [];
@@ -1393,7 +1398,9 @@ export function buildTenement(opts: {
     west(W0, W1, WH, WALL_H);
     // transom bar over the talk gap, and the pane above it
     box(f, [BX + 0.03, y + TB, W0], [BX + 0.07, y + TB + 0.04, W1], M.frame);
-    box(f, [BX + 0.045, y + TB + 0.04, W0], [BX + 0.055, y + WH, W1], M.wired);
+    // (2026-12-28) clear enough to see the guard behind it; it was as good as black while the booth stood empty
+    const pane = L.mat({ color: 0x2b3438, roughness: 0.12, transparent: true, opacity: 0.16, depthWrite: false });
+    box(f, [BX + 0.045, y + TB + 0.04, W0], [BX + 0.055, y + WH, W1], pane);
     // casing round the opening on the lobby face
     box(f, [BX + 0.1, y + WS - 0.05, W0 - 0.05], [BX + 0.12, y + WH + 0.05, W0], M.casing);
     box(f, [BX + 0.1, y + WS - 0.05, W1], [BX + 0.12, y + WH + 0.05, W1 + 0.05], M.casing);
@@ -1436,8 +1443,8 @@ export function buildTenement(opts: {
     box(f, [BX - 0.48, y + 0.78, 14.74], [BX - 0.46, y + 1.1, 14.76], M.darkSteel);
     const shade = L.track(new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
     box(f, [BX - 0.53, y + 1.06, 14.68], [BX - 0.39, y + 1.12, 14.82], shade);
-    const lamp = new THREE.PointLight(0xffc98a, 1.4, 3.2, 1.6);
-    lamp.position.set(BX - 0.45, y + 1.0, 14.75);
+    const lamp = new THREE.PointLight(0xffc98a, 3.4, 3.6, 1.5);
+    lamp.position.set(BX - 0.45, y + 1.04, 14.64);
     g.add(lamp);
     // the chair, facing the window (+x)
     {

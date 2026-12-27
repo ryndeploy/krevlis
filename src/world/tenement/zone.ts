@@ -4,6 +4,7 @@ import { gatherPictures, mergeLevel } from '../../game/mergeLevel';
 import type { Zone } from '../world';
 import { Person } from '../millScene';
 import { HallChair } from './hallChair';
+import { Storeys } from './storeys';
 import { buildTenement, type TenementBuild } from './build';
 import { FLOOR_IDS, LEVELS, type FloorId } from './plan';
 import { isUnitKey, type DoorTable } from './units';
@@ -21,6 +22,8 @@ export interface TenementZoneOpts {
   day?: boolean;
   /** B1's workshop and electrical room, with the caretaker in them (basement.ts). */
   basement?: boolean;
+  /** The old guard in his chair in 1F's booth (the night of the case). */
+  guard?: boolean;
   /** The unit whose door opens on its chain ('306'). */
   ajar?: string;
   /** The chair by 307 (hallChair.ts). */
@@ -62,12 +65,21 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
   gatherPictures(tb.L.root, (d) => tb.L.track(d));
   mergeLevel(tb.L.root, keep, (g) => tb.L.track(g), true, true);
   // the caretaker, in B1's own group: drawn with it
-  const walt = opts.basement ? new Person(tb.L, 'walt.glb', 5) : null;
+  const walt = !__DEMO__ && opts.basement ? new Person(tb.L, 'walt.glb', 5) : null;
   if (walt) {
     walt.reach = 0.95; // bent over his bench, he has to lift his head to look at someone
     tb.floors.B1!.add(walt.group);
   }
-  const chair = opts.chair && tb.floors['3F'] ? new HallChair(tb.L, tb.floors['3F']) : undefined;
+  // the lobby's guard, seated at his desk behind the glass (룡 2026-12-28)
+  const guard = opts.guard && tb.floors['1F'] ? new Person(tb.L, 'guard.glb', 5) : null;
+  if (guard) {
+    const at = tb.anchors.guardSeat;
+    guard.reach = 0.9; // bent over his papers: he has to lift his head to look at someone
+    guard.group.position.set(at.position.x, at.position.y - 0.5, at.position.z);
+    guard.group.rotation.y = at.rotation.y;
+    tb.floors['1F']!.add(guard.group);
+  }
+  const chair = !__DEMO__ && opts.chair && tb.floors['3F'] ? new HallChair(tb.L, tb.floors['3F']) : undefined;
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A
@@ -85,6 +97,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     tb.L.root.add(p);
     return p;
   });
+  const storeys = new Storeys(tb.floors, tb.L.root.getObjectByName('stair'));
   const zone: Zone = {
     id: 'building',
     L: tb.L,
@@ -93,6 +106,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     people: walt ? { walt: walt.group } : {},
     building: tb,
     walt: walt ?? undefined,
+    guard: guard ?? undefined,
     chair,
     bg: 0x030404,
     fog: opts.day ? 0x2a2e30 : 0x050606,
@@ -105,11 +119,13 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
         const g = tb.floors[f];
         if (g) g.visible = Math.abs(i - here) <= NEAR;
       });
+      storeys.update(eye);
       const short = most - (lampsAt[here] ?? 0);
       spares.forEach((p, i) => (p.visible = i < short));
       // by day some of it reaches the corridors; the basement keeps its lamps only
       if (opts.day) fill.intensity = 0.3 + 4.5 * THREE.MathUtils.clamp((eye.y - 0.2) / 1.6, 0, 1);
       walt?.update(dt);
+      if (tb.floors['1F']?.visible) guard?.update(dt);
       tb.update(dt, t);
     },
   };

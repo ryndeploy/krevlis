@@ -1,11 +1,12 @@
 import { h, input } from '../../core/stage';
 import { ch02TestRecord } from '../../chapters/ch02/testState';
 import { CH02_TEST } from '../../config';
+import { openTabButton, tell } from '../../demo/demo';
 import { applyI18n, onLangChange, type StringKey } from '../../i18n';
 import type { Background } from '../../render/background';
 import { softwareRendering } from '../../render/cctv';
 import { audio } from '../../systems/audio';
-import { createNewGame, latestSave, listSaves, type SaveRecord } from '../../systems/save';
+import { createNewGame, latestSave, listSaves, savesArePersistent, type SaveRecord } from '../../systems/save';
 import { confirmDialog } from '../../ui/dialog';
 import { buildLogo } from '../../ui/logo';
 import { MenuList } from '../../ui/menuList';
@@ -73,8 +74,9 @@ export class TitleScene {
       h('footer', { class: 'hud hud--bottom' }, [
         h('div', { class: 'hints' }, [h('span', { i18n: 'hint.nav' }), h('span', { i18n: 'hint.select' })]),
         h('div', { class: 'copy', text: '© 2026 은룡' }),
-        h('div', { class: 'version', text: `v${__APP_VERSION__}` }),
+        h('div', { class: 'version', text: `v${__APP_VERSION__}${__DEMO__ ? ' · DEMO' : ''}` }),
       ]),
+      __DEMO__ ? openTabButton() : null,
     ]);
     applyI18n(this.root);
     this.offLang = onLangChange(() => this.tickClock());
@@ -169,6 +171,7 @@ export class TitleScene {
 
   private async refreshSaves(): Promise<void> {
     const any = (await listSaves()).length > 0;
+    if (__DEMO__ && !savesArePersistent()) tell('save');
     this.menu.setDisabled('continue', !any);
     if (any && !this.root.classList.contains('is-menu')) this.menu.focusId('continue');
   }
@@ -212,7 +215,7 @@ export class TitleScene {
     this.busy = true;
     try {
       // test builds only (config.ts): a new game starts CHAPTER 02 as if CHAPTER 01 had just ended (no opening)
-      if (CH02_TEST) this.launch(ch02TestRecord());
+      if (!__DEMO__ && CH02_TEST) this.launch(ch02TestRecord());
       // a new game writes nothing: saved slots stay as they are until the player saves over one
       else this.launch(await createNewGame(), true);
     } finally {

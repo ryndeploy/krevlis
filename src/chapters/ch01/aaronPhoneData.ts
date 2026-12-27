@@ -73,6 +73,7 @@ export const AARON_PHONE: PhoneData = {
     { id: 'ben', photo: benPhoto, name: T('벤 카터', 'Ben Carter'), number: '(427) 555-0118', sub: T('강력계 · 신참 형사', 'Homicide · rookie detective') },
     { id: 'garage', name: T('리버사이드 정비소', 'Riverside Auto Repair'), number: '(427) 555-0119' },
     { id: 'gukbap', name: T('루비스 다이너 (24시간)', "Ruby's Diner (24h)"), number: '(427) 555-0120' },
+    { id: 'chloe', name: T('클로이', 'Chloe'), number: '(427) 555-0132', sub: T('동생', 'Sister'), fav: true },
     { id: 'jin', name: T('마커스 (경찰학교 동기)', 'Marcus (academy)'), number: '(427) 555-0121' },
   ],
   calls: [
@@ -156,6 +157,8 @@ export const AARON_PHONE: PhoneData = {
         { from: 'me', text: T('사진만 먼저 찍을게.', "I'll only take photos first."), day: TODAY, time: '04:25' },
         { from: 'ellis', text: T('들어갔죠.', "You went in, didn't you."), day: TODAY, time: '04:44', flag: 'entered' },
         { from: 'ellis', text: T('데이비드랑 통화했어요? 목소리가 이상하던데. 괜찮아요?', 'Did you talk to David? He sounded odd. Are you OK?'), day: TODAY, time: '04:57', flag: 'david' },
+        { from: 'me', text: T('네이선 콜 어머니 댁으로 순찰 한 대 보내 줘. 전화는 내가 할게.', "Send a patrol car to Nathan Cole's mother's. I'll make the call."), day: TODAY, time: '05:04', flag: 'momText' },
+        { from: 'ellis', text: T('바로 보낼게.', 'Sending one now.'), day: TODAY, time: '05:04', flag: 'momText' },
       ],
     },
     {

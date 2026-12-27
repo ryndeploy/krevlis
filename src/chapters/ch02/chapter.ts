@@ -7,6 +7,7 @@ import { normalizeState, putSave, savesArePersistent, type GameState, type SaveR
 import { settings } from '../../systems/settings';
 import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
+import { weather } from '../../game/weathering';
 import { GEAR, batteryPct, batteryStage, beamLevel, driveStep, lastCell, phoneStep } from '../../game/gear';
 import { photographPapers } from './papers';
 import { Scares } from './scares';
@@ -15,6 +16,8 @@ import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Choice } from '../../game/choice';
 import { Hud } from '../../game/hud';
+import { PhoneView } from '../../game/phone';
+import { AARON_LAYOUT, AARON_PHONE } from '../ch01/aaronPhoneData';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { PlayerBody } from '../../game/playerBody';
@@ -104,6 +107,8 @@ export interface ChapterHost {
   seated: boolean;
   /** The power bank filled by a drive that is not shown. */
   fillBank(): void;
+  /** Aaron's phone rings and comes up with who it is; it rings again until he takes it, then `talk` runs as the call. */
+  phoneCall(contact: string, clock: string, talk: () => Promise<void>): Promise<void>;
   /** Hands the chapter to the next ACT in place: same world, the new ACT's things and its first step. */
   nextAct(n: number): Promise<void>;
 }
@@ -301,6 +306,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.ambience?.stop(0.8);
     this.pause?.close(false, false);
     this.panel?.close(false);
+    this.phone?.dispose();
     this.hud.dispose();
     this.body?.dispose();
     this.scares.dispose();
@@ -565,6 +571,53 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.ambience?.duck(level, sec);
   }
 
+  private phone: PhoneView | null = null;
+
+  phoneCall(contact: string, clock: string, talk: () => Promise<void>): Promise<void> {
+    const who = AARON_PHONE.contacts.find((c) => c.id === contact)!;
+    return this.overlay(async () => {
+      while (!this.disposed) {
+        const view = new PhoneView(this.stage, this.player, {
+          data: AARON_PHONE,
+          layout: AARON_LAYOUT,
+          state: this.st.aaronPhone,
+          variant: 'hand',
+          hooks: {
+            changed: () => {},
+            clock: () => clock,
+            charging: () => this.st.gear.bank.connected,
+            flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
+            log: () => {},
+            snapshot: () => undefined,
+          },
+        });
+        this.phone = view;
+        const away = view.run();
+        const stopRing = audio.phoneVibration();
+        const taken = await new Promise<boolean>((res) => {
+          view.os?.showIncoming(who, who.number, () => res(true), () => res(false));
+          void this.wait(7000).then(() => res(false));
+        });
+        stopRing();
+        if (this.disposed) return;
+        audio.phoneUi(taken ? 'open' : 'close');
+        if (taken) {
+          const from = this.gameTime;
+          view.os?.showInCall(who, who.number, () => this.gameTime - from, () => {}, () => false);
+          await talk();
+          if (this.disposed) return;
+          audio.phoneUi('close');
+        }
+        view.os?.clearCall();
+        view.close();
+        await away;
+        this.phone = null;
+        if (taken) return;
+        await this.wait(2200);
+      }
+    });
+  }
+
   drive(v: number): void {
     this.ambience?.setDrive(v);
   }
@@ -646,7 +699,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.choice = new Choice(this.stage, options);
     const id = await this.choice.run();
     this.choice = null;
-    if (!this.disposed) {
+    if (!this.disposed && !this.phone) {
       this.hud.setCrosshair(true);
       void this.relock();
     }
@@ -699,6 +752,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
     this.body?.update(dt);
+    weather(dt, this.zone.sky?.(this.player.camera.position) ?? null);
     this.updateGear(dt);
     this.zone.update(dt, tt, this.player.camera.position);
     this.act.update?.(dt, tt);

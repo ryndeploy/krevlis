@@ -17,7 +17,7 @@ const ease = (k: number) => k * k * (3 - 2 * k);
  * How tall they are, in metres (룡 2026-12-27). Dennis (82 kg) and Walt (90 kg) are two bodies made from one base model,
  * male_mid.glb: same bones, so the clips fit both; only flesh, clothes and height differ. TALL: the base's own height.
  */
-const HEIGHT: Record<string, number> = { dennis: 1.8, walt: 1.73 };
+const HEIGHT: Record<string, number> = __DEMO__ ? {} : { dennis: 1.8, walt: 1.73 };
 const TALL = 1.7935;
 
 /**
@@ -438,6 +438,77 @@ export const DENNIS = { chair: { x: 3.46, z: 2.72 }, dir: { x: 0.751, z: 0.66 } 
 /** Noah's place: the middle of the bench's seat (z 17.3 to 17.7), facing the lockers. */
 export const NOAH = { x: 7.85, z: 17.5 } as const;
 
+/** The birthday card he had begun for his mother, standing half open on his shelf (top y 1.592): blue hydrangeas on it. */
+function birthdayCard(L: LevelBuilder): THREE.Group {
+  const c = document.createElement('canvas');
+  c.width = 420;
+  c.height = 592;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#e9e3d4';
+  g.fillRect(0, 0, 420, 592);
+  let s = 77;
+  const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  g.strokeStyle = '#6f7f5e';
+  g.lineWidth = 9;
+  g.lineCap = 'round';
+  for (const [x, y] of [[130, 215], [285, 185], [215, 315]]) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(215, 420, 210 + (x - 210) * 0.12, 545);
+    g.stroke();
+  }
+  for (const [x, y, a] of [[95, 430, -0.6], [320, 420, 0.6], [150, 495, -0.3]]) {
+    g.fillStyle = '#7c8c66';
+    g.beginPath();
+    g.ellipse(x, y, 74, 30, a, 0, Math.PI * 2);
+    g.fill();
+  }
+  const blue = ['#8fa3c4', '#a5b4d0', '#7b8fb8', '#b7bfd8', '#9d9cc4'];
+  for (const [x, y, R] of [[130, 190, 88], [288, 165, 82], [212, 300, 90]]) {
+    for (let i = 0; i < 95; i++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * R;
+      const px = x + Math.cos(a) * d;
+      const py = y + Math.sin(a) * d * 0.86;
+      const q = 9 + r() * 4;
+      g.fillStyle = blue[Math.floor(r() * blue.length)];
+      const t = r() * Math.PI;
+      for (let k = 0; k < 4; k++) {
+        g.beginPath();
+        g.ellipse(px + Math.cos(t + (k * Math.PI) / 2) * q * 0.62, py + Math.sin(t + (k * Math.PI) / 2) * q * 0.62, q * 0.66, q * 0.5, t + (k * Math.PI) / 2, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#e4e2d2';
+      g.fillRect(px - 1.5, py - 1.5, 3, 3);
+    }
+  }
+  const map = L.track(new THREE.CanvasTexture(c));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const card = new THREE.Group();
+  card.name = 'BIRTHDAY_CARD';
+  const W = 0.105;
+  const H = 0.148;
+  const front = new THREE.Mesh(L.track(new THREE.PlaneGeometry(W, H)), L.mat({ map, roughness: 0.9 }));
+  const plain = L.mat({ color: 0xe2dccd, roughness: 0.95, side: THREE.DoubleSide });
+  // fold on the left as it is looked at (+x): the front leaf stands a little off the back one
+  const leaf = new THREE.Group();
+  leaf.position.x = W / 2;
+  leaf.rotation.y = -0.42;
+  front.rotation.y = Math.PI;
+  front.position.set(-W / 2, H / 2, -0.0006);
+  const inside = new THREE.Mesh(front.geometry, plain);
+  inside.position.set(-W / 2, H / 2, 0);
+  leaf.add(front, inside);
+  const back = new THREE.Mesh(front.geometry, plain);
+  back.position.set(0, H / 2, 0.001);
+  card.add(leaf, back);
+  for (const m of [front, inside, back]) m.userData.noRay = true;
+  card.position.set(8.925, 1.593, 19.73);
+  card.rotation.y = 0.12;
+  return card;
+}
+
 export function buildMillScene(L: LevelBuilder, models: Promise<unknown>[]): MillScene {
   const dennis = new Person(L, 'dennis.glb', 5.4);
   dennis.group.position.set(DENNIS.chair.x + DENNIS.dir.x * 0.06, 0.012, DENNIS.chair.z + DENNIS.dir.z * 0.06);
@@ -445,6 +516,7 @@ export function buildMillScene(L: LevelBuilder, models: Promise<unknown>[]): Mil
   L.root.add(dennis.group);
   const noah = new Silhouette(L, NOAH.x, NOAH.z);
   const locker = new Locker();
+  L.root.add(birthdayCard(L));
   models.push(dennis.ready, loadAssets([{ id: 'locker_nathan', file: 'locker_nathan.glb', placeholder: false }], { L, anchors: {}, focus: {} }));
   return { dennis, noah, locker, lamps: 1 };
 }
