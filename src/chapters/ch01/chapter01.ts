@@ -24,6 +24,7 @@ import { Player } from '../../game/player';
 import { PlayerBody } from '../../game/playerBody';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
+import type { Surface } from '../../systems/audio';
 import { CallCard, type Caller } from '../../game/myPhone';
 import { BUZZ_PATTERNS, claim, markBuzzed, vibrate, type BuzzKind } from '../../game/phoneBuzz';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
@@ -37,6 +38,7 @@ import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
 import { CH01_ASSETS } from './assets';
 import { buildCh01,NOAH_SPOT, SPAWN, type Ch01Scene } from './scene';
+import { BathDoor } from './bathDoor';
 
 type Mode = 'play' | 'inspect' | 'panel' | 'pause' | 'event' | 'end';
 
@@ -203,7 +205,12 @@ export class Chapter01 implements Layer {
     // and every prop, which is lifted or left whole
     const own = (o: THREE.Object3D, keep: THREE.Object3D[] = [], byName = false): void => void mergeLevel(o, keep, (g) => W.L.track(g), true, true, byName);
     const doorsFile = W.L.root.getObjectByName('asset:furn-doors');
-    if (doorsFile) own(doorsFile);
+    if (doorsFile) {
+      // but the bathroom's, which moves once (bathDoor.ts)
+      this.bath = new BathDoor(doorsFile, W.L.colliders);
+      own(doorsFile, [this.bath.leaf]);
+      own(this.bath.leaf);
+    }
     const fridgeFile = W.L.root.getObjectByName('asset:fridge');
     if (fridgeFile) {
       const apart = [...W.fridge.doors(), ...W.fridge.items.map((i) => i.mesh)];
@@ -213,7 +220,7 @@ export class Chapter01 implements Layer {
     W.L.root.traverseVisible((o) => {
       if (o.userData.propId) for (const c of [...o.children]) if (c.visible && /^PROP_/.test(c.name)) own(c, [], true);
     });
-    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, W.mirror.mesh, ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g), true, true);
+    const merge = mergeLevel(W.L.root, [...Object.values(W.anchors), ...Object.values(W.models), W.noah, W.mirror.mesh, ...(this.bath ? [this.bath.leaf] : []), ...W.fridge.items.map((i) => i.mesh)], (g) => W.L.track(g), true, true);
     onePass(W.L.root);
     const r = this.cctv.renderer;
     // shadows on at every quality: walls must stop the flashlight (low quality keeps furniture out of them)
@@ -223,7 +230,12 @@ export class Chapter01 implements Layer {
     this.player = new Player(document.getElementById('app')!);
     this.player.colliders = this.world.L.colliders;
     this.player.surfaces = this.world.L.surfaces;
-    this.player.onStep = (s, k) => audio.step(s, k);
+    this.player.onStep = (s, k) => {
+      audio.step(s, k);
+      this.walked++;
+      this.lastStep = this.gameTime;
+      this.stepOn = s;
+    };
     this.cctv.attachCamera(this.player.camera);
     this.world.scene.add(this.player.camera);
     const fl = this.world.flashlight;
@@ -435,6 +447,8 @@ export class Chapter01 implements Layer {
     this.updateFocus();
     this.checkTriggers();
     this.checkMirror(dt);
+    this.checkBath(dt);
+    this.checkFollow();
     this.runQueue();
     // slight handheld sway in the post pass, stronger when the scene dims
     const sway = 0.0006 + (1 - this.sceneLevel) * 0.0012;
@@ -1634,6 +1648,53 @@ export class Chapter01 implements Layer {
 
   /** Seconds he has been looking into the bathroom mirror, before the first time shows him somebody. */
   private mirrorLook = 0;
+  private readonly toDoor = new THREE.Vector3();
+  private bath: BathDoor | null = null;
+  /** His steps in a row, when the last was, and on what. */
+  private walked = 0;
+  private lastStep = 0;
+  private stepOn: Surface = 'concrete';
+  /** Steps heard behind him so far, and when the next may be. */
+  private followed = 0;
+  private followAt = 0;
+
+  /** The bathroom door: all but shut when he comes back from the bedroom, and it opens as he comes up to it (once). */
+  private checkBath(dt: number): void {
+    const b = this.bath;
+    if (!b) return;
+    const f = this.st.flags;
+    const p = this.player.pos;
+    b.update(dt, p);
+    const free = this.mode === 'play' && !this.runningEvent && !this.dialogue.busy;
+    if (!b.ajar) {
+      if (f.bathDoor || !f.mirrorScare || !free || (this.noahQueued && !f.noahDone)) return;
+      // in the bedroom, the wall between him and it
+      if (p.x < -1.2 && p.y < 0.2 && this.player.forward().dot(this.toDoor.set(-8 - p.x, 0, 2.9 - p.y).normalize()) < 0.5) b.shut();
+      return;
+    }
+    const near = Math.hypot(p.x + 8, p.y - 2.9);
+    // Noah comes to this doorway: it is open for him
+    if (this.noahQueued && !f.noahDone) b.swing(near > 3 && p.y < 1);
+    else if (near < 2.3 && p.y > 1 && free) {
+      audio.hinge(-8, 1.1, 2.6);
+      b.swing();
+    } else return;
+    f.bathDoor = true;
+  }
+
+  /** In the corridor, now and then: he stops, and one more step comes from behind him. Nobody is there. */
+  private checkFollow(): void {
+    const p = this.player.pos;
+    const still = this.gameTime - this.lastStep;
+    if (still < 0.46 || !this.walked) return;
+    const n = this.walked;
+    this.walked = 0;
+    if (n < 6 || this.followed >= 3 || this.gameTime < this.followAt || p.x < -0.9 || this.mode !== 'play' || this.runningEvent || this.dialogue.busy) return;
+    this.followed++;
+    this.followAt = this.gameTime + 40 + Math.random() * 40;
+    const back = this.player.forward();
+    audio.step(this.stepOn, 0.75, { x: p.x - back.x * 2, y: 0.1, z: p.y - back.z * 2 });
+  }
 
   /**
    * The first look into the bathroom mirror (2026-12-26, user request): somebody stands behind him, in the glass only,

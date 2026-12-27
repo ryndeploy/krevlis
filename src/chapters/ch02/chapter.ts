@@ -9,6 +9,7 @@ import { CaseFile, type CaseSource, type CaseTab } from '../../game/caseFile';
 import { Inventory } from '../../game/inventory';
 import { GEAR, batteryPct, batteryStage, beamLevel, driveStep, lastCell, phoneStep } from '../../game/gear';
 import { photographPapers } from './papers';
+import { Scares } from './scares';
 import { bankItem, cellItem, swapCell, toggleBank } from '../../game/gearItems';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
@@ -64,6 +65,8 @@ export interface ChapterHost {
   readonly st: GameState;
   readonly mode: ChMode;
   readonly zoneId: ZoneId;
+  /** The frights an ACT may set off (scares.ts). */
+  readonly scares: Scares;
   enter(at: Spawn): void;
   /** A usable thing: the anchor's object in that zone, as the ray target. */
   add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean): void;
@@ -77,6 +80,8 @@ export interface ChapterHost {
   addLog(id: string, notify?: boolean): void;
   setObjective(): void;
   setPlace(place: AmbiencePlace): void;
+  /** Everything around him quieter (0..1, 1 as it is), over `sec` seconds. */
+  hush(level: number, sec: number): void;
   /** Something on screen over the picture (a paper, a form): the pointer is freed, play waits until it resolves. */
   overlay<T>(fn: () => Promise<T>): Promise<T>;
   /** Opens a panel (the case record) like the case file; resolves when it closes. */
@@ -165,6 +170,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
   private body: PlayerBody | null = null;
   hud!: Hud;
   dialogue!: Dialogue;
+  scares!: Scares;
   st: GameState;
   mode: ChMode = 'play';
   zoneId: ZoneId = 'building';
@@ -238,6 +244,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.hud.onCaseFile = () => this.mode === 'play' && this.openCase('objectives');
     this.hud.onPhone = () => this.hud.notice(tr({ ko: '이 장면에서는 휴대폰을 쓸 수 없다.', en: "The phone isn't used in this scene." }), 'log');
     this.dialogue = new Dialogue(this.hud);
+    this.scares = new Scares(this, (a, ms) => this.cctv.glitch(a, ms));
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();
@@ -251,7 +258,9 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // the story only goes on from here: what lies behind it is not made ready, nor kept on the graphics card
     const first = this.act.spawn();
     this.cold = behind(first.zone, this.st.ch02.act);
+    this.scares.figure.visible = true; // made ready too: the game must not stop at the moment it is first seen
     await warmUp(this.world.scene, r, this.player.camera, this.world, STAGES.flat().filter((id) => !this.cold.includes(id)));
+    this.scares.figure.visible = false;
     hideProgress();
     this.enter(first);
 
@@ -294,6 +303,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.panel?.close(false);
     this.hud.dispose();
     this.body?.dispose();
+    this.scares.dispose();
     this.player.dispose();
     this.cctv.detachCamera(this.player.camera);
     this.world.dispose();
@@ -551,6 +561,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }
   }
 
+  hush(level: number, sec: number): void {
+    this.ambience?.duck(level, sec);
+  }
+
   drive(v: number): void {
     this.ambience?.setDrive(v);
   }
@@ -737,7 +751,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
       }
     }
     const fl = this.world.flashlight;
-    fl.intensity = has && f.on && (this.body?.beam ?? true) ? 22 * beamLevel(f.battery) : 0;
+    fl.intensity = has && f.on && (this.body?.beam ?? true) ? 22 * beamLevel(f.battery) * this.scares.torch : 0;
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;

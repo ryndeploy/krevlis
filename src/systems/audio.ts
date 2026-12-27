@@ -1491,10 +1491,57 @@ class AudioEngine {
     this.cleanup(n, bp, g, pan, dry);
   }
 
-  /** One footstep; the surface changes its colour. */
-  step(surface: Surface, strength = 1): void {
+  /** A place in the room: what is sent there is heard from it, near or far, from any side. */
+  private spot(at: { x: number; y: number; z: number }, near = 1.5): PannerNode {
+    const p = this.ctx!.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = near;
+    p.positionX.value = at.x;
+    p.positionY.value = at.y;
+    p.positionZ.value = at.z;
+    p.connect(this.buses.sfx);
+    window.setTimeout(() => p.disconnect(), 4000);
+    return p;
+  }
+
+  /** A room door easing open by itself: a dry hinge, drawn out. */
+  hinge(x: number, y: number, z: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('hinge', 2000)) return;
+    const t = ctx.currentTime;
+    const to = this.spot({ x, y, z }, 2);
+    const s = this.send(to, 0.35);
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    // it sticks and slips: short pulls, each a little higher
+    const pull = ctx.createGain();
+    pull.gain.setValueAtTime(0.0001, t);
+    let at = t;
+    for (let i = 0; i < 9; i++) {
+      const len = rand(0.1, 0.22);
+      o.frequency.setValueAtTime(rand(150, 190) + i * 13, at);
+      o.frequency.linearRampToValueAtTime(rand(185, 240) + i * 13, at + len);
+      pull.gain.exponentialRampToValueAtTime(rand(0.25, 0.6), at + len * 0.4);
+      pull.gain.exponentialRampToValueAtTime(0.02, at + len);
+      at += len;
+    }
+    pull.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1250;
+    f.Q.value = 5;
+    o.connect(f).connect(pull).connect(to);
+    o.start(t);
+    o.stop(at + 0.15);
+    this.cleanup(o, f, pull, s);
+  }
+
+  /** One footstep; the surface changes its colour. `at`: somebody else's, from there. */
+  step(surface: Surface, strength = 1, at?: { x: number; y: number; z: number }): void {
     const ctx = this.ctx;
     if (!ctx || !this.cool('step', 150)) return;
+    const to = at ? this.spot(at) : this.buses.sfx;
     const t = ctx.currentTime;
     // the recording when it is loaded: a little higher on tile, lower and duller on wood, never twice the same
     const rec = this.clipPick(strength > 1 ? 'run' : 'walk');
@@ -1507,7 +1554,7 @@ class AudioEngine {
       f.frequency.value = surface === 'wood' ? 2600 : surface === 'tile' ? 9000 : 6000;
       const g = ctx.createGain();
       g.gain.value = 0.55 * Math.min(1.2, strength) * rand(0.92, 1.05);
-      src.connect(f).connect(g).connect(this.buses.sfx);
+      src.connect(f).connect(g).connect(to);
       const s0 = this.send(g, surface === 'tile' ? 0.2 : 0.12);
       src.start(t);
       this.cleanup(src, f, g, s0);
@@ -1520,7 +1567,7 @@ class AudioEngine {
     o.frequency.exponentialRampToValueAtTime(tone[0] * 0.5, t + 0.09);
     const og = ctx.createGain();
     this.env(og, t, 0.003, 0.16 * strength, 0.1);
-    o.connect(og).connect(this.buses.sfx);
+    o.connect(og).connect(to);
     const s1 = this.send(og, 0.12);
     o.start(t);
     o.stop(t + 0.16);
@@ -1532,7 +1579,7 @@ class AudioEngine {
     bp.Q.value = tone[2];
     const ng = ctx.createGain();
     this.env(ng, t, 0.002, 0.05 * strength, surface === 'tile' ? 0.035 : 0.06);
-    n.connect(bp).connect(ng).connect(this.buses.sfx);
+    n.connect(bp).connect(ng).connect(to);
     const s2 = this.send(ng, 0.15);
     n.start(t, rand(0, 3), 0.12);
     this.cleanup(n, bp, ng, s2);
@@ -1681,15 +1728,15 @@ class AudioEngine {
   }
 
   /**
-   * The one jump scare (CHAPTER 01's mirror, 2026-12-26): everything at once, then gone. A torn burst of noise, a
+   * The jump scare (CHAPTER 01's mirror, 2026-12-26; CHAPTER 02's stairs and basement): everything at once, then gone. A torn burst of noise, a
    * cluster that sinks a semitone while it dies and a blow underneath; the master limiter holds its peak.
    */
-  scare(): void {
+  scare(loud = 1): void {
     const ctx = this.ctx;
     if (!ctx || !this.cool('scare', 2000)) return;
     const t = ctx.currentTime;
     const out = ctx.createGain();
-    this.env(out, t, 0.004, 0.5, 1.5);
+    this.env(out, t, 0.004, 0.5 * loud, 1.5);
     out.connect(this.buses.sfx);
     const s = this.send(out, 0.5);
     const n = this.noiseSource();
@@ -1730,6 +1777,86 @@ class AudioEngine {
     low.onended = () => {
       [...oscs, low, n, bp, ng, lp, og, lg, out, s].forEach((x) => x.disconnect());
     };
+  }
+
+  /** A lamp's relay letting go: a dull clunk overhead, nearer the louder. */
+  relay(near = 1): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, 1500, 3, 0.03, 0.14 * near);
+    this.tone(t, 'sine', 120, 58, 0.2, 0.22 * near, 500);
+  }
+
+  /** A steel door thrown shut at a place in the room: the blow, the frame's ring, the room after it. */
+  slam(x: number, y: number, z: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('slam', 1000)) return;
+    const t = ctx.currentTime;
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = 3;
+    p.positionX.value = x;
+    p.positionY.value = y;
+    p.positionZ.value = z;
+    p.connect(this.buses.sfx);
+    const s = this.send(p, 0.7);
+    const nodes: AudioNode[] = [p, s];
+    const part = (from: AudioNode, peak: number, len: number, attack = 0.002) => {
+      const g = ctx.createGain();
+      this.env(g, t, attack, peak, len);
+      from.connect(g).connect(p);
+      nodes.push(from, g);
+    };
+    const n = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3800, t);
+    lp.frequency.exponentialRampToValueAtTime(240, t + 0.3);
+    n.connect(lp);
+    nodes.push(n);
+    part(lp, 1, 0.4);
+    n.start(t, rand(0, 2), 0.6);
+    for (const [f0, f1, peak, len] of [[105, 42, 1, 0.5], [212, 205, 0.16, 0.7], [347, 340, 0.08, 0.9]]) {
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + len);
+      part(o, peak, len);
+      o.start(t);
+      o.stop(t + 1.1);
+      if (len === 0.9) o.onended = () => nodes.forEach((x) => x.disconnect());
+    }
+  }
+
+  /** Weight shifting on the car's back seat: old springs, close behind. */
+  seatCreak(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(t, 'triangle', 210, 168, 0.35, 0.02, 900);
+    this.grain(t + 0.05, 620, 5, 0.3, 0.035, 0.08);
+    this.tone(t + 0.42, 'triangle', 176, 196, 0.22, 0.014, 900);
+  }
+
+  /** A low note that rises under everything and is gone: no blow, only the feeling of one coming. */
+  under(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.cool('under', 2000)) return;
+    const t = ctx.currentTime;
+    const g = ctx.createGain();
+    this.env(g, t, 1.1, 0.42, 1.5);
+    g.connect(this.buses.sfx);
+    const oscs = [46, 49.2, 92.5].map((f, i) => {
+      const o = ctx.createOscillator();
+      const v = ctx.createGain();
+      v.gain.value = i === 2 ? 0.25 : 0.5;
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.linearRampToValueAtTime(f * 0.9, t + 2.6);
+      o.connect(v).connect(g);
+      o.start(t);
+      o.stop(t + 2.7);
+      return [o, v] as const;
+    });
+    oscs[0][0].onended = () => [g, ...oscs.flat()].forEach((x) => x.disconnect());
   }
 
   /** Something unseen in the next room: a single drip into standing water. */

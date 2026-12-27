@@ -55,6 +55,13 @@ export class Act03 implements Act {
     if (this.step !== 'start') Object.assign(this.guard, NAMES.dennis);
     if (this.step === 'locker_open' || this.step === 'noah_done' || this.step === 'asked') mill.locker.open(true);
     this.showNoah(this.step === 'locker_open');
+    // the toilet's door stands open until it falls shut behind him (update)
+    const door = this.toilet;
+    if (door && !this.flag('a03.slam') && !door.open && (this.step === 'start' || this.step === 'talked' || this.step === 'roster_done')) {
+      host.world.useSawmillDoor(door);
+      door.press = 0;
+      door.t = 0.999;
+    }
     const free = (id: string) => () => !this.busy && this.step !== 'start' && !this.st.evidence.includes(id);
     host.add('sawmill', 'dennis', this.guard, 'check', () => void this.dennis(), () => !this.busy && !host.dialogue.busy);
     host.add('sawmill', 'keys', NAMES.keys, 'use', () => this.takeKey(), () => !this.busy && (this.step === 'talked' || this.step === 'roster_done') && !this.memo && !this.flag('a03.key'));
@@ -114,6 +121,26 @@ export class Act03 implements Act {
 
   private get mill(): MillScene {
     return this.host.world.mill!;
+  }
+
+  private get toilet() {
+    return this.host.world.sawmillDoors.find((d) => d.id === 'toilet');
+  }
+
+  /** The toilet's door, thrown shut while he is by the lockers with his back to it (once). A door: nobody is there. */
+  private slam(): void {
+    const d = this.toilet;
+    const p = this.host.player;
+    if (!d?.open || p.pos.y < 17.3 || p.pos.x > 11) return;
+    const [x, z] = [(d.collider.minX + d.collider.maxX) / 2, (d.collider.minZ + d.collider.maxZ) / 2];
+    const far = Math.hypot(x - p.pos.x, z - p.pos.y);
+    if ((-Math.sin(p.yaw) * (x - p.pos.x) - Math.cos(p.yaw) * (z - p.pos.y)) / far > 0.3) return;
+    this.st.ch02.flags['a03.slam'] = true;
+    d.secs = 0.16;
+    this.host.world.useSawmillDoor(d);
+    d.press = 0;
+    void this.host.wait(130).then(() => audio.slam(x, 1.1, z));
+    void this.host.wait(600).then(() => (d.secs = undefined));
   }
 
   /** He has read the locker's number in Nathan's phone. */
@@ -283,6 +310,13 @@ export class Act03 implements Act {
     }
     if (h.mode !== 'play' || this.busy) return;
     const { x, y: z } = h.player.pos;
+    // out of the booth with the roster read: somebody at the break building's window (once)
+    if (!this.flag('a03.window')) {
+      if (this.step === 'roster_done' && z < 13.6) {
+        if (h.scares.window(dt, 11.75, 0, 14.75)) this.st.ch02.flags['a03.window'] = true;
+      } else h.scares.leaveWindow();
+    }
+    if (!this.flag('a03.slam') && !h.dialogue.busy && this.step !== 'locker_open' && this.step !== 'noah_done' && this.step !== 'asked') this.slam();
     if (this.step === 'locker_open') {
       this.looked += dt;
       if (this.st.evidence.includes('mill_forms') ? !h.dialogue.busy : this.looked > 14 || this.facingNoah() > 0.35 || z < 18) void this.noah();

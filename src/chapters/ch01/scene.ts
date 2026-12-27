@@ -8,7 +8,8 @@ import * as P from './props';
 import { placeBlood } from './blood';
 import { buildOutside, type Outside } from './outside';
 import { CARD_T, CELL_R, makeSpareCell } from '../../world/spareCell';
-import { makeStranger, makeBathMirror, type BathMirror } from './mirror';
+import { makeStranger } from '../../game/stranger';
+import { makeBathMirror, type BathMirror } from './mirror';
 
 /**
  * West Tenements, 3rd floor: a short corridor and apartment 307.

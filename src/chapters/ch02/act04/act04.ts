@@ -36,7 +36,7 @@ type Where = keyof typeof WALT_AT;
  * Noah (design). B1's stair door is shut until Peggy has been heard: that keeps the design's order.
  */
 export class Act04 implements Act {
-  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '3F'], doors: ACT04_DOORS, liftsOut: true, day: true, basement: true, ajar: '306', live: ['B1:stair'] };
+  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '3F'], doors: ACT04_DOORS, liftsOut: true, day: true, basement: true, ajar: '306', chair: true, live: ['B1:stair'] };
   readonly evidence = [...ACT01_EVIDENCE, ...ACT02_EVIDENCE, ...ACT03_EVIDENCE, ...ACT04_EVIDENCE];
   private host!: ChapterHost;
   private busy = false;
@@ -349,10 +349,50 @@ export class Act04 implements Act {
 
   // ---------------------------------------------------------------- up the stairs
 
-  update(): void {
+  /** Gazed at 306's peephole for, and how long it has been dark. */
+  private gaze = 0;
+  private dark = 0;
+
+  /** 306's peephole: its light goes out as he comes to the door, and comes back. Somebody was looking (once). */
+  private peephole(dt: number): void {
+    if (this.dark > 0) {
+      this.dark += dt;
+      const back = this.dark - 2.6;
+      this.tb.chained!.peep(back > 0 ? Math.min(1, back / 0.25) : Math.max(0, 1 - this.dark / 0.16));
+      if (back > 0.25) this.dark = 0;
+      return;
+    }
     const h = this.host;
+    if (this.flag('a04.peep') || this.step !== 'start' || h.zoneId !== 'building' || h.mode !== 'play' || this.busy || h.dialogue.busy) return;
+    const eye = h.player.camera.position;
+    const to = { x: 1.1 - eye.x, y: F3 + 1.51 - eye.y, z: 3 - eye.z };
+    const far = Math.hypot(to.x, to.y, to.z);
+    const a = h.player.forward();
+    this.gaze = far < 3.2 && (to.x * a.x + to.y * a.y + to.z * a.z) / far > 0.9 ? this.gaze + dt : 0;
+    if (this.gaze < 0.35) return;
+    this.st.ch02.flags['a04.peep'] = true;
+    this.dark = dt;
+  }
+
+  update(dt: number): void {
+    const h = this.host;
+    this.peephole(dt);
+    // once 306 has been heard, the chair by 307 faces him whenever he has not been looking
+    const chair = h.world.zones.building.chair;
+    if (chair && h.mode === 'play' && !this.busy && h.zoneId === 'building') {
+      chair.awake = this.at >= 1;
+      chair.update(dt, h.player.camera.position, h.player.forward());
+    }
     if (h.mode !== 'play' || this.busy || this.step !== 'asked' || h.zoneId !== 'building') return;
     const p = h.player;
+    // on his way along the corridor to the stairs, the lamps go out toward him (once)
+    if (!this.flag('a04.lamps') && this.tb.hall && !h.dialogue.busy && p.floorY < B1 + 0.1 && p.pos.y < 21.1 && p.pos.y > 19.5 && p.pos.x < -2.2 && p.pos.x > -8 && Math.sin(p.yaw) > 0.8) {
+      const hall = this.tb.hall;
+      this.st.ch02.flags['a04.lamps'] = true;
+      this.busy = true;
+      void h.scares.corridor(hall.count, (i, k) => hall.set(i, k), B1).finally(() => (this.busy = false));
+      return;
+    }
     if (p.pos.x > STAIR.x1 && p.pos.x < STAIR.x0 && p.pos.y > STAIR.landZ && p.floorY > B1 + 0.6) void this.leave();
   }
 

@@ -74,6 +74,8 @@ export interface SwingDoor {
   t: number;
   leaves: { g: THREE.Group; base: number; dir: number }[];
   collider: Collider;
+  /** Seconds it takes (0.7 when not given). */
+  secs?: number;
 }
 
 /** Opens or shuts a door: open, its collider is taken out of the way; shut, put back. */
@@ -89,7 +91,8 @@ export function swingDoors(doors: SwingDoor[], dt: number): void {
   for (const d of doors) {
     const target = d.open ? 1 : 0;
     if (d.t === target) continue;
-    d.t = target > d.t ? Math.min(1, d.t + dt / 0.7) : Math.max(0, d.t - dt / 0.7);
+    const step = dt / (d.secs ?? 0.7);
+    d.t = target > d.t ? Math.min(1, d.t + step) : Math.max(0, d.t - step);
     const e = d.t * d.t * (3 - 2 * d.t);
     for (const l of d.leaves) l.g.rotation.y = l.base + l.dir * e * (Math.PI / 2);
   }
@@ -131,8 +134,16 @@ export interface TenementBuild {
   basement: Basement | null;
   /** The unit's door on its chain, where asked for. */
   chained: Chained | null;
+  /** B1's long corridor, where the basement is asked for: its lamps from the far (west) end to the stairs' side. */
+  hall: Hall | null;
   update(dt: number, t: number): void;
   dispose(): void;
+}
+
+export interface Hall {
+  count: number;
+  /** One lamp, 0 out .. 1 as it was. */
+  set(i: number, k: number): void;
 }
 
 /** A unit's door that opens on its chain: the dark beyond it, nobody seen (CHAPTER 02 ACT 04, 306). */
@@ -141,9 +152,25 @@ export interface Chained {
   set(k: number): void;
   /** The notebook held out through the gap. */
   book: THREE.Object3D;
+  /** The light in the door's peephole: 1 as it is .. 0 somebody's eye before it. */
+  peep(k: number): void;
 }
 
 // ------------------------------------------------------------------ textures
+
+/** A soft round glow, white in the middle to nothing at the edge. */
+function haloTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,.8)');
+  r.addColorStop(0.25, 'rgba(255,255,255,.25)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
 
 function rng(seed: number): () => number {
   return () => {
@@ -389,7 +416,10 @@ export function buildTenement(opts: {
   const doors: TenementDoor[] = [];
   const units: Record<string, string> = {};
   let chained: Chained | null = null;
-  const flickers: { m: THREE.MeshBasicMaterial; light: THREE.PointLight | null; base: number; seed: number }[] = [];
+  const flickers: { m: THREE.MeshBasicMaterial; light: THREE.PointLight | null; base: number; seed: number; k: number }[] = [];
+  /** B1's long corridor, one entry a lamp (`hall`). A burning tube is one of `hallTubes`, drawn together. */
+  const hallLamps: { x: number; set(k: number): void }[] = [];
+  const hallTubes: { at: THREE.Matrix4; light: THREE.PointLight | null; base: number }[] = [];
 
   // ---- materials
   const tex = (t: THREE.Texture) => {
@@ -785,7 +815,23 @@ export function buildTenement(opts: {
       links.visible = k > 0.02;
     };
     set(0);
-    return { set, book };
+    // the peephole: the lens over its rim, the hall lamp behind it
+    const lens = L.track(new THREE.MeshBasicMaterial({ color: 0xffc27a }));
+    const eye = new THREE.Mesh(L.track(new THREE.CircleGeometry(0.0085, 20)), lens);
+    const HX = (W + 0.008) / 2;
+    eye.position.set(HX, 1.512, 0.0275);
+    const halo = L.track(new THREE.MeshBasicMaterial({ map: L.track(haloTexture()), color: 0xffb060, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const ring = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.1, 0.1)), halo);
+    ring.position.set(HX, 1.512, 0.0285);
+    for (const m of [eye, ring]) {
+      m.userData.noRay = true;
+      leaf.add(m);
+    }
+    const peep = (k: number) => {
+      lens.color.setHex(0xffc27a).multiplyScalar(0.03 + 0.97 * k);
+      halo.opacity = 0.55 * k;
+    };
+    return { set, book, peep };
   };
 
   // ---- one wall run along a room side, with its openings
@@ -859,12 +905,13 @@ export function buildTenement(opts: {
   };
 
   // ---- ceiling lights
-  const fixture = (f: FloorId, x: number, z: number, along: Axis, h: number, state: 'on' | 'dead' | 'flicker', light: boolean, power = 5, range = 8) => {
+  const fixture = (f: FloorId, x: number, z: number, along: Axis, h: number, state: 'on' | 'dead' | 'flicker', light: boolean, power = 5, range = 8, hall = false) => {
     const y = LEVELS[f] + h;
     const [hx, hz] = along === 'x' ? [0.62, 0.09] : [0.09, 0.62];
     box(f, [x - hx, y - 0.06, z - hz], [x + hx, y, z + hz], M.housing);
     const mat = state === 'dead' ? tubeOff : state === 'on' ? tubeOn : L.track(new THREE.MeshBasicMaterial({ color: 0xeef1e4 }));
-    const tube = box(f, [x - hx + 0.04, y - 0.075, z - hz + 0.025], [x + hx - 0.04, y - 0.06, z + hz - 0.025], mat);
+    const own = hall && state === 'on';
+    const tube = own ? null : box(f, [x - hx + 0.04, y - 0.075, z - hz + 0.025], [x + hx - 0.04, y - 0.06, z + hz - 0.025], mat);
     let p: THREE.PointLight | null = null;
     if (light && state !== 'dead') {
       p = new THREE.PointLight(f === 'B1' ? 0xd9d4bd : 0xe9eee0, power, range, 1.6);
@@ -872,9 +919,12 @@ export function buildTenement(opts: {
       floors[f]!.add(p);
     }
     if (state === 'flicker') {
-      tube.userData.flicker = true;
-      flickers.push({ m: mat as THREE.MeshBasicMaterial, light: p, base: power, seed: Math.random() * 100 });
+      tube!.userData.flicker = true;
+      const fl = { m: mat as THREE.MeshBasicMaterial, light: p, base: power, seed: Math.random() * 100, k: 1 };
+      flickers.push(fl);
+      if (hall) hallLamps.push({ x, set: (k) => void (fl.k = k) });
     }
+    if (own) hallTubes.push({ at: new THREE.Matrix4().makeScale(2 * hx - 0.08, 0.015, 2 * hz - 0.05).setPosition(x, y - 0.0675, z), light: p, base: power });
   };
 
   /** A sign hung from the ceiling on two rods; front (and back) words face along +/-x or +/-z. */
@@ -1035,8 +1085,29 @@ export function buildTenement(opts: {
         const [x, z] = alongZ ? [(r.x0 + r.x1) / 2, u] : [u, (r.z0 + r.z1) / 2];
         // B1: one dead and one failing tube on each corridor
         const state = b1 && i === 2 ? 'dead' : b1 && i === n - 2 ? 'flicker' : 'on';
-        fixture(f, x, z, alongZ ? 'z' : 'x', CEIL.corr, state, i % 2 === 0 || state === 'flicker', b1 ? 4.2 : 4.5, b1 ? 8.5 : 8);
+        fixture(f, x, z, alongZ ? 'z' : 'x', CEIL.corr, state, i % 2 === 0 || state === 'flicker', b1 ? 4.2 : 4.5, b1 ? 8.5 : 8, b1 && !!opts.basement && r.id === 'E');
       }
+    }
+    if (b1 && hallTubes.length) {
+      const tubes = new THREE.InstancedMesh(L.track(new THREE.BoxGeometry(1, 1, 1)), L.track(new THREE.MeshBasicMaterial()), hallTubes.length);
+      L.track({ dispose: () => tubes.dispose() });
+      tubes.userData.noRay = true;
+      const lit = new THREE.Color(0xeef1e4);
+      const col = new THREE.Color();
+      hallTubes.forEach((q, i) => {
+        tubes.setMatrixAt(i, q.at);
+        tubes.setColorAt(i, lit);
+        hallLamps.push({
+          x: q.at.elements[12],
+          set(k) {
+            tubes.setColorAt(i, col.copy(lit).multiplyScalar(0.06 + 0.94 * k));
+            tubes.instanceColor!.needsUpdate = true;
+            if (q.light) q.light.intensity = q.base * k;
+          },
+        });
+      });
+      floors[f]!.add(tubes);
+      hallLamps.sort((p, q) => p.x - q.x);
     }
 
     // ---- B1: pipes along the corridor ceilings
@@ -1674,6 +1745,7 @@ export function buildTenement(opts: {
     units,
     stair,
     basement,
+    hall: hallLamps.length ? { count: hallLamps.length, set: (i, k) => hallLamps[i]?.set(k) } : null,
     chained,
     floorAt: (x, z, y) => planFloorAt(x, z, y),
     openDoor(id) {
@@ -1712,7 +1784,7 @@ export function buildTenement(opts: {
       swingDoors(doors, dt);
       for (const fl of flickers) {
         const k = Math.sin(t * 13 + fl.seed) + Math.sin(t * 31.7 + fl.seed * 2) + Math.sin(t * 2.3 + fl.seed);
-        const on = k > -0.6 || Math.sin(t * 0.7 + fl.seed) > 0.8;
+        const on = fl.k > 0 && (k > -0.6 || Math.sin(t * 0.7 + fl.seed) > 0.8);
         fl.m.color.setHex(on ? 0xeef1e4 : 0x3a3b36);
         if (fl.light) fl.light.intensity = on ? fl.base : 0;
       }

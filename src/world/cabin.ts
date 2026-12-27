@@ -413,7 +413,7 @@ function reachesBack(o: THREE.Object3D): boolean {
 }
 
 /** A mirror that shows the road behind, turned so that someone at `eye` looks into it at `seen`. */
-function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, eye: THREE.Vector3, seen: THREE.Vector3, first: number): { mesh: Reflector; turn: THREE.Matrix4 } {
+function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, eye: THREE.Vector3, seen: THREE.Vector3, first: number, only?: { o: THREE.Object3D | null }): { mesh: Reflector; turn: THREE.Matrix4 } {
   const geo = L.track(new THREE.ShapeGeometry(outline([[-size[0] / 2, -size[1] / 2], [size[0] / 2, -size[1] / 2], [size[0] / 2, size[1] / 2], [-size[0] / 2, size[1] / 2]], 0.022), 6));
   // about as many pixels as the glass has on the screen (2026-12-27, less lag: it was the whole view, 1024 x 576)
   const mesh = new Reflector(geo, { textureWidth: Math.round(size[0] * 2200), textureHeight: Math.round(size[1] * 2200), clipBias: 0.002, multisample: 2 });
@@ -442,7 +442,9 @@ function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, ey
     for (const o of own.children) if (o.visible && (o.userData.ahead || (o as THREE.Points).isPoints || (o.position.z < -12 && !(o as THREE.Light).isLight && !reachesBack(o)))) out.push(o);
     out.forEach((o) => (o.visible = false));
     const wide = narrow(a[2] as THREE.Camera);
+    if (only?.o) only.o.visible = true;
     draw.apply(mesh, a);
+    if (only?.o) only.o.visible = false;
     wide();
     out.forEach((o) => (o.visible = true));
   };
@@ -453,6 +455,9 @@ function liveMirror(L: LevelBuilder, scene: THREE.Object3D, at: V3, size: V2, ey
 // ---------------------------------------------------------------- the cabin
 
 export interface Cabin {
+  /** What the inside mirror shows and the eye does not (null: nothing), and where that mirror hangs. */
+  only: { o: THREE.Object3D | null };
+  mirror: THREE.Vector3;
   /** One pass of the wipers, now (whoever sounds them calls this, so that sound and blade are one). */
   wipe(): void;
   update(dt: number, t: number, speed: number, lit: number): void;
@@ -733,7 +738,8 @@ export function buildCabin(L: LevelBuilder, scene: THREE.Object3D, paint: number
   }
 
   // ---- mirrors
-  const inside = liveMirror(L, scene, [0, 1.328, -0.43], [0.235, 0.058], eye, new THREE.Vector3(-0.05, 1.05, 3), 0);
+  const only: Cabin['only'] = { o: null };
+  const inside = liveMirror(L, scene, [0, 1.328, -0.43], [0.235, 0.058], eye, new THREE.Vector3(-0.05, 1.05, 3), 0, only);
   P.add(new RoundedBoxGeometry(0.256, 0.078, 0.034, 5, 0.016).translate(0, 0, -0.0165), plastic, inside.turn);
   P.rod([0, 1.335, -0.448], [0, 1.4, -0.418], 0.008, 0.011, plastic, 16);
   P.box([-0.018, 1.383, -0.43], [0.018, 1.408, -0.4], 0.006, plastic, [-LEAN * 0.4, 0, 0]);
@@ -824,6 +830,8 @@ export function buildCabin(L: LevelBuilder, scene: THREE.Object3D, paint: number
     phase = 0;
   };
   return {
+    only,
+    mirror: new THREE.Vector3(0, 1.328, -0.43),
     glove: {
       cells,
       open(k) {

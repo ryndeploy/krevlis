@@ -220,7 +220,10 @@ export class Act02 implements Act {
     });
     h.addEvidence('prelim', CLOCK.call);
     await photographPapers(this.st);
+    // while he reads, the station goes quiet around him; he looks up into it, and it comes back
+    h.hush(0.01, 4.5);
     await h.overlay(() => new EvidencePopup(h.stage).show(ACT02_EVIDENCE[1], this.st.photos.prelim));
+    void h.wait(1900).then(() => h.hush(1, 0.5));
     this.step = 'call_done';
     h.setObjective();
     this.busy = false;

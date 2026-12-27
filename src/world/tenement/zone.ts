@@ -3,6 +3,7 @@ import type { Quality } from '../../systems/settings';
 import { gatherPictures, mergeLevel } from '../../game/mergeLevel';
 import type { Zone } from '../world';
 import { Person } from '../millScene';
+import { HallChair } from './hallChair';
 import { buildTenement, type TenementBuild } from './build';
 import { FLOOR_IDS, LEVELS, type FloorId } from './plan';
 import { isUnitKey, type DoorTable } from './units';
@@ -22,6 +23,8 @@ export interface TenementZoneOpts {
   basement?: boolean;
   /** The unit whose door opens on its chain ('306'). */
   ajar?: string;
+  /** The chair by 307 (hallChair.ts). */
+  chair?: boolean;
   /** Doors that open while they are watched ('B1:stair'): drawn for themselves. */
   live?: string[];
 }
@@ -64,6 +67,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     walt.reach = 0.95; // bent over his bench, he has to lift his head to look at someone
     tb.floors.B1!.add(walt.group);
   }
+  const chair = opts.chair && tb.floors['3F'] ? new HallChair(tb.L, tb.floors['3F']) : undefined;
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A
@@ -89,6 +93,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     people: walt ? { walt: walt.group } : {},
     building: tb,
     walt: walt ?? undefined,
+    chair,
     bg: 0x030404,
     fog: opts.day ? 0x2a2e30 : 0x050606,
     fogDensity: opts.day ? 0.022 : 0.06,

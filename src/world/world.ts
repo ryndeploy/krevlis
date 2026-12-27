@@ -11,7 +11,7 @@ import { StillShadows } from '../render/lighter';
 import { Sight, STATION_SIGHT } from '../render/sight';
 import { makeTape, tapeTex } from '../chapters/ch01/props';
 import { roadside, type Roadside, type RoadsideKind } from './roadside';
-import { buildCabin, CABIN_AIR } from './cabin';
+import { buildCabin, CABIN_AIR, type Cabin } from './cabin';
 import { CELLS_AT, supplyCabinet } from './supplyCabinet';
 import { canvasTex, figure, keepOut, rng, sign, sleet, snow } from './kit';
 import { dressPerson } from './person';
@@ -34,6 +34,7 @@ export interface StationDoor extends SwingDoor {
 }
 import { loadAssets } from '../game/assets';
 import type { MillScene, Person } from './millScene';
+import type { HallChair } from './tenement/hallChair';
 import { buildSawmill } from './sawmill';
 import { loadStationModel } from './stationModel';
 import { buildTenement, groundMats } from './streetBlocks';
@@ -73,6 +74,8 @@ export interface Zone {
   building?: TenementBuild;
   /** The caretaker, where the ACT has him ('building' only). */
   walt?: Person;
+  /** The chair in 3F's corridor, where the chapter has it (hallChair.ts). */
+  chair?: HallChair;
   bg: number;
   fog: number;
   fogDensity: number;
@@ -87,6 +90,9 @@ export interface CarRide {
   landmark(id: 'ruby' | 'quik'): void;
   /** One pass of the wipers, now: called with their sound, so that the two keep time. */
   wipe(): void;
+  /** Something only the inside mirror shows, in the car (null: nothing more), and where that mirror hangs. */
+  behind(o: THREE.Object3D | null): void;
+  readonly mirror: THREE.Vector3;
 }
 
 export interface World {
@@ -731,7 +737,7 @@ function roadTex(L: LevelBuilder): THREE.CanvasTexture {
   return t;
 }
 
-function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; marks: Record<string, number> }, townOf: (L: LevelBuilder) => Roadside): Zone & { wipe(): void } {
+function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; marks: Record<string, number> }, townOf: (L: LevelBuilder) => Roadside): Zone & { wipe(): void; cabin: Cabin } {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
@@ -920,6 +926,7 @@ function buildCar(scene: THREE.Scene, quality: Quality, ride: { speed: number; m
     fog: 0x07090c,
     fogDensity: 0.045,
     wipe: cabinParts.wipe,
+    cabin: cabinParts,
     update(dt, t) {
       const v = 13 * ride.speed;
       for (const m of movers) {
@@ -2588,6 +2595,10 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
       wipe() {
         car?.wipe();
       },
+      behind(o) {
+        if (car) car.cabin.only.o = o;
+      },
+      mirror: car?.cabin.mirror ?? new THREE.Vector3(),
     },
     openBriefDoor: station.openDoor,
     setStationWeather: station.setWeather,
