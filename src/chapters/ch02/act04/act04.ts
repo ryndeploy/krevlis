@@ -390,7 +390,7 @@ export class Act04 implements Act {
       const hall = this.tb.hall;
       this.st.ch02.flags['a04.lamps'] = true;
       this.busy = true;
-      void h.scares.corridor(hall.count, (i, k) => hall.set(i, k), B1).finally(() => (this.busy = false));
+      void h.scares.corridor(hall.count, (i, k) => hall.set(i, k)).finally(() => (this.busy = false));
       return;
     }
     if (p.pos.x > STAIR.x1 && p.pos.x < STAIR.x0 && p.pos.y > STAIR.landZ && p.floorY > B1 + 0.6) void this.leave();

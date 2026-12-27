@@ -165,13 +165,6 @@ export class Act01 implements Act {
     const h = this.host;
     if (h.mode !== 'play' || this.busy || h.dialogue.busy) return;
     const p = h.player.pos;
-    // on the way down, below the second floor: the light fails, and somebody is on the landing under him (once)
-    if (this.step === 'stairs' && h.zoneId === 'building' && !this.f['a01.landing'] && p.x < STAIR.bX0 && p.x > STAIR.bX1 && h.player.floorY < LEVELS['2F'] - 0.1 && h.player.floorY > LEVELS['2F'] - 0.9 && Math.cos(h.player.yaw) < -0.75) {
-      this.f['a01.landing'] = true;
-      this.busy = true;
-      void h.scares.stairs((STAIR.bX0 + STAIR.bX1) / 2, LEVELS['1F'] + STAIR.halfRise, STAIR.midZ + 0.4).finally(() => (this.busy = false));
-      return;
-    }
     // reached the ground floor on the stairs: the objective moves on to the log
     if (this.step === 'stairs' && h.zoneId === 'building' && !this.f['a01.down'] && h.player.camera.position.y < 2.5) {
       this.f['a01.down'] = true;

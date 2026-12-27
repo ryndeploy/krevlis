@@ -310,12 +310,6 @@ export class Act03 implements Act {
     }
     if (h.mode !== 'play' || this.busy) return;
     const { x, y: z } = h.player.pos;
-    // out of the booth with the roster read: somebody at the break building's window (once)
-    if (!this.flag('a03.window')) {
-      if (this.step === 'roster_done' && z < 13.6) {
-        if (h.scares.window(dt, 11.75, 0, 14.75)) this.st.ch02.flags['a03.window'] = true;
-      } else h.scares.leaveWindow();
-    }
     if (!this.flag('a03.slam') && !h.dialogue.busy && this.step !== 'locker_open' && this.step !== 'noah_done' && this.step !== 'asked') this.slam();
     if (this.step === 'locker_open') {
       this.looked += dt;
