@@ -6,6 +6,7 @@ import { APPROACH_LOG } from '../ch01/approachData';
 import { SIGNOUT_ROW } from './act01/data';
 import { ACT02_EVIDENCE, CUSTODY } from './act02/data';
 import { ACT04_EVIDENCE, NOTEBOOK } from './act04/data';
+import { formPhoto, marksPhoto } from './act05/papers';
 
 /**
  * The pictures of CHAPTER 02's paper evidence. Taken as each is filed, and made here for a save from before they had
@@ -34,6 +35,11 @@ export async function photographPapers(st: GameState, custodySign?: string): Pro
   for (const [id, sheet] of Object.entries(sheets)) {
     if (!st.evidence.includes(id) || st.photos[id]) continue;
     const pic = await paperPhoto(sheet());
+    if (pic) st.photos[id] = pic;
+  }
+  for (const [id, draw] of [['rental_form', formPhoto], ['scratch_marks', marksPhoto]] as const) {
+    if (!st.evidence.includes(id) || st.photos[id]) continue;
+    const pic = await draw();
     if (pic) st.photos[id] = pic;
   }
 }

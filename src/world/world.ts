@@ -113,6 +113,8 @@ export interface World {
   setSawmillWeather(w: Weather): void;
   /** The same weather over the tenement's street, where it stands by day. */
   setStreetWeather(w: Weather): void;
+  /** That street at noon: the sun due south, over the road (CHAPTER 02 ACT 05). */
+  setStreetNoon(): void;
   /** The tenement and its street put up anew by day, in place of those of the night (CHAPTER 02 ACT 04). */
   newDay(building: BuildingZone): void;
   /** The station's dawn by the story's clock, minutes after midnight (05:15 = 315 .. 07:00 = 420). */
@@ -165,7 +167,7 @@ function lampPost(L: LevelBuilder, parent: THREE.Object3D, x: number, z: number,
 // ------------------------------------------------------------------ street (in front of the tenement)
 
 /** `day`: a February morning (CHAPTER 02 ACT 04): lamps out, the patrol car quiet, Ellis inside, the pool car at the kerb. */
-function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuilder) => Roadside, day = false): Zone & { setWeather(w: Weather): void } {
+function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuilder) => Roadside, day = false): Zone & { setWeather(w: Weather): void; noon(): void } {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   scene.add(L.root);
@@ -440,7 +442,11 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   };
 
   let now: Weather = 'snow';
-  const zone: Zone & { setWeather(w: Weather): void } = {
+  const zone: Zone & { setWeather(w: Weather): void; noon(): void } = {
+    noon() {
+      sun.position.set(-19, 30, -36);
+      redraw = [0.1];
+    },
     sky: () => (day ? now : 'snow'),
     id: 'street',
     L,
@@ -2644,6 +2650,7 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     },
     setSawmillWeather: (w) => sawmill?.setWeather(w),
     setStreetWeather: (w) => street.setWeather(w),
+    setStreetNoon: () => street.noon(),
     newDay(building) {
       for (const id of ['building', 'street'] as const) {
         zones[id].L.root.removeFromParent();

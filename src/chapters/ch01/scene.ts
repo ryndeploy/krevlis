@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import FIGURE_STAND from '../../assets/figure/stand.png';
 import { tagFallback, tagNew } from '../../game/assets';
 import { LevelBuilder } from '../../game/level';
@@ -139,9 +140,35 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([x - 0.02, 0, z0], [x + 0.02, 1.1, z1], wainscot, { shadow: false });
   }
 
+  // door frames (2026-12-28, 룡: none of the flats' front doors had one). As in CHAPTER 02's corridor (tenement/build.ts): a
+  // lining through the wall's thickness and a casing standing proud of it on each face. One mesh per doorway.
+  const casingMat = L.mat({ color: 0x4d4439, roughness: 0.65 });
+  const doorFrame = (boxes: [[number, number, number], [number, number, number]][]) => {
+    const parts = boxes.map(([a, b]) => {
+      const g = new THREE.BoxGeometry(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      return g;
+    });
+    const m = new THREE.Mesh(L.track(mergeGeometries(parts)), casingMat);
+    for (const g of parts) g.dispose();
+    m.receiveShadow = true;
+    L.root.add(m);
+  };
+  /** Casing on one face of a wall along z (at x0..x1): two jambs and a head round z0..z1, up to h. */
+  const casingZ = (x0: number, x1: number, z0: number, z1: number, h: number): Parameters<typeof doorFrame>[0] => [
+    [[x0, 0, z0 - 0.07], [x1, h + 0.07, z0]],
+    [[x0, 0, z1], [x1, h + 0.07, z1 + 0.07]],
+    [[x0, h, z0], [x1, h + 0.07, z1]],
+  ];
+  /** The same on a wall along x (at z0..z1), round x0..x1. */
+  const casingX = (z0: number, z1: number, x0: number, x1: number, h: number): Parameters<typeof doorFrame>[0] => [
+    [[x0 - 0.07, 0, z0], [x0, h + 0.07, z1]],
+    [[x1, 0, z0], [x1 + 0.07, h + 0.07, z1]],
+    [[x0, h, z0], [x1, h + 0.07, z1]],
+  ];
   // neighbour doors (closed) and the stairwell door
   const door = (x: number, zc: number, face: 1 | -1, label: string, id: string) => {
-    const g = new THREE.Group();
+    const g = L.root; // no group of its own: these never open, and go into the level's one draw (mergeLevel)
     L.box([x - 0.04 * face - 0.02, 0, zc - 0.56], [x - 0.04 * face + 0.02, 2.16, zc + 0.56], frameMat, { parent: g, shadow: false });
     L.box([x - 0.06 * face - 0.025, 0.02, zc - 0.48], [x - 0.06 * face + 0.025, 2.08, zc + 0.48], doorMat, { parent: g, shadow: false });
     // seen from the corridor: hinge on the right, lever and a keyed deadbolt above it on the left (as on 307's door)
@@ -156,7 +183,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
     plate.position.set(x - 0.09 * face, 1.72, zc);
     plate.rotation.y = face > 0 ? -Math.PI / 2 : Math.PI / 2;
     g.add(plate);
-    L.root.add(g);
+    // proud of the wall and of the tiles beside it, the leaf set back in it
+    doorFrame(casingZ(face > 0 ? x - 0.135 : x + 0.02, face > 0 ? x - 0.02 : x + 0.135, zc - 0.48, zc + 0.48, 2.08));
     anchors[id] = L.proxy([x - 0.15 * face, 1.05, zc], [0.3, 2.1, 1.0]);
   };
   door(-1.1, 8.5, -1, '305', 'door305');
@@ -196,6 +224,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([-0.55, 0, zc - 0.1], [0.55, 2.16, zc - 0.06], frameMat, { shadow: false });
     L.box([-0.47, 0.02, zc - 0.13], [0.47, 2.08, zc - 0.08], L.mat({ color: 0x3e4441, roughness: 0.6, metalness: 0.3 }), { shadow: false });
     L.box([0.3, 0.98, zc - 0.17], [0.42, 1.02, zc - 0.13], metal, { shadow: false });
+    doorFrame(casingX(zc - 0.155, zc - 0.05, -0.47, 0.47, 2.08));
     const exit = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.4, 0.14, 0.05)), L.mat({ color: 0x0b1f12, emissive: 0x2f9a5a, emissiveIntensity: 1.1 }));
     exit.position.set(0, 2.38, zc - 0.12);
     L.root.add(exit);
@@ -235,16 +264,16 @@ export function buildCh01(quality: Quality): Ch01Scene {
     };
     const fx = -1.07;
     // from the top of the hinge side, sagging across, torn a third of the way
-    hang(V(fx, 1.62, 2.53), [V(fx, 1.62, 2.53), V(fx - 0.005, 1.48, 2.72), V(fx - 0.01, 1.16, 2.86), V(fx - 0.02, 0.88, 2.9)], 0);
+    hang(V(fx, 1.62, 2.56), [V(fx, 1.62, 2.56), V(fx - 0.005, 1.48, 2.72), V(fx - 0.01, 1.16, 2.86), V(fx - 0.02, 0.88, 2.9)], 0);
     // a lower strand: taped on the latch side, hanging nearly straight down
-    hang(V(fx, 1.08, 3.47), [V(fx, 1.08, 3.47), V(fx - 0.01, 0.94, 3.4), V(fx - 0.015, 0.68, 3.37), V(fx - 0.02, 0.5, 3.38)], 2);
+    hang(V(fx, 1.08, 3.44), [V(fx, 1.08, 3.44), V(fx - 0.01, 0.94, 3.4), V(fx - 0.015, 0.68, 3.37), V(fx - 0.02, 0.5, 3.38)], 2);
     // the tape ends stuck to the frame itself
-    L.root.add(P.makeTape(L, tape, [V(fx, 1.66, 2.5), V(fx, 1.62, 2.53), V(fx, 1.6, 2.55)], faceX, { width: 0.07 }));
-    L.root.add(P.makeTape(L, tape, [V(fx, 1.12, 3.5), V(fx, 1.08, 3.47), V(fx, 1.06, 3.45)], faceX, { width: 0.07 }));
+    L.root.add(P.makeTape(L, tape, [V(fx, 1.66, 2.53), V(fx, 1.62, 2.56), V(fx, 1.6, 2.58)], faceX, { width: 0.07 }));
+    L.root.add(P.makeTape(L, tape, [V(fx, 1.12, 3.47), V(fx, 1.08, 3.44), V(fx, 1.06, 3.42)], faceX, { width: 0.07 }));
     // still across the top of the doorway, sagging, high enough to duck under
-    L.root.add(P.makeTape(L, tape, [V(fx, 1.98, 3.52), V(fx - 0.01, 1.9, 3.2), V(fx - 0.015, 1.87, 2.95), V(fx, 1.96, 2.48)], faceX, { twist: 0.25 }));
+    L.root.add(P.makeTape(L, tape, [V(fx, 1.98, 3.475), V(fx - 0.01, 1.9, 3.2), V(fx - 0.015, 1.87, 2.95), V(fx, 1.96, 2.525)], faceX, { twist: 0.25 }));
     // a third strand torn low on the hinge side, hanging to the floor and lying there
-    hang(V(fx, 0.62, 2.52), [V(fx, 0.62, 2.52), V(fx - 0.01, 0.4, 2.6), V(fx - 0.03, 0.12, 2.66), V(fx - 0.12, 0.006, 2.72), V(fx - 0.3, 0.006, 2.7)], 4, 0);
+    hang(V(fx, 0.62, 2.55), [V(fx, 0.62, 2.55), V(fx - 0.01, 0.4, 2.6), V(fx - 0.03, 0.12, 2.66), V(fx - 0.12, 0.006, 2.72), V(fx - 0.3, 0.006, 2.7)], 4, 0);
     // the strand that ran across the corridor from the far wall: torn, its end on the floor
     const ox = 1.07;
     L.root.add(P.makeTape(L, tape, [V(ox, 1.12, 2.9), V(ox, 1.1, 2.95), V(ox, 1.08, 3.0)], faceX, { width: 0.07 }));
@@ -373,6 +402,21 @@ export function buildCh01(quality: Quality): Ch01Scene {
     L.box([a, 0, b], [c, 0.1, d], darkWood, { shadow: false });
   }
 
+  // the frame of 307's front door: lining and both casings (the bedroom's and the bathroom's stay as they are, 룡)
+  {
+    const [z0, z1] = APT_DOOR_Z;
+    doorFrame([
+      [[-1.2, 0, z0], [-1.0, 2.1, z0 + 0.03]],
+      [[-1.2, 0, z1 - 0.03], [-1.0, 2.1, z1]],
+      [[-1.2, 2.07, z0 + 0.03], [-1.0, 2.1, z1 - 0.03]],
+      // the stop the leaf shuts against, on the lock side and over it
+      [[-1.075, 0, z1 - 0.045], [-1.055, 2.07, z1 - 0.03]],
+      [[-1.075, 2.055, z0 + 0.03], [-1.055, 2.07, z1 - 0.045]],
+      ...casingZ(-1.245, -1.18, z0, z1, 2.1),
+      ...casingZ(-1.04, -0.975, z0, z1, 2.1),
+    ]);
+  }
+
   // front door: as in Korean flats it opens OUT into the corridor. Seen from the corridor the hinge is on the
   // right (the north jamb) and the lever and digital lock on the left, as on the neighbours' doors. Left
   // standing open about 90 degrees, so the leaf juts into the corridor and its outer face (number plate,
@@ -399,10 +443,17 @@ export function buildCh01(quality: Quality): Ch01Scene {
     leaf.add(turn);
     L.box([-0.865, 1.185, -0.06], [-0.835, 1.215, -0.045], lockMat, { parent: leaf }); // thumb turn
     L.box([-0.9, 0.98, -0.06], [-0.8, 1.02, -0.025], metal, { parent: leaf });
-    leaf.position.set(-1.1, 0, APT_DOOR_Z[0]);
+    // three hinges on the edge it turns about, against the frame
+    const knuckle = L.track(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10));
+    for (const y of [0.25, 1.03, 1.81]) {
+      const k = new THREE.Mesh(knuckle, metal);
+      k.position.set(0.004, y, 0.022);
+      leaf.add(k);
+    }
+    leaf.position.set(-0.978, 0, APT_DOOR_Z[0] + 0.03); // on the frame's corridor face
     leaf.rotation.y = Math.PI + 0.12; // a little past square to the wall
     L.root.add(leaf);
-    L.colliders.push({ minX: -1.1, maxX: -0.14, minZ: 2.36, maxZ: 2.56 });
+    L.colliders.push({ minX: -1.1, maxX: -0.02, minZ: 2.36, maxZ: 2.56 });
     // the cut chain guard, on the leaf's inner face by the lock edge: the slide rail screwed to the door,
     // and the chain hanging from it, cut short. It moves with the leaf (all in leaf space).
     const chainMat = metal;

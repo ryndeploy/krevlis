@@ -1,5 +1,3 @@
-import { applyI18n } from '../../../i18n';
-import { h as el } from '../../../core/stage';
 import { audio } from '../../../systems/audio';
 import { playWeather, type GameState } from '../../../systems/save';
 import type { Line } from '../../../game/dialogue';
@@ -30,10 +28,10 @@ type Where = keyof typeof WALT_AT;
 /**
  * CHAPTER 02 · ACT 04 "THE PEOPLE AROUND HIM": the tenement by day. Aaron gets out of the pool car; Peggy O'Sullivan
  * behind her chain in 306 and the notebook she holds out (E-24); down to the caretaker, Walt Cooper, in his workshop, the
- * board his keys hang on; with him to the breaker cabinet (E-25), then CAM 03 in the corridor, and up the stairs (the
- * check-only card: ACT 05 is not built).
+ * board his keys hang on; with him to the breaker cabinet (E-25), then CAM 03 in the corridor, and up the stairs, where
+ * ACT 05 begins.
  *
- * Steps: start → heard → workshop → cabinet → breaker → asked → done. A loaded game restarts at its step. No choice, no
+ * Steps: start → heard → workshop → cabinet → breaker → asked ('done' only in older saves: ACT 05 now). A loaded game restarts at its step. No choice, no
  * Noah (design). B1's stair door is shut until Peggy has been heard: that keeps the design's order.
  */
 export class Act04 implements Act {
@@ -397,48 +395,16 @@ export class Act04 implements Act {
     if (p.pos.x > STAIR.x1 && p.pos.x < STAIR.x0 && p.pos.y > STAIR.landZ && p.floorY > B1 + 0.6) void this.leave();
   }
 
-  /** The stairs again: nothing is built past here yet. */
+  /** Up the stairs again: the rest of the morning goes by in the dark, and it is ACT 05 (act05.ts), the same visit. */
   private async leave(): Promise<void> {
     this.busy = true;
-    this.go('done');
-    await this.closingCard();
-    this.busy = false;
-  }
-
-  /** CHECK-ONLY (확인용): marks where the built story ends for now (ACT 05 is not built). Goes when CHAPTER 02 is bundled. */
-  private async closingCard(): Promise<void> {
     const h = this.host;
-    h.setDone(true);
-    audio.boom();
-    const root = el('div', { class: 'ch-end' }, [
-      el('div', { class: 'ch-end-label', i18n: 'end.act04.label' }),
-      el('div', { class: 'ch-end-title', i18n: 'end.act04.title' }),
-      el('div', { class: 'ch-end-rule' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act04.next' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act01.save' }),
-      el('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' }),
-    ]);
-    applyI18n(root);
-    h.stage.append(root);
-    requestAnimationFrame(() => root.classList.add('is-on'));
-    await new Promise<void>((done) => {
-      const finish = () => {
-        window.removeEventListener('keydown', onKey);
-        done();
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
-        e.preventDefault();
-        finish();
-      };
-      window.addEventListener('keydown', onKey);
-      root.querySelector('.ch-end-btn--next')!.addEventListener('click', finish);
+    await h.run(async () => {
+      await h.fade(0);
+      await h.fade(0, true);
+      this.stand('bench'); // he is not left standing in the corridor
+      await h.nextAct(5);
     });
-    audio.select();
-    root.classList.remove('is-on');
-    setTimeout(() => root.remove(), 600);
-    // back on the stairs, to look round and to save
-    h.setDone(false);
   }
 
   objective(): Tx | null {

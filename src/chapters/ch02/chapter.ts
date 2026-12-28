@@ -17,6 +17,7 @@ import { Dialogue, type Line } from '../../game/dialogue';
 import { Choice } from '../../game/choice';
 import { Hud } from '../../game/hud';
 import { PhoneView } from '../../game/phone';
+import type { AppId, PhoneData } from '../../game/smartphone/types';
 import { AARON_LAYOUT, AARON_PHONE } from '../ch01/aaronPhoneData';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
@@ -116,6 +117,16 @@ export interface ChapterHost {
   nextAct(n: number): Promise<void>;
 }
 
+/** Aaron's phone taken out by the player, where an ACT has him use it. */
+export interface PhoneUse {
+  data: PhoneData;
+  clock: string;
+  /** What it comes up on (none: its home screen). */
+  start?: { app: AppId; page: string; arg?: string };
+  /** It has been put away. */
+  closed?(): void;
+}
+
 /** One ACT of CHAPTER 02. */
 export interface Act {
   /** The building as this ACT finds it. */
@@ -135,6 +146,8 @@ export interface Act {
   /** The checkpoint for a save made now ('a01.stairs'). */
   scene(): string;
   update?(dt: number, t: number): void;
+  /** His phone may be taken out in this ACT (its key, its button). Without it the phone stays in his pocket. */
+  phone?(): Promise<PhoneUse>;
   /** The filed case record, read only, for the case file's tab (null while none is filed). */
   recordSheet?(): HTMLElement | null;
 }
@@ -147,6 +160,7 @@ const ACTS: Record<number, ActFactory> = {
   2: async (st) => new (await import('./act02/act02')).Act02(st),
   3: async (st) => new (await import('./act03/act03')).Act03(st),
   4: async (st) => new (await import('./act04/act04')).Act04(st),
+  5: async (st) => new (await import('./act05/act05')).Act05(st),
 };
 
 const RAY_FAR = 2.4;
@@ -229,6 +243,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.st.ch02.act = 3;
       this.st.ch02.step = '';
     }
+    // and one from when ACT 04 did: up the stairs, it is ACT 05
+    if (this.st.ch02.act === 4 && this.st.ch02.step === 'done') {
+      this.st.ch02.act = 5;
+      this.st.ch02.step = '';
+    }
     const make = ACTS[this.st.ch02.act] ?? ACTS[1];
     if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
     this.act = await make(this.st);
@@ -250,7 +269,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.hud = new Hud(this.stage);
     this.hud.onInventory = () => this.mode === 'play' && this.openInventory();
     this.hud.onCaseFile = () => this.mode === 'play' && this.openCase('objectives');
-    this.hud.onPhone = () => this.hud.notice(tr({ ko: '이 장면에서는 휴대폰을 쓸 수 없다.', en: "The phone isn't used in this scene." }), 'log');
+    this.hud.onPhone = () => void this.usePhone();
     this.dialogue = new Dialogue(this.hud);
     this.scares = new Scares(this, (a, ms) => this.cctv.glitch(a, ms));
     this.act.setup(this);
@@ -367,6 +386,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     for (const key of Object.keys(this.world.zones.building.anchors)) {
       const m = /^unit:(\d{3})$/.exec(key);
       if (!m || this.act.building.doors?.[m[1]] === 'open' || this.act.building.ajar === m[1]) continue;
+      if (this.byHit.has(this.world.zones.building.anchors[key])) continue; // the ACT's own
       this.add('building', key, { ko: `${m[1]}호 문`, en: `Door ${m[1]}` }, 'check', () => {
         audio.locked();
         this.hud.notice(tr(OBSERVATIONS.door305.body));
@@ -569,26 +589,48 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   private phone: PhoneView | null = null;
 
+  private phoneView(data: PhoneData, clock: string): PhoneView {
+    return new PhoneView(this.stage, this.player, {
+      data,
+      layout: AARON_LAYOUT,
+      state: this.st.aaronPhone,
+      variant: 'hand',
+      hooks: {
+        changed: () => {},
+        clock: () => clock,
+        charging: () => this.st.gear.bank.connected,
+        flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
+        log: () => {},
+        snapshot: () => undefined,
+        outbox: () => undefined, // his own phone, with nothing the story wants sent
+      },
+    });
+  }
+
+  /** The player takes his phone out (its key, its button), in an ACT that has him use it. */
+  private async usePhone(): Promise<void> {
+    if (!this.act.phone) return this.hud.notice(tr({ ko: '이 장면에서는 휴대폰을 쓸 수 없다.', en: "The phone isn't used in this scene." }), 'log');
+    const ready = () => this.mode === 'play' && !this.phone && !this.dialogue.talking && !this.disposed;
+    if (!ready()) return;
+    const use = await this.act.phone();
+    if (!ready()) return;
+    await this.overlay(async () => {
+      if (this.torchOn) audio.flashOff(); // into the coat
+      const view = (this.phone = this.phoneView(use.data, use.clock));
+      const away = view.run();
+      if (use.start) view.os?.open(use.start.app, use.start.page, use.start.arg);
+      await away;
+      this.phone = null;
+    });
+    if (!this.disposed) use.closed?.();
+  }
+
   phoneCall(contact: string, clock: string, talk: () => Promise<void>): Promise<void> {
     const who = AARON_PHONE.contacts.find((c) => c.id === contact)!;
     return this.overlay(async () => {
       while (!this.disposed) {
         if (this.torchOn) audio.flashOff(); // into the coat
-        const view = new PhoneView(this.stage, this.player, {
-          data: AARON_PHONE,
-          layout: AARON_LAYOUT,
-          state: this.st.aaronPhone,
-          variant: 'hand',
-          hooks: {
-            changed: () => {},
-            clock: () => clock,
-            charging: () => this.st.gear.bank.connected,
-            flag: (name) => !!this.st.flags[name] || this.st.evidence.includes(name),
-            log: () => {},
-            snapshot: () => undefined,
-          },
-        });
-        this.phone = view;
+        const view = (this.phone = this.phoneView(AARON_PHONE, clock));
         const away = view.run();
         const stopRing = audio.phoneVibration();
         const taken = await new Promise<boolean>((res) => {
@@ -745,10 +787,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }
     if (this.mode !== 'done') this.playTime += dt;
     this.player.enabled = this.mode === 'play' || this.mode === 'event';
-    const dock = this.mode !== 'done' ? 1 : 0;
+    const dock = this.mode === 'done' ? 0 : this.act.phone ? 2 : 1;
     if (dock !== this.dockState) {
       this.dockState = dock;
-      this.hud.setDock(dock > 0, false);
+      this.hud.setDock(dock > 0, dock === 2);
     }
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.torchOn);
@@ -903,6 +945,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
     if (e.code === k.interact) {
       this.focused?.onUse();
+      return true;
+    }
+    if (e.code === k.phone && this.act.phone) {
+      void this.usePhone();
       return true;
     }
     if (e.code === k.caseBoard) {

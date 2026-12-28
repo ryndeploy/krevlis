@@ -1447,6 +1447,14 @@ class AudioEngine {
     }
   }
 
+  /** A clock on a wall in the next room: its tick (0) or its tock (1). */
+  wallClock(beat: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, beat ? 1500 : 2100, 5, 0.018, 0.16);
+    this.tone(t, 'sine', beat ? 520 : 680, beat ? 430 : 560, 0.04, 0.02, 1400);
+  }
+
   /** A car door: the handle, a heavy shut. */
   carDoor(): void {
     if (!this.ctx || !this.cool('carDoor', 400)) return;

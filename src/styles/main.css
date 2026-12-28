@@ -76,6 +76,7 @@ button {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  overflow: clip; /* nothing may scroll the picture, not even a focus on a phone still sliding up */
   background: transparent;
 }
 
@@ -2178,6 +2179,7 @@ html:lang(ko) .g-sub[data-speaker='self'] .g-sub-text {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
   border-left: 2px solid var(--blood);
   padding-left: 14px;
+  white-space: pre-line;
 }
 html:lang(ko) .g-obj-text {
   font-family: var(--serif-kr);
@@ -3923,6 +3925,44 @@ html:lang(ko) .evp-btn {
   font-size: 14px;
   letter-spacing: 0.3em;
   color: var(--dim);
+}
+
+/* the photo held up in the yard (CHAPTER 02 ACT 05): --k 0..1, how near he is to where it was taken from */
+.a5-print {
+  --k: 0;
+  position: absolute;
+  left: 110px;
+  bottom: 70px;
+  width: 380px;
+  padding: 9px;
+  background: #cfcabb;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  opacity: calc(0.62 + 0.38 * var(--k));
+  filter: brightness(calc(0.72 + 0.28 * var(--k)));
+  transform: rotate(calc(-9deg * (1 - var(--k)))) translateY(calc(46px * (1 - var(--k))));
+  pointer-events: none;
+  z-index: 5;
+}
+.a5-print img {
+  display: block;
+  width: 100%;
+}
+.a5-print.is-match {
+  --k: 1 !important;
+  left: 50%;
+  bottom: 50%;
+  width: 1180px;
+  opacity: 0.62;
+  transform: translate(-50%, 50%);
+  transition:
+    left 1.3s ease,
+    bottom 1.3s ease,
+    width 1.3s ease,
+    opacity 1.3s ease,
+    transform 1.3s ease;
+}
+.a5-print.is-match.is-gone {
+  opacity: 0;
 }
 
 /* a paper note read in place (E / Esc closes) */
