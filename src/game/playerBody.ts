@@ -30,8 +30,6 @@ const HOLD = [
   { pitch: -0.785, at: new THREE.Vector3(0.2, -0.52, -0.115) },
   { pitch: -1.22, at: new THREE.Vector3(0.2, -0.586, 0.14) },
 ] as const;
-/** With a phone in the other hand the torch points down here (radians), and it takes this long to go down or come up, s. The hand takes its place for a view tilted this far. */
-const LOWERED = { pitch: -0.95, s: 0.45 };
 /** With a wall in front the hand comes in by this much. */
 const HOLD_NEAR = new THREE.Vector3(0.02, -0.06, 0.14);
 /** The wrists in a run, from the eye (outward, up, ahead, m): at the front of the swing and at the back. Held wide, and right out of view at the back: close in, both stayed in the picture (2026-12-24, user). */
@@ -110,9 +108,6 @@ export class PlayerBody {
   private free = 1;
   /** The torch is with him and on. */
   private lit = false;
-  private phoneOut = false;
-  /** How far the torch is lowered for the phone, 0 .. 1. */
-  private low = 0;
   /** Share of the running arms, 0 .. 1. */
   private run = 0;
   /** Looking ahead: nothing of him is in view but a hand held out. */
@@ -480,26 +475,6 @@ export class PlayerBody {
     this.started = true;
   }
 
-  /** His own phone is out: the torch goes down beside him, still on, until it is put away (2026-12-28, user). */
-  setPhone(out: boolean): void {
-    this.phoneOut = out;
-  }
-
-  /** Lowers the torch and its beam for the phone; returns the tilt the torch has. */
-  private lowerTorch(dt: number): number {
-    const was = this.low;
-    this.low = THREE.MathUtils.clamp(was + ((this.phoneOut ? 1 : -1) * dt) / LOWERED.s, 0, 1);
-    const pitch = this.player.pitch;
-    const tilt = THREE.MathUtils.lerp(pitch, Math.min(pitch, LOWERED.pitch), THREE.MathUtils.smoothstep(this.low, 0, 1));
-    if (this.low > 0 || was > 0) {
-      // the target hangs on the camera, straight ahead: swing it down round the eye
-      const t = this.light.target.position;
-      const far = Math.hypot(t.y, t.z);
-      t.set(t.x, Math.sin(tilt - pitch) * far, -Math.cos(tilt - pitch) * far);
-    }
-    return tilt;
-  }
-
   /** For the drawing of a mirror: his arm as others see it. Returns what puts it back. */
   mirrored(): (() => void) | null {
     const back = this.torch.mirrored();
@@ -634,18 +609,17 @@ export class PlayerBody {
     if (jumped) this.tails.reset();
     this.tails.update(dt, this.root.quaternion);
     if (c > 0.02) this.restLeftHand(c);
-    const tilt = this.lowerTorch(dt);
     P.camera.updateWorldMatrix(true, true); // the light hangs on the camera
     // the torch gives a little with each step
     const stride = this.stride();
-    const hold = this.holdAt(tilt).addScaledVector(HOLD_NEAR, 1 - this.free);
+    const hold = this.holdAt(P.pitch).addScaledVector(HOLD_NEAR, 1 - this.free);
     hold.x += stride * 0.012 * move;
     hold.y -= Math.abs(stride) * 0.012 * move;
     // in a run the hand with the torch rides on the steps: lowest as a foot lands, a little to the side of each
     const ride = Math.cos(this.steps() * Math.PI) * this.run;
     hold.x += ride * TORCH_RUN.side;
     hold.y -= Math.abs(ride) * TORCH_RUN.drop;
-    hold.applyEuler(new THREE.Euler(Math.max(tilt, 0), P.yaw, 0, 'YXZ')).add(P.camera.getWorldPosition(this.v));
+    hold.applyEuler(new THREE.Euler(Math.max(P.pitch, 0), P.yaw, 0, 'YXZ')).add(P.camera.getWorldPosition(this.v));
     this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, hold);
     if (this.lit && !this.beam && this.torch.raised > 0.97) {
       this.beam = true;

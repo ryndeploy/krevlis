@@ -141,7 +141,8 @@ export class Chapter01 implements Layer {
   private focused: Interactable | null = null;
   /** Flashlight on (the shared equipment state, saved with the game; see game/gear.ts). */
   private get flashOn(): boolean {
-    return this.hasItem('flashlight') && this.st.gear.flashlight.on;
+    // his own phone out: the torch is in the coat, off, until the phone is put away (2026-12-28, user)
+    return this.hasItem('flashlight') && this.st.gear.flashlight.on && !this.myPhone;
   }
   /** A battery swap is under way: the switch and a second swap are ignored until it ends. */
   private swapping = false;
@@ -448,7 +449,6 @@ export class Chapter01 implements Layer {
     }
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.flashOn);
-    this.body?.setPhone(!!this.myPhone);
     this.body?.update(dt);
     weather(dt, null); // up here his coat only dries
     this.inspect.update(dt);
@@ -1121,6 +1121,7 @@ export class Chapter01 implements Layer {
     this.release();
     this.player.releaseKeys();
     audio.inspectOpen();
+    if (this.flashOn) audio.flashOff(); // into the coat
     const view = new PhoneView(this.stage, this.player, { data: AARON_PHONE, layout: AARON_LAYOUT, state: this.st.aaronPhone, variant: 'hand', hooks: this.aaronHooks() });
     this.myPhone = view;
     const done = view.run();

@@ -573,6 +573,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     const who = AARON_PHONE.contacts.find((c) => c.id === contact)!;
     return this.overlay(async () => {
       while (!this.disposed) {
+        if (this.torchOn) audio.flashOff(); // into the coat
         const view = new PhoneView(this.stage, this.player, {
           data: AARON_PHONE,
           layout: AARON_LAYOUT,
@@ -750,8 +751,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.hud.setDock(dock > 0, false);
     }
     this.player.update(dt);
-    this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
-    this.body?.setPhone(!!this.phone);
+    this.body?.setTorch(this.hasItem('flashlight'), this.torchOn);
     this.body?.update(dt);
     weather(dt, this.zone.sky?.(this.player.camera.position) ?? null);
     this.updateGear(dt);
@@ -777,10 +777,15 @@ export class Chapter02Shell implements Layer, ChapterHost {
     });
   }
 
+  /** The torch burns. His phone out: it is in the coat, off, until the phone is put away (2026-12-28, user). */
+  private get torchOn(): boolean {
+    return this.hasItem('flashlight') && this.st.gear.flashlight.on && !this.phone;
+  }
+
   private updateGear(dt: number): void {
     const f = this.st.gear.flashlight;
     const has = this.hasItem('flashlight');
-    if (has && f.on && this.mode !== 'done') {
+    if (this.torchOn && this.mode !== 'done') {
       const before = f.battery;
       f.battery = Math.max(0, f.battery - dt * GEAR.drainPerSec);
       if (before >= GEAR.low && f.battery < GEAR.low) this.hud.notice(t('gear.low'), 'log');
@@ -806,11 +811,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
       }
     }
     const fl = this.world.flashlight;
-    fl.intensity = has && f.on && (this.body?.beam ?? true) ? 22 * beamLevel(f.battery) * this.scares.torch : 0;
+    fl.intensity = this.torchOn && (this.body?.beam ?? true) ? 22 * beamLevel(f.battery) * this.scares.torch : 0;
     fl.shadow.autoUpdate = fl.intensity > 0; // switched off, it throws no shadow to draw
     fl.color.setHex(f.battery < GEAR.low ? 0xeedcbc : 0xf1ead8);
     const k = settings.get().controls.keys;
-    this.hud.setGear({ show: has && this.mode !== 'done', on: f.on, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: this.swapping, key: k.flashlight.replace(/^Key/, ''), spares: g.spares, charging: g.bank.connected });
+    this.hud.setGear({ show: has && this.mode !== 'done', on: this.torchOn, pct: batteryPct(f.battery), stage: batteryStage(f.battery), swapping: this.swapping, key: k.flashlight.replace(/^Key/, ''), spares: g.spares, charging: g.bank.connected });
   }
 
   private toggleFlashlight(): void {
