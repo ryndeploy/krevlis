@@ -7,6 +7,7 @@ import { EvidencePopup } from '../../../game/evidencePopup';
 import { ACT01_EVIDENCE } from '../act01/data';
 import { ACT02_EVIDENCE } from '../act02/data';
 import type { TenementZoneOpts } from '../../../world/tenement/zone';
+import { smooth } from '../../../game/over';
 import { turnTo, type Act, type ChapterHost, type Spawn } from '../chapter';
 import { NOAH, type MillScene } from '../../../world/millScene';
 import { PaperView } from '../../../game/paperView';
@@ -105,14 +106,11 @@ export class Act03 implements Act {
       audio.carDoor();
       await h.wait(350);
       const lit = h.fade(1);
-      const N = 90;
-      for (let i = 1; i <= N; i++) {
-        await h.wait(16);
-        const k = i / N;
-        const up = k * k * (3 - 2 * k);
+      await h.over(1500, (k) => {
+        const up = smooth(k);
         p.pos.x = SEAT.x + (at.x - SEAT.x) * up;
         p.floorY = -SEAT.down * (1 - up);
-      }
+      });
       p.floorY = 0;
       audio.carDoor();
       await lit;
@@ -359,15 +357,12 @@ export class Act03 implements Act {
     const p = h.player;
     const from = { x: p.pos.x, z: p.pos.y };
     void this.turnTo(4, 1, 6, 1000);
-    const N = 70;
-    for (let i = 1; i <= N; i++) {
-      await h.wait(16);
-      const k = i / N;
-      const down = k * k * (3 - 2 * k);
+    await h.over(1150, (k) => {
+      const down = smooth(k);
       p.pos.x = from.x + (11.82 - from.x) * down;
       p.pos.y = from.z + (5 - from.z) * down;
       p.floorY = -0.5 * down;
-    }
+    });
     await h.wait(1300);
     h.hush(0.35, 1);
     await h.phoneCall('chloe', '08:15', async () => {

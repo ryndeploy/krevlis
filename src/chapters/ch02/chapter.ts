@@ -21,6 +21,7 @@ import { AARON_LAYOUT, AARON_PHONE } from '../ch01/aaronPhoneData';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { PlayerBody } from '../../game/playerBody';
+import { over, smooth } from '../../game/over';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
@@ -79,6 +80,8 @@ export interface ChapterHost {
   /** Feet and view held while fn runs (someone speaking, a beat playing). */
   run(fn: () => Promise<void>): Promise<void>;
   wait(ms: number): Promise<void>;
+  /** Something moved from 0 to 1 over `ms` of game time, once a frame. */
+  over(ms: number, set: (k: number) => void): Promise<void>;
   queue(fn: () => Promise<void>): void;
   addLog(id: string, notify?: boolean): void;
   setObjective(): void;
@@ -421,14 +424,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   /** Moves something from 0 to 1 (or back) over `ms` of game time, easing at both ends. */
   private async swing(set: (k: number) => void, from: 0 | 1, ms: number): Promise<void> {
-    const t0 = this.gameTime;
-    for (;;) {
-      const k = Math.min(1, ((this.gameTime - t0) * 1000) / ms);
-      const e = k * k * (3 - 2 * k);
-      set(from ? 1 - e : e);
-      if (k >= 1 || this.disposed) return;
-      await this.wait(1);
-    }
+    await this.over(ms, (k) => set(from ? 1 - smooth(k) : smooth(k)));
   }
 
   /** Where the cells are, the same in every ACT: Ellis's glove box, reached while riding, and the squad's cabinet. */
@@ -708,6 +704,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
 
   wait(ms: number): Promise<void> {
     return new Promise((done) => this.waiters.push({ at: this.gameTime + ms / 1000, done }));
+  }
+
+  over(ms: number, set: (k: number) => void): Promise<void> {
+    return over(ms, () => this.gameTime, () => this.wait(1), set, () => this.disposed);
   }
 
   queue(fn: () => Promise<void>): void {
@@ -1119,14 +1119,12 @@ export async function turnTo(host: ChapterHost, x: number, y: number, z: number,
   const yaw = Math.atan2(end.x - x, end.z - z);
   const pitch = Math.atan2(y - p.camera.position.y, Math.hypot(x - end.x, z - end.z));
   const by = Math.atan2(Math.sin(yaw - from.yaw), Math.cos(yaw - from.yaw)); // the short way round
-  const n = Math.max(1, Math.round(ms / 16));
-  for (let i = 1; i <= n; i++) {
-    const k = (i / n) * (i / n) * (3 - (2 * i) / n);
+  await host.over(ms, (t) => {
+    const k = smooth(t);
     p.yaw = from.yaw + by * k;
     p.pitch = from.pitch + (pitch - from.pitch) * k;
-    p.pos.set(from.x + (end.x - from.x) * k, from.z + (end.z - from.z) * k);
-    await host.wait(16);
-  }
+    if (to) p.pos.set(from.x + (end.x - from.x) * k, from.z + (end.z - from.z) * k);
+  });
 }
 
 /** A plain card over the picture (the chapter's name, the ACT's, the time and place) for a few seconds. */

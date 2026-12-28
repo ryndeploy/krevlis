@@ -11,6 +11,7 @@ import { GEAR, batteryPct, batteryStage, beamLevel } from '../../game/gear';
 import type { Panel } from '../../ui/panel';
 import { Dialogue, type Line } from '../../game/dialogue';
 import { Hud } from '../../game/hud';
+import { over } from '../../game/over';
 import { PauseMenu } from '../../game/pauseMenu';
 import { Player } from '../../game/player';
 import { PlayerBody } from '../../game/playerBody';
@@ -564,10 +565,7 @@ export class Approach implements Layer {
   /** The log paper going back in through the slot (along -x: the booth is east of its window), over a moment. */
   private async slidePaper(paper: THREE.Object3D, dist: number): Promise<void> {
     const x0 = paper.position.x;
-    for (let i = 1; i <= 24 && !this.disposed; i++) {
-      paper.position.x = x0 - dist * (i / 24);
-      await this.wait(16);
-    }
+    await this.over(400, (k) => (paper.position.x = x0 - dist * k));
     paper.visible = false;
   }
 
@@ -625,6 +623,11 @@ export class Approach implements Layer {
 
   private wait(ms: number): Promise<void> {
     return new Promise((done) => this.waiters.push({ at: this.gameTime + ms / 1000, done }));
+  }
+
+  /** Something moved from 0 to 1 over `ms` of game time. */
+  private over(ms: number, set: (k: number) => void): Promise<void> {
+    return over(ms, () => this.gameTime, () => this.wait(1), set, () => this.disposed);
   }
 
   private queue(fn: () => Promise<void>): void {

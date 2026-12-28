@@ -26,6 +26,7 @@ import { PlayerBody } from '../../game/playerBody';
 import { Doorways } from '../../render/doorways';
 import { FLAT_ROOMS, STREET_ROOMS } from './rooms';
 import { weather } from '../../game/weathering';
+import { over, smooth } from '../../game/over';
 import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import type { Surface } from '../../systems/audio';
@@ -1297,6 +1298,11 @@ export class Chapter01 implements Layer {
     return new Promise((done) => this.waiters.push({ at: this.gameTime + ms / 1000, done }));
   }
 
+  /** Something moved from 0 to 1 over `ms` of game time. */
+  private over(ms: number, set: (k: number) => void): Promise<void> {
+    return over(ms, () => this.gameTime, () => this.wait(1), set, () => this.disposed);
+  }
+
   private openPause(): void {
     if (this.pause && !this.pause.isClosed) return;
     const prev = this.mode;
@@ -1995,14 +2001,10 @@ export class Chapter01 implements Layer {
     let dy = (yaw1 - yaw0) % (Math.PI * 2);
     if (dy > Math.PI) dy -= Math.PI * 2;
     if (dy < -Math.PI) dy += Math.PI * 2;
-    const steps = Math.max(1, Math.round(ms / 16));
-    for (let i = 1; i <= steps && !this.disposed; i++) {
-      const k = i / steps;
-      const e = k * k * (3 - 2 * k); // smoothstep
-      P.yaw = yaw0 + dy * e;
-      P.pitch = pitch0 + (pitch1 - pitch0) * e;
-      await this.wait(16);
-    }
+    await this.over(ms, (k) => {
+      P.yaw = yaw0 + dy * smooth(k);
+      P.pitch = pitch0 + (pitch1 - pitch0) * smooth(k);
+    });
   }
 
   private async noahEvent(): Promise<void> {
@@ -2091,13 +2093,10 @@ export class Chapter01 implements Layer {
     const cam = this.player.camera;
     const zoom = async (to: number, ms: number) => {
       const from = cam.zoom;
-      const n = Math.round(ms / 16);
-      for (let i = 1; i <= n && !this.disposed; i++) {
-        const k = i / n;
-        cam.zoom = from + (to - from) * k * k * (3 - 2 * k);
+      await this.over(ms, (k) => {
+        cam.zoom = from + (to - from) * smooth(k);
         cam.updateProjectionMatrix();
-        await this.wait(16);
-      }
+      });
     };
     this.mode = 'event';
     this.holdStill(true);

@@ -3,6 +3,7 @@ import { h as el } from '../../../core/stage';
 import { audio } from '../../../systems/audio';
 import { playWeather, type GameState } from '../../../systems/save';
 import type { Line } from '../../../game/dialogue';
+import { smooth } from '../../../game/over';
 import { tr, type Tx } from '../../../game/text';
 import type { Collider } from '../../../game/types';
 import { EvidencePopup } from '../../../game/evidencePopup';
@@ -179,7 +180,7 @@ export class Act04 implements Act {
       await turnTo(h, 1.35, F3 + 1.5, 3.46, 900, AT_306);
       await h.wait(900);
       audio.door();
-      await this.ease(650, (k) => c.set(k));
+      await h.over(650, (k) => c.set(smooth(k)));
       await h.say(PEGGY);
       c.book.visible = true;
       audio.paper();
@@ -306,7 +307,7 @@ export class Act04 implements Act {
       audio.click();
       await h.wait(450);
       audio.panelDoor();
-      await this.ease(1100, (k) => this.tb.basement!.cabinet(k));
+      await h.over(1100, (k) => this.tb.basement!.cabinet(smooth(k)));
     });
     this.go('cabinet');
     this.busy = false;
@@ -402,16 +403,6 @@ export class Act04 implements Act {
     this.go('done');
     await this.closingCard();
     this.busy = false;
-  }
-
-  /** `set` from 0 to 1 over `ms`, easing at both ends. */
-  private async ease(ms: number, set: (k: number) => void): Promise<void> {
-    const n = Math.max(1, Math.round(ms / 16));
-    for (let i = 1; i <= n; i++) {
-      const k = i / n;
-      set(k * k * (3 - 2 * k));
-      await this.host.wait(16);
-    }
   }
 
   /** CHECK-ONLY (확인용): marks where the built story ends for now (ACT 05 is not built). Goes when CHAPTER 02 is bundled. */
