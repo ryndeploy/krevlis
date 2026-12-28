@@ -1,9 +1,19 @@
 import type { Tx } from '../../game/text';
 import type { HomeLayout, PhoneData } from '../../game/smartphone/types';
-import westTenements from '../../assets/photo/west_tenements_2021.jpg';
+// the framed print as he shot it with the phone: the frame's own drawing (drawPhotoPrint), face already scratched
+import westTenements from '../../assets/photo/west_tenements_2021_scratched.jpg';
 import picMom from '../../assets/phone/victim/mom.jpg';
 import picMocha from '../../assets/phone/victim/mocha.jpg';
 import picBooth from '../../assets/phone/victim/guardbooth.jpg';
+import picLaundry from '../../assets/phone/victim/laundry.jpg';
+import picBag from '../../assets/phone/victim/bag.jpg';
+import picDawn from '../../assets/phone/victim/dawn.jpg';
+import picBus from '../../assets/phone/victim/bus.jpg';
+import picHydrangea from '../../assets/phone/victim/hydrangea.jpg';
+import picGate from '../../assets/phone/victim/gate.jpg';
+import picParts from '../../assets/phone/victim/parts.jpg';
+import picPath from '../../assets/phone/victim/path.jpg';
+import picTowel from '../../assets/phone/victim/towel.jpg';
 import picRamen from '../../assets/phone/victim/ramen.jpg';
 import picRiver from '../../assets/phone/victim/river.jpg';
 import picHardware from '../../assets/phone/victim/hardware.jpg';
@@ -270,12 +280,21 @@ export const VICTIM_PHONE: PhoneData = {
     ],
   },
   photos: [
-    { id: 'v-booth', src: picBooth, album: T('카메라', 'Camera'), day: '2026-02-11', time: '03:12', caption: T('경비실 · 새벽 3시', 'Security booth · 3 AM'), detail: T('제분소 경비실 모니터. 3번 화면만 꺼져 있다.', 'The mill booth monitors. Only screen 3 is dark.') },
-    { id: 'v-ramen', src: picRamen, album: T('카메라', 'Camera'), day: YDAY, time: '21:52', caption: T('라면 · 맥주 한 캔', 'Ramen · one can of beer'), detail: T('식탁 위. 컵은 하나다.', 'On the kitchen table. One cup.') },
-    { id: 'v-river', src: picRiver, album: T('카메라', 'Camera'), day: '2026-02-08', time: '17:31', caption: T('강변 · 해 질 녘', 'Riverside · dusk'), detail: T('출근길 다리 위에서. 하늘이 붉다.', 'From the bridge on the way to work. A red sky.') },
-    { id: 'v-hardware', src: picHardware, album: T('카메라', 'Camera'), day: '2026-02-09', time: '10:49', caption: T('동문 철물 · 체인 진열대', 'Dongmun Hardware · chain rack'), detail: T('도어체인 여러 종류. 어느 걸 살지 비교하려고 찍은 듯하다.', 'Several kinds of door chain. Probably taken to compare.') },
+    { id: 'v-booth', src: picBooth, album: T('카메라', 'Camera'), day: '2026-02-11', time: '03:29', caption: T('경비실 · 새벽 3시 반', 'Security booth · half past three'), detail: T('제분소 경비실에서 찍은 것이다. 모니터 네 대 가운데 3번만 꺼져 있다.\n책상에는 순찰 일지와 식은 커피.', 'Taken in the mill security booth. Four monitors, and only number 3 is dark.\nOn the desk, the patrol log and a coffee gone cold.') },
+    { id: 'v-laundry', src: picLaundry, album: T('카메라', 'Camera'), day: YDAY, time: '14:10', caption: T('세탁소 다녀옴', 'Back from the cleaners'), detail: T('작업복 두 벌과 바지. 장보기 메모에 있던 "세탁소 찾아가기"다.', 'Two work shirts and a pair of trousers. "Pick up the laundry", from his shopping note.') },
+    { id: 'v-bag', src: picBag, album: T('카메라', 'Camera'), day: YDAY, time: '21:56', caption: T('편의점 봉투', 'Convenience store bag'), detail: T('라면 한 봉지, 맥주 한 캔. 결제 문자는 21시 47분이다.', 'One pack of ramen, one can of beer. The card was charged at 21:47.') },
+    { id: 'v-dawn', src: picDawn, album: T('카메라', 'Camera'), day: '2026-02-11', time: '06:48', caption: T('퇴근 전 · 마당', 'Before clocking out · the yard'), detail: T('제분소 마당. 아직 해가 뜨기 전이다.', 'The mill yard. The sun is not up yet.') },
+    { id: 'v-bus', src: picBus, album: T('카메라', 'Camera'), day: '2026-02-11', time: '08:14', caption: T('퇴근 · 강변 정류장', 'Heading home · Riverside stop'), detail: T('야간 근무를 마치고 버스를 기다리며 찍었다.', 'Taken while waiting for the bus after the night shift.') },
+    { id: 'v-hydrangea', src: picHydrangea, album: T('카메라', 'Camera'), day: '2026-02-10', time: '12:08', caption: T('꽃집 · 수국', 'Flower shop · hydrangeas'), detail: T('엄마 생신 선물로 고르던 꽃이다. 12분 뒤에 꽃 주문 메모를 녹음했다.', 'Flowers he was choosing for his mother\'s birthday. He recorded the memo about ordering them twelve minutes later.') },
+    { id: 'v-gate', src: picGate, album: T('카메라', 'Camera'), day: '2026-02-10', time: '21:48', caption: T('출근 · 제분소 정문', 'Going in · the mill gate'), detail: T('눈 오는 정문. 야간 근무는 22시부터다.', 'The gate in the snow. The night shift starts at 22:00.') },
+    { id: 'v-parts', src: picParts, album: T('카메라', 'Camera'), day: '2026-02-09', time: '11:32', caption: T('식탁 위 · 체인과 나사', 'Kitchen table · chain and screws'), detail: T('철물점에서 사 온 것들. 나사가 네 개다.', 'What he bought at the hardware store. Four screws.') },
+    { id: 'v-path', src: picPath, album: T('카메라', 'Camera'), day: '2026-02-08', time: '17:24', caption: T('강변길', 'The river path'), detail: T('눈 쌓인 산책로. 발자국은 한 줄이다.', 'The path under snow. A single line of footprints.') },
+    { id: 'v-towel', src: picTowel, album: T('모카', 'Mocha'), day: '2026-02-07', time: '16:55', caption: T('모카 · 수건', 'Mocha · towel'), detail: T('비 맞은 모카를 수건으로 감싸 준 뒤에 찍었다.', 'Mocha, wet from the rain, wrapped in his towel.') },
+    { id: 'v-ramen', src: picRamen, album: T('카메라', 'Camera'), day: YDAY, time: '22:07', caption: T('라면 · 맥주 한 캔', 'Ramen · one can of beer'), detail: T('부엌 식탁 위. 그릇도 캔도 하나다.', 'On the kitchen table. One bowl, one can.') },
+    { id: 'v-river', src: picRiver, album: T('카메라', 'Camera'), day: '2026-02-08', time: '17:31', caption: T('강변 · 해 질 녘', 'Riverside · dusk'), detail: T('강변 산책로에서. 하늘이 붉다.', 'From the river path. A red sky.') },
+    { id: 'v-hardware', src: picHardware, album: T('카메라', 'Camera'), day: '2026-02-09', time: '10:49', caption: T('밀 스트리트 철물점 · 체인 진열대', 'Mill Street Hardware · chain rack'), detail: T('도어체인 여러 종류. 어느 걸 살지 비교하려고 찍은 듯하다.', 'Several kinds of door chain. Probably taken to compare.') },
     { id: 'v-mom', src: picMom, album: T('엄마', 'Mom'), day: '2025-02-14', time: '18:20', caption: T('엄마 생신 · 부엌', "Mom's birthday · kitchen"), detail: T('국 냄비 옆에 서서 웃고 있는 엄마. 피해자가 찍었다.', 'Mom laughing beside a pot of soup. He took it.') },
-    { id: 'v-mocha', src: picMocha, album: T('모카', 'Mocha'), day: '2026-02-07', time: '17:02', caption: T('비 오던 날 · 모카', 'Rainy day · Mocha'), detail: T('옆집 다나의 강아지. 피해자의 현관 앞에서 젖은 채로.', "Dana's dog, soaked, at his front door.") },
+    { id: 'v-mocha', src: picMocha, album: T('모카', 'Mocha'), day: '2026-02-07', time: '16:48', caption: T('비 오던 날 · 모카', 'Rainy day · Mocha'), detail: T('옆집 다나의 강아지. 피해자의 현관 앞에서 젖은 채로.', "Dana's dog, soaked, at his front door.") },
     {
       id: 'v-west',
       src: westTenements,
@@ -284,8 +303,8 @@ export const VICTIM_PHONE: PhoneData = {
       time: '02:40',
       caption: T('2021 겨울 · 웨스트 공동주택', 'Winter 2021 · West Tenements'),
       detail: T(
-        '침실 책장의 사진을 찍어 둔 것이다. 세 사람, 공동주택 앞. 피해자는 왼쪽.\n가운데 얼굴은 이미 긁힌 채로 찍혀 있다. 원본은 그 전에 긁혔다.\n뒷면 메모: "웨스트 공동주택, 2021년 겨울".',
-        'A photo of the print on the bedroom shelf. Three people in front of the tenements. He is on the left.\nThe middle face is already scratched in this shot: the print was scratched before.\nNote on the back: "West Tenements, winter 2021".',
+        '침실 책장의 사진을 찍어 둔 것이다. 세 사람, 공동주택 앞. 피해자는 가운데.\n그 얼굴은 이미 긁힌 채로 찍혀 있다. 원본은 그 전에 긁혔다.\n뒷면 메모: "웨스트 공동주택, 2021년 겨울".',
+        'A photo of the print on the bedroom shelf. Three people in front of the tenements. He is in the middle.\nHis face is already scratched in this shot: the print was scratched before.\nNote on the back: "West Tenements, winter 2021".',
       ),
       ev: 'ph_photo',
     },

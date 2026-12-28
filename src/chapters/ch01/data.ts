@@ -120,8 +120,8 @@ export const EVIDENCE: EvidenceDef[] = [
     name: { ko: '사진 액자', en: 'Framed photo' },
     summary: { ko: '세 사람. 한 명의 얼굴이 긁혀 지워져 있다.', en: "Three people. One face scratched out." },
     detail: {
-      ko: '침실 선반 위 액자. 공동주택 앞에서 찍은 세 사람.\n왼쪽이 피해자. 가운데 사람의 얼굴만 날카로운 것으로 여러 번 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
-      en: 'Frame on the bedroom shelf. Three people in front of the tenements.\nThe victim is on the left. Only the middle face has been scratched out, again and again, with something sharp.\nOn the back: "West Tenements, winter 2021".',
+      ko: '침실 선반 위 액자. 공동주택 앞에서 찍은 세 사람.\n가운데가 피해자. 그 얼굴만 날카로운 것으로 여러 번 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
+      en: 'Frame on the bedroom shelf. Three people in front of the tenements.\nThe victim is in the middle. Only his face has been scratched out, again and again, with something sharp.\nOn the back: "West Tenements, winter 2021".',
     },
   },
   {
@@ -182,8 +182,8 @@ EVIDENCE.push(
     name: { ko: '사진첩의 같은 사진', en: 'The same photo, in his album' },
     summary: { ko: '가운데 얼굴이 긁혀 있다. 뒷면 "웨스트 공동주택, 2021년 겨울".', en: 'The middle face is scratched out. Back: "West Tenements, winter 2021".' },
     detail: {
-      ko: '피해자의 사진첩. 침실 책장의 사진과 같은 사진이다. 세 사람, 공동주택 앞.\n피해자는 왼쪽. 가운데 얼굴만 날카로운 것으로 반복해서 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
-      en: 'His album. The same photo as the bedroom shelf. Three people in front of the tenements.\nHe is on the left. Only the middle face is scratched out, again and again.\nBack: "West Tenements, winter 2021".',
+      ko: '피해자의 사진첩. 침실 책장의 사진과 같은 사진이다. 세 사람, 공동주택 앞.\n피해자는 가운데. 그 얼굴만 날카로운 것으로 반복해서 긁혀 있다.\n뒷면: "웨스트 공동주택, 2021년 겨울".',
+      en: 'His album. The same photo as the bedroom shelf. Three people in front of the tenements.\nHe is in the middle. Only his face is scratched out, again and again.\nBack: "West Tenements, winter 2021".',
     },
   },
   {

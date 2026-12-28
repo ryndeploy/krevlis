@@ -170,7 +170,7 @@ export const FOLLOW_UPS: FollowUp[] = [
   { id: 'q_voice', needs: { evidence: 'recorder' }, text: { ko: '녹음 속 목소리 분석', en: 'Analyse the voice on the tape' } },
   { id: 'q_chain', needs: { evidence: 'chain' }, text: { ko: '체인을 밖에서 걸 수 있었는지', en: 'Could the chain be set from outside?' } },
   { id: 'q_call', needs: { evidence: 'phone' }, text: { ko: '04:10 강력계로 건 0초 통화', en: 'The zero-second call to Homicide at 04:10' } },
-  { id: 'q_photo', needs: { evidence: 'photo' }, text: { ko: '사진 속 긁힌 얼굴의 인물', en: 'The scratched-out face in the photo' } },
+  { id: 'q_photo', needs: { evidence: 'photo' }, text: { ko: '사진 속 네이선의 얼굴을 긁은 사람', en: "Who scratched out Nathan's face in the photo" } },
   { id: 'q_power', needs: { log: 'power' }, text: { ko: '307호 정전 원인 (메인 차단기)', en: 'Why 307 lost power (main breaker)' } },
   { id: 'q_cups', needs: { evidence: 'cups' }, text: { ko: '컵 두 개 — 방문자 신원', en: 'Two cups — who the visitor was' } },
   { id: 'q_scar', needs: { evidence: 'body' }, text: { ko: '피해자 왼쪽 눈썹 흉터의 내력', en: "History of the victim's eyebrow scar" } },

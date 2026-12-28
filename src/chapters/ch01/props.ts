@@ -849,7 +849,7 @@ export function makePhone(L: LevelBuilder): THREE.Group {
 // ---------------------------------------------------------------- the framed photo
 /**
  * The photo in the frame is a real image (src/assets/photo): three men in front of the West Tenements,
- * winter 2021. Victim on the left, a normal face on the right. The middle face is scratched out HERE in
+ * winter 2021. The victim stands in the middle (2026-12-28, user). His face is scratched out HERE in
  * code, the same way every time, so the evidence never depends on how the picture was generated.
  * Call preloadPhoto() before building the level so the texture can be drawn at once.
  */
@@ -870,7 +870,7 @@ export async function preloadPhoto(): Promise<void> {
 }
 
 /** The middle man's face in the photo, in 0..1 of the image (measured on the picture). */
-const PHOTO_FACE = { x: 0.505, y: 0.292, rx: 0.048, ry: 0.058 };
+const PHOTO_FACE = { x: 0.502, y: 0.317, rx: 0.049, ry: 0.063 };
 
 function drawPhotoPrint(c: CanvasRenderingContext2D, W: number, H: number): void {
   const r = rng(101);
