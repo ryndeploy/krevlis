@@ -448,6 +448,7 @@ export class Chapter01 implements Layer {
     }
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.flashOn);
+    this.body?.setPhone(!!this.myPhone);
     this.body?.update(dt);
     weather(dt, null); // up here his coat only dries
     this.inspect.update(dt);

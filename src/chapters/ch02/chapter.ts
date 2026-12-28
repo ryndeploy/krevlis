@@ -751,6 +751,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     }
     this.player.update(dt);
     this.body?.setTorch(this.hasItem('flashlight'), this.st.gear.flashlight.on);
+    this.body?.setPhone(!!this.phone);
     this.body?.update(dt);
     weather(dt, this.zone.sky?.(this.player.camera.position) ?? null);
     this.updateGear(dt);
