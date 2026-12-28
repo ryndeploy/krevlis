@@ -2184,15 +2184,23 @@ export class Chapter01 implements Layer {
     const stopPot = audio.potOnStove();
     try {
       await this.wait(5200);
-      await this.say(MOTHER_BREAKS);
-      if (this.disposed) return;
+      // one at a time, with a breath between: her takes end on the last word
+      for (const line of MOTHER_BREAKS) {
+        await this.say([line]);
+        await this.wait(900);
+        if (this.disposed) return;
+      }
       this.release();
       this.choice = new Choice(this.stage, MOTHER_CHOICE.filter((c) => c.id !== 'cake' || this.st.examined.includes('fridge_cake')));
       const pick = (await this.choice.run()) as MotherChoice | '';
       this.choice = null;
       if (this.disposed || !pick) return;
       this.st.choices[MOTHER_KEY] = pick;
-      await this.say(MOTHER_REPLY[pick]);
+      for (const line of MOTHER_REPLY[pick]) {
+        await this.say([line]);
+        await this.wait(700);
+        if (this.disposed) return;
+      }
       audio.farDoorbell();
       await this.wait(2600);
     } finally {

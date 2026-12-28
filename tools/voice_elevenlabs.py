@@ -43,8 +43,16 @@ VOICES = {  # voice_id from the ElevenLabs voice library
     'dispatch': ('nT0iFgnNRhAZul92NzCs', 'Ben - Calm, Professional'),  # ~144 Hz, only ever on the radio
     'dennis': ('ddInHvnsYt4CIfy3fYLV', 'Jason'),  # the mill's night guard, warm and worn, ~119 Hz; picked by 룡 out of four, 2026-12-25
 }
+VOICES |= {  # on the phone, 2026-12-28, each picked by 룡 out of three
+    'mother': ('5u41aNhyCU6hXOcjPPv0', 'Carol - Relatable, Real, Likeable Grandma'),  # Nathan's mother
+    'chloe': ('cgSgspJ2msm6clMCkdW9', 'Jessica - Playful, Bright, Warm'),  # Aaron's sister
+}
 LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
-        'guard': -27.0, 'booth': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5}
+        'guard': -27.0, 'booth': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5,
+        'mother': -27.0, 'chloe': -27.0}
+# Crying under her breath sits below her words; leveled like speech, one gasp jumped to -6 dBFS.
+QUIETER = {'mother_06': 4.0, 'mother_09': 4.0}
+HELD = {'mother', 'chloe'} | {f'aaron_{i}' for i in range(35, 44)}  # peaks held at -10 dBFS
 # Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
 # boxy middle and a very short slap off the glass.
 ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22',
@@ -175,6 +183,33 @@ LINES = {
     'dennis_15': "[tired] Break building's across the yard. Lights should be on.",
     'dennis_16': "[coldly] [tired] Roster's on the wall, Detective.",
     'dennis_17': "[softly] [tired] Drive safe. Everybody's half asleep this time of day.",
+    # The two phone calls (src/chapters/ch01/motherCall.ts, src/chapters/ch02/act03/data.ts), 2026-12-28: one take each
+    # via the ElevenLabs MCP. mother_06 and 08-10 are only crying.
+    'mother_01': '[warm, hopeful] Hello? …Nathan, is that you?',
+    'mother_02': '[confused] The police. [worried] …Has something happened to my boy?',
+    'mother_03': '[quietly, bracing] Just tell me.',
+    'mother_04': '[stunned, voice breaking] …He said he was coming tonight.',
+    'mother_05': "[trembling] I've already… [voice breaking] put the stew on…",
+    'mother_06': '[holding back a sob] [shaky breath] …mm… [swallows a sob]',
+    'mother_07': '[crying, voice breaking] …For my birthday.',
+    'mother_08': '[sobbing loudly] …oh… [crying out loud] …ohh… [sobbing]',
+    'mother_09': '[crying quietly] …mm… [sobbing] [shaky breath] [crying quietly]',
+    'mother_10': '[crying] …oh… [sobbing] [long shaky breath] [crying softly] …mm… [sobbing softly]',
+    'chloe_01': '[cheerful, teasing] Aaron! You were up all night again.',
+    'chloe_02': '[fondly] Your voice gives you away. [casually] Dad says come for dinner this week.',
+    'chloe_03': "[delighted] For real? [playful] I'm telling Dad. No take-backs!",
+    'chloe_04': "[mock sulking] Fine. [playful] Then I'm packing a lunch and storming your office.",
+    'chloe_05': '[concerned] …Aaron? [softly, worried] Is something wrong?',
+    'chloe_06': '[puzzled, laughs softly] Where did that come from? [warmly] Okay. You eat something too.',
+    'aaron_35': "[quietly] [serious] This is Detective Aaron Miller, Gravehill Police. [hesitant] You're Nathan's mother.",
+    'aaron_36': "[quietly] An officer is on the way to you. [softly] I didn't want you to hear this alone.",
+    'aaron_37': "[quietly] [somber] Nathan was found dead early this morning. [softly] I'm sorry.",
+    'aaron_38': "[softly] [hesitant] He'd bought a cake. [quietly] It's still in its box.",
+    'aaron_39': "[quietly] [serious] I'll find out who did this.",
+    'aaron_40': '[tired] [softly] …How did you know?',
+    'aaron_41': "[tired] [warmly] I'll come.",
+    'aaron_42': "[tired] [apologetic] I don't think I can this week.",
+    'aaron_43': '[quietly] Chloe. [serious] …Lock your door when you get home.',
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at
@@ -222,13 +257,15 @@ def process(raw: Path) -> None:
             subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(src), '-af', ROOM_FX[who], str(fxsrc)], check=True)
             src = fxsrc
         lufs, _ = loudness(src)
-        gain = LUFS[who] - lufs
+        gain = LUFS[who] - QUIETER.get(name, 0) - lufs
         dst = OUT / f'{name}.mp3'
         # ElevenLabs takes often stop right on the last word: 10-15 ms fades so the cut never clicks, then 0.3 s of
         # silence so the game's voiceSpan (systems/audio.ts) finds where the voice really ends.
         fx = f'volume={gain:.2f}dB,afade=t=in:d=0.01,areverse,afade=t=in:d=0.015,areverse,apad=pad_dur=0.3'
         if who in ROOM_FX:  # the room's midrange lift makes plosives jump: hold them at -6 dBFS like the rest
             fx = fx.replace(',afade', ',alimiter=limit=0.5:level=false:attack=1:release=50,afade', 1)
+        if who in HELD or name in HELD:
+            fx = fx.replace(',afade', ',alimiter=limit=0.316:level=false:attack=2:release=60,afade', 1)
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(src), '-af', fx,
                         '-ac', '1', '-ar', '44100', '-b:a', '96k', str(dst)], check=True)
         print(name, '%.1f LUFS -> %.1f LUFS, peak %.1f dBFS' % (lufs, *loudness(dst)))

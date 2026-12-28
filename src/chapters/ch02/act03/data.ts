@@ -18,6 +18,16 @@ import DENNIS_14 from '../../../assets/voice/dennis_14.mp3';
 import DENNIS_15 from '../../../assets/voice/dennis_15.mp3';
 import DENNIS_16 from '../../../assets/voice/dennis_16.mp3';
 import DENNIS_17 from '../../../assets/voice/dennis_17.mp3';
+import CHLOE_01 from '../../../assets/voice/chloe_01.mp3';
+import CHLOE_02 from '../../../assets/voice/chloe_02.mp3';
+import CHLOE_03 from '../../../assets/voice/chloe_03.mp3';
+import CHLOE_04 from '../../../assets/voice/chloe_04.mp3';
+import CHLOE_05 from '../../../assets/voice/chloe_05.mp3';
+import CHLOE_06 from '../../../assets/voice/chloe_06.mp3';
+import AARON_40 from '../../../assets/voice/aaron_40.mp3';
+import AARON_41 from '../../../assets/voice/aaron_41.mp3';
+import AARON_42 from '../../../assets/voice/aaron_42.mp3';
+import AARON_43 from '../../../assets/voice/aaron_43.mp3';
 
 /**
  * CHAPTER 02 · ACT 03 "THE VICTIM'S LIFE" (design: 챕터 2 기획서, 증거·조사 목록 E-21 to E-23; the lines are the script 룡
@@ -84,7 +94,7 @@ export const ACT03_EVIDENCE: EvidenceDef[] = [
 ];
 
 // ------------------------------------------------------------------ lines (the script 룡 approved, 2026-12-25)
-// Dennis is voiced (tools/voice_elevenlabs.py, the voice 룡 picked on 2026-12-25). Aaron and Noah have subtitles only here; Noah's lines go as 'npc' so that nothing is heard.
+// Dennis is voiced (tools/voice_elevenlabs.py, the voice 룡 picked on 2026-12-25). Aaron and Noah have subtitles only here, but for Aaron's call with Chloe; Noah's lines go as 'npc' so that nothing is heard.
 
 export const NAME = {
   aaron: { ko: '에런', en: 'Aaron' },
@@ -187,14 +197,15 @@ export const CARD: Tx = { ko: '엄마, 생신 축하해요.\n올해는 꼭', en:
 
 /**
  * Chloe, Aaron's sister, rings him in the car before he drives back (2026-12-27, the script 룡 approved). Everybody has
- * this call. Subtitles only until 룡 has picked a voice for her. The answer is kept for her texts in later ACTs.
+ * this call, voiced on both ends (her voice picked by 룡 on 2026-12-28). The answer is kept for her texts in later ACTs.
  */
-const chloe = (ko: string, en: string): Line => ({ who: 'npc', name: NAME.chloe, text: { ko, en } });
+const chloe = (ko: string, en: string, voice: string): Line => ({ who: 'phone', name: NAME.chloe, text: { ko, en }, voice });
+const toChloe = (ko: string, en: string, voice: string): Line => ({ ...aaron(ko, en), voice });
 export const CHLOE_KEY = 'ch02.a03.chloe';
 export const CHLOE: Line[] = [
-  chloe('오빠! 또 밤샜지.', 'Aaron! You were up all night again.'),
-  aaron('…어떻게 알았어.', '…How did you know?'),
-  chloe('목소리가 다 말해 줘. 아빠가 이번 주에 밥 먹으러 오래.', 'Your voice gives you away. Dad says come for dinner this week.'),
+  chloe('오빠! 또 밤샜지.', 'Aaron! You were up all night again.', CHLOE_01),
+  toChloe('…어떻게 알았어.', '…How did you know?', AARON_40),
+  chloe('목소리가 다 말해 줘. 아빠가 이번 주에 밥 먹으러 오래.', 'Your voice gives you away. Dad says come for dinner this week.', CHLOE_02),
 ];
 export const CHLOE_CHOICE = [
   { id: 'go', text: { ko: '갈게.', en: "I'll come." } },
@@ -203,11 +214,11 @@ export const CHLOE_CHOICE = [
 ] as const;
 export type ChloeChoice = (typeof CHLOE_CHOICE)[number]['id'];
 export const CHLOE_REPLY: Record<ChloeChoice, Line[]> = {
-  go: [aaron('갈게.', "I'll come."), chloe('진짜지? 아빠한테 말한다? 취소 없기!', "For real? I'm telling Dad. No take-backs!")],
-  busy: [aaron('이번 주는 힘들 것 같아.', "I don't think I can this week."), chloe('알았어. 그럼 내가 도시락 싸서 쳐들어간다.', "Fine. Then I'm packing a lunch and storming your office.")],
-  silent: [chloe('…오빠? 무슨 일 있어?', '…Aaron? Is something wrong?')],
+  go: [toChloe('갈게.', "I'll come.", AARON_41), chloe('진짜지? 아빠한테 말한다? 취소 없기!', "For real? I'm telling Dad. No take-backs!", CHLOE_03)],
+  busy: [toChloe('이번 주는 힘들 것 같아.', "I don't think I can this week.", AARON_42), chloe('알았어. 그럼 내가 도시락 싸서 쳐들어간다.', "Fine. Then I'm packing a lunch and storming your office.", CHLOE_04)],
+  silent: [chloe('…오빠? 무슨 일 있어?', '…Aaron? Is something wrong?', CHLOE_05)],
 };
 export const CHLOE_END: Line[] = [
-  aaron('클로이. …집에 가면 문 잘 잠그고.', 'Chloe. …Lock your door when you get home.'),
-  chloe('갑자기? 알았어. 오빠도 밥 먹어.', 'Where did that come from? Okay. You eat something too.'),
+  toChloe('클로이. …집에 가면 문 잘 잠그고.', 'Chloe. …Lock your door when you get home.', AARON_43),
+  chloe('갑자기? 알았어. 오빠도 밥 먹어.', 'Where did that come from? Okay. You eat something too.', CHLOE_06),
 ];
