@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { demoBuild } from './tools/demo_build';
+import { dropUnused } from './tools/drop_unused';
 
 /**
  * The claude.ai artifact host won't serve .glb, and its page may fetch only
@@ -35,7 +36,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: mode === 'artifact' ? [glbToJson('dist-artifact')] : mode === 'demo' ? [demoBuild('dist-demo')] : [],
+  plugins: mode === 'artifact' ? [dropUnused('dist-artifact'), glbToJson('dist-artifact')] : mode === 'demo' ? [demoBuild('dist-demo')] : [dropUnused('dist')],
   server: { host: true },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
