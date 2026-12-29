@@ -19,6 +19,7 @@ import { tr, type Tx } from '../../game/text';
 import type { InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
+import { quickRays } from '../../game/quickRay';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBJECTIVES, START_ITEMS } from './data';
 import { APPROACH_BUILDING, APPROACH_CLOCK, APPROACH_LINES, APPROACH_LOG, APPROACH_NOTES, LEDGER_PAGE } from './approachData';
@@ -439,6 +440,7 @@ export class Approach implements Layer {
         const mat = m.material as THREE.Material;
         if (this.byHit.has(m) || (!mat.transparent && !m.userData.noRay)) this.rayTargets[where].push(m);
       });
+      quickRays(this.rayTargets[where]);
     }
   }
 

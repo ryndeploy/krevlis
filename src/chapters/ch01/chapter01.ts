@@ -37,7 +37,8 @@ import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITE
 import { BeamDust } from '../../game/beamDust';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
-import { mergeLevel, onePass } from '../../game/mergeLevel';
+import { mergeLevel, mergeScenery, onePass } from '../../game/mergeLevel';
+import { quickRays } from '../../game/quickRay';
 import { hideProgress, showProgress } from '../../game/loadProgress';
 import { warmUp } from '../../game/warmUp';
 import { chapterProgress } from '../../game/progress';
@@ -233,6 +234,12 @@ export class Chapter01 implements Layer {
       const apart = [...W.fridge.doors(), ...W.fridge.items.map((i) => i.mesh)];
       own(fridgeFile, apart);
       for (const o of apart) own(o);
+    }
+    // (2026-12-29, less lag) and what is furniture whatever its parts are called: the wall cupboards' doors, the one that
+    // fell off, the tap, the television stand's doors, the shoes by the door
+    for (const id of ['furn-extra', 'furn-living', 'shoes']) {
+      const file = W.L.root.getObjectByName('asset:' + id);
+      if (file) mergeScenery(file, (g) => W.L.track(g));
     }
     W.L.root.traverseVisible((o) => {
       if (o.userData.propId) for (const c of [...o.children]) if (c.visible && /^PROP_/.test(c.name)) own(c, [], true);
@@ -572,6 +579,7 @@ export class Chapter01 implements Layer {
       const mat = m.material as THREE.Material;
       if (this.byHit.has(m) || (!mat.transparent && shown(m) && !m.userData.noRay)) this.rayTargets.push(m);
     });
+    quickRays(this.rayTargets);
   }
 
   private updateFocus(): void {

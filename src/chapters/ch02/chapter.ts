@@ -27,6 +27,7 @@ import { tr, type Tx } from '../../game/text';
 import type { EvidenceDef, InteractKind, Interactable, InventoryItem } from '../../game/types';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
+import { quickRays } from '../../game/quickRay';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS } from '../ch01/data';
 import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
@@ -888,6 +889,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
         const mat = m.material as THREE.Material;
         if (this.byHit.has(m) || (!mat.transparent && !m.userData.noRay)) list.push(m);
       });
+      quickRays(list);
       this.rayTargets[z.id] = list;
     }
   }

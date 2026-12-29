@@ -66,20 +66,26 @@ export const STATION_SIGHT: SightRule = {
     const aside = Math.abs(e.x) > 5.6; // well inside, clear of its doorway
     if (e.z < -0.6) return e.y < 3.5 ? 'yard' : null;
     if (e.z < 0.5) return null; // in the doorway
-    if (Math.abs(e.x) < 2.7 && e.z > 9.2 && e.z < 17.4) return null; // the stairs and the foot of them
+    // the stairs and the foot of them; from the lower half of them no line reaches the front glass (2026-12-29, measured)
+    if (Math.abs(e.x) < 2.7 && e.z > 9.2 && e.z < 17.4) return e.y < 4.8 ? 'stairs' : null;
     if (e.y < 3) return aside ? 'room' : 'lobby';
     if (e.y <= 5.7) return null;
-    return Math.abs(e.x) > 6.2 ? 'upRoom' : 'up'; // clear of the rail, the lobby is no longer seen
+    if (Math.abs(e.x) > 6.2) return 'upRoom'; // clear of the rail, the lobby is no longer seen
+    // the yard's cars show over the rail and through the front glass, but not from the far sides of the landing nor from
+    // the back of it (2026-12-29, measured: they were 44 draws nobody saw)
+    return Math.abs(e.x) > 5.4 || (Math.abs(e.x) > 4.1 && e.z > 14.1) ? 'upSide' : 'up';
   },
   hidden(part, b) {
     const beside = b.min.x > 4.2 || b.max.x < -4.2;
     const outside = b.max.z < -0.2 && (b.min.x > 4.5 || b.max.x < -4.5 || b.max.y < 0.2); // a lamp shows through two doors
     const up = b.min.y > 4.9 && b.min.z > 0.2;
     const down = b.max.y < 4.95 && b.min.z > 0.2;
+    if (part === 'stairs') return b.max.z < -0.2;
     if (part === 'room') return up || outside;
     if (part === 'upRoom') return b.max.z < -0.2 || b.max.y < 4.95;
     if (part === 'lobby') return up && beside && b.max.y < 6.9;
-    if (part === 'up') return down && (b.min.x > 7.5 || b.max.x < -7.5); // down over the rail, through a lobby door
+    if (part === 'upSide' && b.max.z < -0.2) return true;
+    if (part === 'up' || part === 'upSide') return down && (b.min.x > 7.5 || b.max.x < -7.5); // down over the rail, through a lobby door
     return (up || down) && beside; // the yard
   },
 };

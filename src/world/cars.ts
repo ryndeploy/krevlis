@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LevelBuilder } from '../game/level';
-import { mergeScenery } from '../game/mergeLevel';
+import { mergeDecals, mergeScenery } from '../game/mergeLevel';
 import { canvasTex } from './kit';
 import { muckTex, treadTex } from './grime';
 import { SnowCaps } from './snowCap';
@@ -216,6 +216,8 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   const tyre = L.mat({ map: tread, color: 0xb8b8b8, roughness: 0.95 });
   const rim = L.mat({ color: 0x8a8d90, roughness: 0.35, metalness: 0.8 });
   const snowMat = L.mat({ color: 0xc4c9c8, roughness: 1 });
+  /** What lies flat on both flanks: the lettering, and the muck over it. */
+  const flanks: THREE.Mesh[] = [];
   const add = (m: THREE.Mesh) => {
     g.add(m);
     return m;
@@ -291,6 +293,7 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
       m.rotation.y = (sx * Math.PI) / 2;
       m.userData.noRay = true;
       g.add(m);
+      flanks.push(m);
     }
     // snow lying on the roof (round the light bar), and along the sloping bonnet and boot, tilted to lie on them
     box([-0.6, 1.455, -0.28], [0.6, 1.49, -0.02], snowMat);
@@ -317,7 +320,7 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     };
     along(-2.15, 0.875, -1.25, 0.945, 4);
     along(1.62, 0.965, 2.2, 0.935, 3);
-    caps.mesh(L, snowMat, g);
+    delete caps.mesh(L, snowMat, g).userData.noRay; // it lies on the roof, which stops a ray anyway: one mesh with it
   }
 
   const bar: THREE.PointLight[] = [];
@@ -332,6 +335,7 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
       decal.rotation.y = (sx * Math.PI) / 2;
       decal.userData.noRay = true;
       g.add(decal);
+      flanks.unshift(decal); // under the muck: drawn before it
     }
     // the light bar: a dark base, red lens on the left, blue on the right, a white take-down light between
     box([-0.66, 1.46, 0.0], [0.66, 1.52, 0.3], trim);
@@ -355,6 +359,7 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   // (2026-12-26, less lag) the car's own parts, one mesh per material: 47 draw calls a car were 14. The car itself stays
   // a thing of its own: it drives, stands and is used as before
   mergeScenery(g, (d) => L.track(d));
+  mergeDecals(flanks, (d) => L.track(d)); // the two sides of the car: one is always out of sight behind the other
   g.userData.paint = paint;
   return { g, bar };
 }

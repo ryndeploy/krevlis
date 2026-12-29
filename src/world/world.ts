@@ -753,6 +753,7 @@ function roadTex(L: LevelBuilder): THREE.CanvasTexture {
   });
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(1, 260 / ROAD_REPEAT);
+  t.userData.live = true; // it runs under the car: its repeat is not to be worked into a mesh (mergeLevel)
   return t;
 }
 
