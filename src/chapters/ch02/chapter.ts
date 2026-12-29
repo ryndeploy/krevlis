@@ -30,6 +30,8 @@ import { hideProgress, showProgress } from '../../game/loadProgress';
 import { quickRays } from '../../game/quickRay';
 import { warmUp } from '../../game/warmUp';
 import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS } from '../ch01/data';
+import type { Quality } from '../../systems/settings';
+import { DOOR_NOTE } from './act06/data';
 import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
 import { buildTenementZone, type TenementZoneOpts } from '../../world/tenement/zone';
 import SERGEANT_02 from '../../assets/voice/sergeant_02.mp3';
@@ -153,7 +155,7 @@ export interface Act {
   recordSheet?(): HTMLElement | null;
 }
 
-type ActFactory = (st: GameState) => Promise<Act>;
+type ActFactory = (st: GameState, quality: Quality) => Promise<Act>;
 
 /** The ACTs built so far, by number. */
 const ACTS: Record<number, ActFactory> = {
@@ -162,6 +164,7 @@ const ACTS: Record<number, ActFactory> = {
   3: async (st) => new (await import('./act03/act03')).Act03(st),
   4: async (st) => new (await import('./act04/act04')).Act04(st),
   5: async (st) => new (await import('./act05/act05')).Act05(st),
+  6: async (st, q) => (await import('./act06/act06')).Act06.make(st, q),
 };
 
 const RAY_FAR = 2.4;
@@ -249,10 +252,15 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.st.ch02.act = 5;
       this.st.ch02.step = '';
     }
+    // and when ACT 05 did: he goes into 307, it is ACT 06
+    if (this.st.ch02.act === 5 && this.st.ch02.step === 'done') {
+      this.st.ch02.act = 6;
+      this.st.ch02.step = '';
+    }
     const make = ACTS[this.st.ch02.act] ?? ACTS[1];
     if (!ACTS[this.st.ch02.act]) console.error(`[ch02] no ACT ${this.st.ch02.act}; ACT 01 runs instead`);
-    this.act = await make(this.st);
     const quality = this.cctv.getQuality();
+    this.act = await make(this.st, quality);
     this.world = buildWorld(quality, (scene, q) => buildTenementZone(scene, q, this.act.building).zone, placesOf(this.st.ch02.act), !!this.act.building.day);
 
     const r = this.cctv.renderer;
@@ -283,6 +291,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     for (const z of Object.values(this.world.zones)) z.L.root.visible = true;
     this.body = await PlayerBody.create(this.player, this.world.scene, this.world.flashlight);
     if (this.body) this.body.onBeam = () => audio.flashOn();
+    this.world.zones.building.flat?.mirrorOf(this.body, this.world.flashlight);
     // the story only goes on from here: what lies behind it is not made ready, nor kept on the graphics card
     const first = this.act.spawn();
     this.cold = behind(first.zone, this.st.ch02.act);
@@ -522,12 +531,13 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.byHit.clear();
     this.focused = null;
     this.hud.setPrompt(null);
-    const next = await make(this.st);
+    const next = await make(this.st, this.cctv.getQuality());
+    if (this.disposed) return;
     // the sawmill is not in the world while he is at the station: put up now, in the dark of the drive
     const far = next.spawn().zone === 'sawmill' && !this.world.sawmillDoors.length;
     if (far) await this.world.addSawmill();
-    // back at the tenement by day: it and its street are put up anew
-    const day = !!next.building.day && !this.act.building.day;
+    // back at the tenement by day, or 307 now open in it: it and its street are put up anew
+    const day = !!next.building.day && (!this.act.building.day || !!next.building.flat);
     if (day) this.world.newDay((scene, q) => buildTenementZone(scene, q, next.building).zone);
     if (this.disposed) return;
     // the new ACT takes over only here: the frames drawn while the sawmill goes up must not reach one not set up yet
@@ -541,7 +551,8 @@ export class Chapter02Shell implements Layer, ChapterHost {
     // next ACT starts in the same place; only a different zone moves him
     const at = this.act.spawn();
     const back = this.cold.includes(at.zone); // an ACT that goes back to an earlier place: made ready again
-    if (at.zone !== this.zoneId) this.enter(at);
+    if (day || at.zone !== this.zoneId) this.enter(at);
+    this.world.zones.building.flat?.mirrorOf(this.body, this.world.flashlight);
     for (const id of day ? STAGES[0] : far || back ? [at.zone] : []) {
       await warmUp(this.world.scene, this.cctv.renderer, this.player.camera, this.world, id);
       if (this.disposed) return;
@@ -1008,7 +1019,12 @@ export class Chapter02Shell implements Layer, ChapterHost {
       photo: (id) => this.st.photos[id],
       evidenceAt: (id) => this.st.evidenceAt[id] ?? LOG[id]?.time,
       related: () => [],
-      log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
+      // both doors heard from 306 (ACT 06): the line on the door upstairs is written over
+      log: () =>
+        this.st.log
+          .map((id) => LOG[id])
+          .filter(Boolean)
+          .map((l) => (l.id === 'witness4' && this.st.ch02.flags['a06.sound'] ? { ...l, text: DOOR_NOTE } : l)),
       radio: () => [],
       objective: () => this.act.objective(),
       completed: () => this.act.completed(),

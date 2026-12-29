@@ -1,12 +1,12 @@
 import { h, input, type Layer } from '../../core/stage';
 import { applyI18n, t, type StringKey } from '../../i18n';
 import { audio } from '../../systems/audio';
-import { settings } from '../../systems/settings';
+import { keyLabel, settings } from '../../systems/settings';
 import { keyboardMap } from './keyboardMap';
 
 /**
  * Investigation briefing shown after the opening of a new game:
- * controls, how to investigate, the core rule about faces, endings/saves.
+ * controls, the two kinds of evidence, how to investigate, the core rule about faces, endings/saves.
  * Resolves when the player presses "Begin investigation".
  */
 export class BriefingScene implements Layer {
@@ -20,9 +20,9 @@ export class BriefingScene implements Layer {
   private done = false;
 
   constructor(private stage: HTMLElement) {
-    this.pages = [this.controlsPage(), this.textPage('2', 'brief.p2.title', null, ['brief.p2.l1', 'brief.p2.esc', 'brief.p2.l2', 'brief.p2.l3']),
-      this.textPage('3', 'brief.p3.title', 'brief.p3.lead', ['brief.p3.l1', 'brief.p3.l2', 'brief.p3.l3'], true),
-      this.textPage('4', 'brief.p4.title', null, ['brief.p4.l1', 'brief.p4.l2', 'brief.p4.l3'])];
+    this.pages = [this.controlsPage(), this.evidencePage(), this.textPage('3', 'brief.p2.title', null, ['brief.p2.l1', 'brief.p2.esc', 'brief.p2.l2', 'brief.p2.l3']),
+      this.textPage('4', 'brief.p3.title', 'brief.p3.lead', ['brief.p3.l1', 'brief.p3.l2', 'brief.p3.l3'], true),
+      this.textPage('5', 'brief.p4.title', null, ['brief.p4.l1', 'brief.p4.l2', 'brief.p4.l3'])];
     this.prevBtn = h('button', { class: 'brief-btn', type: 'button', i18n: 'brief.prev' });
     this.nextBtn = h('button', { class: 'brief-btn brief-btn--primary', type: 'button' });
     this.prevBtn.addEventListener('click', () => this.go(this.index - 1));
@@ -50,6 +50,9 @@ export class BriefingScene implements Layer {
 
   play(): Promise<void> {
     applyI18n(this.root);
+    // the case file's key, as the player has it set
+    const file = this.root.querySelector('[data-i18n="brief.ev.file"]')!;
+    file.textContent = t('brief.ev.file').replace('{key}', keyLabel(settings.get().controls.keys.caseBoard));
     this.stage.append(this.root);
     input.push(this);
     this.go(0, false);
@@ -61,7 +64,7 @@ export class BriefingScene implements Layer {
 
   private page(no: string, title: StringKey, body: (HTMLElement | null)[]): HTMLElement {
     return h('section', { class: 'brief-page' }, [
-      h('div', { class: 'brief-no', text: `0${no} / 04` }),
+      h('div', { class: 'brief-no', text: `0${no} / 05` }),
       h('h2', { class: 'brief-title', i18n: title }),
       ...body,
     ]);
@@ -78,6 +81,27 @@ export class BriefingScene implements Layer {
     const page = this.page('1', 'brief.p1.title', [h('p', { class: 'brief-lead', i18n: 'brief.p1.lead' }), keyboardMap(keys), notes]);
     page.classList.add('brief-page--keys');
     return page;
+  }
+
+  /** The two kinds of evidence, side by side as the case file shows them (caseFile.ts), and the key that opens it. */
+  private evidencePage(): HTMLElement {
+    const kind = (opt: boolean, name: StringKey, count: string, fill: number, tag: StringKey, line: StringKey) =>
+      h('div', { class: 'brief-ev' }, [
+        h('div', { class: `case-sec is-active${opt ? ' case-sec--opt' : ''}` }, [
+          h('span', { i18n: name }),
+          h('b', { text: count }),
+          h('div', { class: 'case-bar' }, [h('div', { class: 'case-bar-fill', style: { width: `${fill * 100}%` } })]),
+        ]),
+        h('strong', { i18n: tag }),
+        h('p', { i18n: line }),
+      ]);
+    return this.page('2', 'brief.ev.title', [
+      h('div', { class: 'brief-evs' }, [
+        kind(false, 'case.req', '3 / 5', 3 / 5, 'brief.ev.reqTag', 'brief.ev.req'),
+        kind(true, 'case.opt', '4 / 10', 4 / 10, 'brief.ev.optTag', 'brief.ev.opt'),
+      ]),
+      h('p', { class: 'brief-ev-file', i18n: 'brief.ev.file' }),
+    ]);
   }
 
   private textPage(no: string, title: StringKey, lead: StringKey | null, lines: StringKey[], warn = false): HTMLElement {

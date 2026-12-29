@@ -72,10 +72,26 @@ export interface Ch01Scene {
   animate: ((dt: number) => void)[];
   /** The view out of the bedroom window; follows the game clock (see outside.ts). */
   outside: Outside;
+  /** What a hand or the power changes in 307 when CHAPTER 02 goes back to it (`after`, see world/tenement/flat307.ts). */
+  parts: FlatParts;
   dispose(): void;
 }
 
-export function buildCh01(quality: Quality): Ch01Scene {
+export interface FlatParts {
+  /** The front door: turned about its hinge. */
+  leaf: THREE.Group;
+  /** The breaker panel's main: its handle (down: the way it is built) and the flag that shows it tripped. */
+  main: THREE.Mesh;
+  trip: THREE.Mesh;
+  /** The glass of every ceiling and wall fitting. */
+  glass: THREE.MeshStandardMaterial[];
+}
+
+/**
+ * `after`: the flat as CHAPTER 02 finds it at noon the next day, put up inside the tenement (its own corridor stands
+ * there, so none is built here). The body, what was taken as evidence and the police markers are gone; the blood is not.
+ */
+export function buildCh01(quality: Quality, after = false): Ch01Scene {
   const L = new LevelBuilder();
   L.castShadows = quality !== 'low';
   const scene = new THREE.Scene();
@@ -303,6 +319,13 @@ export function buildCh01(quality: Quality): Ch01Scene {
   anchors.blood_hall = L.proxy([0.93, 0.25, 4.55], [0.2, 0.45, 0.6]);
 
   // ---------------------------------------------------------------- apartment shell
+  // the tenement's corridor wall is thinner here than CHAPTER 01's and lies 7 cm further in: what ends at the corridor ends in it
+  if (after) {
+    L.root.clear();
+    L.colliders.length = L.surfaces.length = animate.length = 0;
+  }
+  const WE = after ? -1.17 : -1.1;
+  const SET = after ? -0.07 : 0;
   // (AH, the flat's ceiling height, is set with the corridor above)
   L.plane(-8.2, -3, -1.1, 7, 0, wood);
   L.plane(-8.2, -3, -1.1, 7, AH, L.mat({ map: P.plainPaint(L, '#6b6a62', 11, 4, 4), roughness: 1 }), true);
@@ -311,7 +334,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.box([-8.2, 0, 1.0], [-6.0, 0.012, 3.6], bathFloor, { shadow: false });
   L.surfaces.unshift({ minX: -8.2, maxX: -6.0, minZ: 1.0, maxZ: 3.6, surface: 'tile' });
 
-  L.wall(-8.2, 7, -1.1, 7, AH, paper);
+  L.wall(-8.2, 7, WE, 7, AH, paper);
   L.wall(-8.2, -3, -8.2, 7, AH, paper);
   L.wall(-1.1, -3, -1.1, -1, AH, paper);
   // north wall with the bedroom window opening (x -6.6 … -5.2, y 0.9 … 2.1)
@@ -381,7 +404,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // and over the front door (door top 2.1 up to the ceiling), else the bare corridor wall shows from inside
   L.box([-1.2, 2.1, APT_DOOR_Z[0]], [-1.18, AH, APT_DOOR_Z[1]], paper, { shadow: false });
   // bedroom divider (doorway x -3.4 … -2.5)
-  L.wallWithGaps('x', 1.0, -8.2, -1.1, [[-3.4, -2.5]], AH, 2.05, paper);
+  L.wallWithGaps('x', 1.0, -8.2, WE, [[-3.4, -2.5]], AH, 2.05, paper);
   // bathroom
   L.wallWithGaps('z', -6.0, 1.0, 3.6, [[2.5, 3.3]], AH, 2.05, paper);
   // runs on to the bathroom wall's outer face (x -5.93): ending at -6.0 left a 7 cm notch in the outside corner
@@ -405,15 +428,16 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // the frame of 307's front door: lining and both casings (the bedroom's and the bathroom's stay as they are, 룡)
   {
     const [z0, z1] = APT_DOOR_Z;
+    const STOP = after ? -0.043 : 0; // against the leaf, which shuts there
     doorFrame([
-      [[-1.2, 0, z0], [-1.0, 2.1, z0 + 0.03]],
-      [[-1.2, 0, z1 - 0.03], [-1.0, 2.1, z1]],
-      [[-1.2, 2.07, z0 + 0.03], [-1.0, 2.1, z1 - 0.03]],
+      [[-1.2, 0, z0], [-1.0 + SET, 2.1, z0 + 0.03]],
+      [[-1.2, 0, z1 - 0.03], [-1.0 + SET, 2.1, z1]],
+      [[-1.2, 2.07, z0 + 0.03], [-1.0 + SET, 2.1, z1 - 0.03]],
       // the stop the leaf shuts against, on the lock side and over it
-      [[-1.075, 0, z1 - 0.045], [-1.055, 2.07, z1 - 0.03]],
-      [[-1.075, 2.055, z0 + 0.03], [-1.055, 2.07, z1 - 0.045]],
+      [[-1.075 + STOP, 0, z1 - 0.045], [-1.055 + STOP, 2.07, z1 - 0.03]],
+      [[-1.075 + STOP, 2.055, z0 + 0.03], [-1.055 + STOP, 2.07, z1 - 0.045]],
       ...casingZ(-1.245, -1.18, z0, z1, 2.1),
-      ...casingZ(-1.04, -0.975, z0, z1, 2.1),
+      ...casingZ(-1.04 + SET, -0.975 + SET, z0, z1, 2.1),
     ]);
   }
 
@@ -423,8 +447,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
   // deadbolt) faces north. The corridor is 2.2 m wide;
   // the leaf takes 0.94 m of it.
   // Leaf frame: local x 0 (hinge) .. -0.94 (free edge), local +z = outer face (the corridor side when shut).
+  const leaf = new THREE.Group();
   {
-    const leaf = new THREE.Group();
     L.box([-0.94, 0.01, -0.025], [0, 2.06, 0.025], doorMat, { parent: leaf });
     // outer face: lever handle, number plate, keyed deadbolt above the lever
     L.box([-0.9, 0.98, 0.025], [-0.8, 1.02, 0.06], metal, { parent: leaf });
@@ -450,19 +474,29 @@ export function buildCh01(quality: Quality): Ch01Scene {
       k.position.set(0.004, y, 0.022);
       leaf.add(k);
     }
-    leaf.position.set(-0.978, 0, APT_DOOR_Z[0] + 0.03); // on the frame's corridor face
+    leaf.position.set(after ? -1.07 : -0.978, 0, APT_DOOR_Z[0] + 0.03); // on the frame's corridor face
     leaf.rotation.y = Math.PI + 0.12; // a little past square to the wall
     L.root.add(leaf);
-    L.colliders.push({ minX: -1.1, maxX: -0.02, minZ: 2.36, maxZ: 2.56 });
+    if (!after) L.colliders.push({ minX: -1.1, maxX: -0.02, minZ: 2.36, maxZ: 2.56 });
     // the cut chain guard, on the leaf's inner face by the lock edge: the slide rail screwed to the door,
     // and the chain hanging from it, cut short. It moves with the leaf (all in leaf space).
     const chainMat = metal;
     L.box([-0.86, 1.44, -0.034], [-0.72, 1.47, -0.025], chainMat, { parent: leaf, shadow: false }); // rail
-    L.box([-0.75, 1.435, -0.04], [-0.73, 1.475, -0.034], chainMat, { parent: leaf, shadow: false }); // slide knob
+    const KNOB = after ? -0.845 : -0.74; // later: at the lock end of the rail, as the cut chain is left out of the way
+    L.box([KNOB - 0.01, 1.435, -0.04], [KNOB + 0.01, 1.475, -0.034], chainMat, { parent: leaf, shadow: false }); // slide knob
+    if (after) {
+      // the hole the chain's end goes in by, at the rail's hinge end, and the slot it slides along
+      const slot = L.mat({ color: 0x0b0b0b, roughness: 0.9 });
+      L.box([-0.85, 1.4525, -0.0345], [-0.735, 1.4575, -0.0338], slot, { parent: leaf, shadow: false });
+      const hole = new THREE.Mesh(L.track(new THREE.CircleGeometry(0.0075, 20)), slot);
+      hole.position.set(-0.735, 1.455, -0.0347);
+      hole.rotation.y = Math.PI;
+      leaf.add(hole);
+    }
     const link = L.track(new THREE.TorusGeometry(0.012, 0.0025, 6, 10));
     for (let i = 0; i < 5; i++) {
       const m = new THREE.Mesh(link, chainMat);
-      m.position.set(-0.74, 1.425 - i * 0.021, -0.045);
+      m.position.set(KNOB, 1.425 - i * 0.021, -0.045);
       m.rotation.set(0, i % 2 ? Math.PI / 2 : 0, 0);
       leaf.add(m);
     }
@@ -505,7 +539,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   const phone = P.makePhone(L);
   phone.position.set(-2.92, 0.425, 5.62);
   phone.rotation.y = 0.5;
-  L.root.add(phone);
+  if (!after) L.root.add(phone);
   anchors.phone = L.proxy([-2.92, 0.47, 5.62], [0.3, 0.12, 0.3]);
   // dining table, two chairs, two cups
   tagNew(L, 'kitchen', () => {
@@ -605,7 +639,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     const camPos = new THREE.Vector3();
     const camDir = new THREE.Vector3();
     let near = false;
-    w.onBeforeRender = (_r, _s, camera) => {
+    if (!after) w.onBeforeRender = (_r, _s, camera) => {
       w.getWorldPosition(words);
       words.y = 1.6;
       camera.getWorldPosition(camPos);
@@ -635,13 +669,13 @@ export function buildCh01(quality: Quality): Ch01Scene {
     sheet.rotation.y = 0.08;
     sheet.castShadow = L.castShadows;
     sheet.receiveShadow = true;
-    L.root.add(sheet);
+    if (!after) L.root.add(sheet);
     const pool = new THREE.Mesh(L.track(new THREE.PlaneGeometry(0.9, 0.8)), L.mat({ map: P.poolTex(L), transparent: true, roughness: 0.2, depthWrite: false }));
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(-2.65, 0.003, 3.12);
     L.root.add(pool);
     const bodyCol = { minX: -4.5, maxX: -2.65, minZ: 2.78, maxZ: 3.5 };
-    L.colliders.push(bodyCol);
+    if (!after) L.colliders.push(bodyCol);
     // code-built stand-ins, hidden once victim_body.glb loads
     tagFallback('body', sheet, bodyCol);
     tagFallback('body', pool);
@@ -654,14 +688,14 @@ export function buildCh01(quality: Quality): Ch01Scene {
     id.position.set(-2.12, 0.006, 2.32);
     id.rotation.y = 0.7;
     id.scale.setScalar(1.7);
-    L.root.add(id);
+    if (!after) L.root.add(id);
     anchors.idcard = L.proxy([-2.12, 0.08, 2.32], [0.36, 0.16, 0.36]);
     const marks: [number, number, number][] = [
       [1, -2.35, 2.62],
       [2, -2.9, 3.7],
       [3, -3.05, 5.05],
     ];
-    for (const [n, x, z] of marks) {
+    for (const [n, x, z] of after ? [] : marks) {
       const m = P.makeMarker(L, n);
       m.position.set(x, 0.045, z);
       m.rotation.y = n;
@@ -718,7 +752,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   const rec = P.makeRecorder(L);
   rec.position.set(-7.83, 0.537, -1);
   rec.rotation.y = 0.3;
-  L.root.add(rec);
+  if (!after) L.root.add(rec);
   anchors.recorder = L.proxy([-7.83, 0.6, -1], [0.3, 0.16, 0.3]);
   // spare flashlight batteries (code-built placeholder packs, one cell's worth each): one on the nightstand beside the recorder,
   // one on the corridor floor against the east wall, a few steps from the stairs
@@ -731,8 +765,10 @@ export function buildCh01(quality: Quality): Ch01Scene {
     spares[id] = cell;
     anchors[id] = L.proxy([x, y + 0.05, z], [0.16, 0.1, 0.16]);
   };
-  spare('battery_bed', -7.7, 0.52, -0.9, 1.4);
-  spare('battery_hall', 0.8, 0, 9.3, 0.35);
+  if (!after) {
+    spare('battery_bed', -7.7, 0.52, -0.9, 1.4);
+    spare('battery_hall', 0.8, 0, 9.3, 0.35);
+  }
   // bedside lamp: one group standing on the nightstand; the Blender model PROP_lamp replaces these parts
   const lamp = new THREE.Group();
   lamp.position.set(-7.98, 0.52, -1.14);
@@ -803,14 +839,17 @@ export function buildCh01(quality: Quality): Ch01Scene {
     scene.add(pl);
     lights.push({ light: pl, base: 4.5, tube: m, tubeBase: 1.6, level: 1, unstable, next: 3 + Math.random() * 6, until: 0, dip: 1 });
   };
-  tubeLight(1.5, false);
-  tubeLight(5.5, true);
-  tubeLight(9.5, false);
+  if (!after) {
+    tubeLight(1.5, false);
+    tubeLight(5.5, true);
+    tubeLight(9.5, false);
+  }
 
   // the flat's fittings, all dead: glass is only glass, a bulb only a bulb (greyish, so unlit glass does not
   // read as a lamp in the dark)
   const deadGlass = L.mat({ color: 0x7a766c, roughness: 0.32 });
   const deadBulb = L.mat({ color: 0x6e6b64, roughness: 0.22 });
+  if (after) deadGlass.userData.live = deadBulb.userData.live = true; // they light: never written on the vertices
   // living room: the bare bulb under its ceiling cap
   {
     const bulb = new THREE.Mesh(L.track(new THREE.SphereGeometry(0.05, 12, 8)), deadBulb);
@@ -844,7 +883,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
   L.box([-7.1, AH - 0.075, 4.63], [-6.94, AH - 0.05, 5.87], deadGlass, { shadow: false });
   // living room: a wall light on the south wall, beside the TV corner
   L.box([-2.67, 1.64, 6.915], [-2.53, 1.84, 6.93], metal, { shadow: false });
-  L.box([-2.66, 1.66, 6.85], [-2.54, 1.82, 6.915], deadGlass, { shadow: false });
+  // (its own switch: it stays off when the power is back)
+  L.box([-2.66, 1.66, 6.85], [-2.54, 1.82, 6.915], after ? L.mat({ color: 0x7a766c, roughness: 0.32 }) : deadGlass, { shadow: false });
 
   // wall light switches: one by each doorway and one in the kitchen. They flip, nothing comes on.
   const plateMat = L.mat({ color: 0xd3cec0, roughness: 0.55 });
@@ -869,6 +909,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
   lightSwitch('sw_bath', -5.93, 1.2, 3.46, '+x');
   lightSwitch('sw_kitchen', -6.5, 1.2, 6.93, '-z');
 
+  let main!: THREE.Mesh;
+  let trip!: THREE.Mesh;
   // the breaker panel on the east wall by the TV: grey steel box, door standing ajar; every breaker is up
   // but the main is down (tripped), so nothing in the flat has power
   {
@@ -892,8 +934,8 @@ export function buildCh01(quality: Quality): Ch01Scene {
     }
     // the main breaker, handle down, its trip flag showing
     box([-0.07, 0.07, 0.012], [0.07, 0.16, 0.045], plastic);
-    box([-0.014, 0.077, 0.045], [0.014, 0.103, 0.062], plastic);
-    box([0.035, 0.135, 0.045], [0.058, 0.148, 0.047], L.mat({ color: 0x9b6b2c, roughness: 0.6 }));
+    main = box([-0.014, 0.077, 0.045], [0.014, 0.103, 0.062], plastic);
+    trip = box([0.035, 0.135, 0.045], [0.058, 0.148, 0.047], L.mat({ color: 0x9b6b2c, roughness: 0.6 }));
     // the door, hinged on its south edge, standing open about 55 degrees toward the coat hook, so the breakers
     // face anyone coming from the living room
     const door = new THREE.Group();
@@ -933,7 +975,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   mirror.hidden.push(noah); // "only me in it" (data.ts, OBSERVATIONS.mirror)
 
   // ---------------------------------------------------------------- inspect models
-  const models: Record<string, THREE.Object3D> = {
+  const models: Record<string, THREE.Object3D> = after ? {} : {
     idcard: P.makeIdCard(L, true),
     phone: P.makePhone(L),
     photo: P.makePhoto(L),
@@ -944,7 +986,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
   fridge.setPower(false);
 
   // the street beyond the bedroom window (final coordinates, left alone by the widening)
-  const outside = buildOutside(scene, L);
+  const outside = buildOutside(after ? L.root : scene, L);
   animate.push(outside.update);
 
   // the flat is 2 m wider than it was first laid out: move / stretch everything west of the split line
@@ -977,6 +1019,7 @@ export function buildCh01(quality: Quality): Ch01Scene {
     spares,
     animate,
     outside,
+    parts: { leaf, main, trip, glass: [deadGlass, deadBulb] },
     dispose() {
       mirror.dispose();
       L.dispose();

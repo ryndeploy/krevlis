@@ -70,6 +70,8 @@ export interface BathMirror {
   onlyHere: THREE.Object3D | null;
   /** The level: its meshes outside MIRROR_SEES are found once, on the first look, and skipped. */
   level: THREE.Object3D | null;
+  /** How far up the flat stands (CHAPTER 02: on the tenement's third floor). */
+  lift: number;
   dispose(): void;
 }
 
@@ -121,6 +123,7 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     hidden: [],
     onlyHere: null,
     level: null,
+    lift: 0,
     dispose() {
       geo.dispose();
       mesh.dispose();
@@ -136,8 +139,9 @@ export function makeBathMirror(w: number, h: number): BathMirror {
     const was = body?.visible ?? false;
     if (self.level) {
       const box = new THREE.Box3();
+      const sees = MIRROR_SEES.clone().translate(new THREE.Vector3(0, self.lift, 0));
       self.level.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && o !== mesh && !o.children.length && !box.setFromObject(o).intersectsBox(MIRROR_SEES)) self.hidden.push(o);
+        if ((o as THREE.Mesh).isMesh && o !== mesh && !o.children.length && !box.setFromObject(o).intersectsBox(sees)) self.hidden.push(o);
       });
       self.level = null;
     }

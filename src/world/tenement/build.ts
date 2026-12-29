@@ -408,6 +408,8 @@ export function buildTenement(opts: {
   basement?: boolean;
   /** The unit whose door opens on its chain. */
   ajar?: string;
+  /** 307 stands behind its door (flat307.ts), with a door of its own: neither the door nor the dark behind it is built. */
+  flat?: boolean;
 }): TenementBuild {
   const liftsOut = opts.liftsOut ?? true;
   const L = new LevelBuilder();
@@ -835,6 +837,7 @@ export function buildTenement(opts: {
     return { set, book, peep };
   };
 
+  const y0 = (f: FloorId) => LEVELS[f] + 0.002;
   // ---- one wall run along a room side, with its openings
   const wallRun = (f: FloorId, e: Edge, cuts: Cut[], upper: THREE.Material, lower: THREE.Material, floorMat: THREE.Material) => {
     const n0 = e.p;
@@ -862,7 +865,8 @@ export function buildTenement(opts: {
         face(dh, WALL_H, a, b, false);
         const room = PLAN[f].rooms.find((r) => r.id === cut.door!.id.slice(1));
         const label = plateFor(f, cut.door, room);
-        makeDoor({ f, door: cut.door, n0, n1, walk: (-e.s as 1 | -1), floorMat, plate: label });
+        if (opts.flat && label === '307') flat(f, n1, a, n0, b, y0(f), floorMat, 1.2);
+        else makeDoor({ f, door: cut.door, n0, n1, walk: (-e.s as 1 | -1), floorMat, plate: label });
       } else if (cut.kind === 'win') {
         face(0, SILL, a, b, true);
         face(HEAD, WALL_H, a, b, false);
@@ -974,6 +978,8 @@ export function buildTenement(opts: {
       flat(f, r.x0, r.z0, r.x1, r.z1, y + CEIL[r.kind], b1 ? M.b1Ceil : M.ceil, 2.5, true);
       for (const e of roomEdges(r)) {
         e.d = edgeDepth(e, P.rooms);
+        // the flat's wallpaper lies over the wall's far face: a thinner wall, or it is buried in it
+        if (opts.flat && f === '3F' && r.id === 'W' && e.o === 'x' && e.s < 0) e.d = 0.08;
         const cuts: Cut[] = [];
         // open where another walked room carries on beyond this side
         for (const q of walk) {

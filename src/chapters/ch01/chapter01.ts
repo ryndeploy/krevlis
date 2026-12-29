@@ -2236,13 +2236,14 @@ export class Chapter01 implements Layer {
     audio.step('concrete', 0.7);
     await this.wait(1400);
     const pr = this.progress();
+    const missed = pr.optional.total - pr.optional.have;
     this.endRoot = h('div', { class: 'ch-end' }, [
       h('div', { class: 'ch-end-label', i18n: 'end.label' }),
       h('div', { class: 'ch-end-title', i18n: 'chapter.ch01' }),
       h('div', { class: 'ch-end-rule' }),
       h('div', { class: 'ch-end-stats' }, [
         h('div', {}, [h('span', { i18n: 'end.required' }), h('b', { text: `${pr.required.have} / ${pr.required.total}` })]),
-        h('div', {}, [h('span', { i18n: 'end.optional' }), h('b', { text: `${pr.optional.have} / ${pr.optional.total}` })]),
+        h('div', {}, [h('span', { i18n: 'end.missed' }), h('b', { text: missed ? t('end.missedN').replace('{n}', String(missed)) : t('end.missedNone') })]),
         h('div', {}, [h('span', { i18n: 'end.time' }), h('b', { text: formatPlayTime(this.playTime) })]),
       ]),
       ...(__DEMO__ ? demoEndNodes() : [h('div', { class: 'ch-end-next', i18n: this.onNext ? 'end.nextPlay' : 'end.next' })]),

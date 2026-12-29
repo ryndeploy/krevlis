@@ -26,7 +26,7 @@ export interface RelatedRef {
 export interface CaseSource {
   /** Secured evidence, once each: required first, then optional, each in the order it was secured. */
   evidence(): EvidenceDef[];
-  /** Every piece of evidence the chapter has (secured or not), for the two counts and the unsecured rows. */
+  /** Every piece of evidence the chapter has so far (secured or not), for the required count and its unsecured rows. */
   allEvidence(): EvidenceDef[];
   evidenceTotal: number;
   photo(id: string): string | undefined;
@@ -59,6 +59,8 @@ const TABS: { id: CaseTab; label: StringKey }[] = [
 export class CaseFile extends Panel {
   private tab: CaseTab;
   private index = 0;
+  /** Which section of the evidence is open: the reference (optional) one, or the required one. */
+  private optional = false;
   private tabsEl: HTMLElement;
   private content: HTMLElement;
   private items: HTMLElement[] = [];
@@ -117,49 +119,65 @@ export class CaseFile extends Panel {
 
   // ---------------------------------------------------------------- EVIDENCE
 
+  /** The secured evidence as the lists show it: the required in the chapter's order, then the reference as it was found. */
+  private found(): EvidenceDef[] {
+    const got = this.src.evidence();
+    return [...this.src.allEvidence().filter((d) => d.required && got.includes(d)), ...got.filter((d) => !d.required)];
+  }
+
   private renderEvidence(): void {
-    // Two counts, required and optional, read from the saved evidence ids only (2026-12-15, user spec). Optional
-    // evidence never blocks progress; its row says so. Unsecured rows show the number and "not secured", not the
-    // name: the name would tell the player what to look for.
-    const list = this.src.evidence();
-    const all = this.src.allEvidence();
-    const got = new Set(list.map((e) => e.id));
-    const groups = [
-      { req: true, label: t('case.req'), defs: all.filter((d) => d.required) },
-      { req: false, label: t('case.opt'), defs: all.filter((d) => !d.required) },
-    ];
-    const progress = h(
-      'div',
-      { class: 'case-counts' },
-      groups.map((g) => {
-        const have = g.defs.filter((d) => got.has(d.id)).length;
-        const full = have >= g.defs.length;
-        return h('div', { class: `case-progress${g.req ? '' : ' case-progress--opt'}`, 'data-full': full ? '1' : null }, [
-          h('span', { text: g.label }),
-          h('span', { class: 'case-progress-n', text: `${have} / ${g.defs.length}` }),
-          h('div', { class: 'case-bar' }, [h('div', { class: 'case-bar-fill', style: { width: `${(have / Math.max(1, g.defs.length)) * 100}%` } })]),
-        ]);
-      }),
-    );
-    const detail = h('div', { class: 'case-detail' });
-    const col = h('div', { class: 'case-list' });
-    // the focusable rows (this.items) follow evidence() one for one; the unsecured rows sit between them
-    const at = new Map(list.map((e, i) => [e.id, i]));
+    // Two sections (2026-12-30, user choice). Required: every piece of the ACTs so far, the unsecured ones by number
+    // only (the name would tell the player what to look for). Reference: the optional finds, counted the same way, but
+    // only those found have a row.
+    const list = this.found();
+    const req = this.src.allEvidence().filter((d) => d.required);
+    // the focusable rows (this.items) follow found() one for one, over both sections: ↓ past the last required one goes on into the reference
     this.items = list.map((ev, i) => this.row(ev, i));
-    for (const g of groups) {
-      col.append(h('div', { class: `case-group${g.req ? '' : ' case-group--opt'}` }, [h('span', { text: g.label }), g.req ? null : h('small', { text: t('case.optNote') })]));
-      for (const d of g.defs) {
+    const at = new Map(list.map((e, i) => [e.id, i]));
+    const reqHave = req.filter((d) => at.has(d.id)).length;
+    const optHave = list.filter((d) => !d.required).length;
+    const optAll = this.src.allEvidence().length - req.length;
+    const sec = (opt: boolean, label: string, have: number, total: number) => {
+      const el = h('button', { class: `case-sec${opt ? ' case-sec--opt' : ''}${opt === this.optional ? ' is-active' : ''}`, type: 'button', 'aria-pressed': String(opt === this.optional) }, [
+        h('span', { text: label }),
+        h('b', { text: `${have} / ${total}` }),
+        h('div', { class: 'case-bar' }, [h('div', { class: 'case-bar-fill', style: { width: `${(have / Math.max(1, total)) * 100}%` } })]),
+      ]);
+      if (have >= total) el.dataset.full = '1';
+      el.addEventListener('click', () => {
+        if (opt === this.optional) return;
+        audio.move();
+        this.showSection(opt);
+      });
+      return el;
+    };
+    const secs = h('div', { class: 'case-secs' }, [
+      sec(false, t('case.req'), reqHave, req.length),
+      sec(true, t('case.opt'), optHave, optAll),
+    ]);
+    const col = h('div', { class: 'case-list' });
+    if (this.optional) {
+      col.append(h('p', { class: 'case-note', text: t('case.optNote') }));
+      list.forEach((d, i) => !d.required && col.append(this.items[i]));
+    } else
+      for (const d of req) {
         const i = at.get(d.id);
         col.append(i !== undefined ? this.items[i] : h('div', { class: 'case-item is-missing', 'aria-disabled': 'true' }, [h('span', { class: 'case-no', text: d.no }), h('span', { class: 'case-name', text: t('case.missing') })]));
       }
-    }
-    if (list.length === 0) {
-      this.content.replaceChildren(progress, h('div', { class: 'case-split' }, [col, h('div', { class: 'case-detail' }, [h('p', { class: 'panel-note', text: t('case.none') })])]));
-      return;
-    }
-    this.content.replaceChildren(progress, h('div', { class: 'case-split' }, [col, detail]));
-    this.index = Math.min(this.index, list.length - 1);
-    this.focus(this.index, false);
+    const none = !(this.optional ? optHave : reqHave);
+    const detail = h('div', { class: 'case-detail' }, none ? [h('p', { class: 'panel-note', text: t(this.optional ? 'case.optNone' : 'case.none') })] : []);
+    this.content.replaceChildren(secs, h('div', { class: 'case-split' }, [col, detail]));
+    const here = (d?: EvidenceDef) => !!d && !d.required === this.optional;
+    if (none) this.index = -1;
+    else if (!here(list[this.index])) this.index = list.findIndex(here);
+    if (!none) this.focus(this.index, false);
+  }
+
+  /** The other section of the evidence, from its first piece (or `index`). */
+  private showSection(optional: boolean, index = -1): void {
+    this.optional = optional;
+    this.index = index;
+    this.render();
   }
 
   /** One secured row in the list. */
@@ -226,7 +244,7 @@ export class CaseFile extends Panel {
 
   /** Jump to a related piece of evidence in the list. */
   private jumpTo(id: string): void {
-    const i = this.src.evidence().findIndex((e) => e.id === id);
+    const i = this.found().findIndex((e) => e.id === id);
     if (i < 0) return;
     audio.move();
     this.focus(i, false);
@@ -314,8 +332,9 @@ export class CaseFile extends Panel {
     if (!this.items.length) return;
     if (sound && i !== this.index) audio.move();
     this.index = i;
+    if (this.tab === 'evidence' && !this.found()[i].required !== this.optional) return this.showSection(!this.optional, i);
     this.items.forEach((el, k) => el.classList.toggle('is-focused', k === i));
-    if (this.tab === 'evidence') this.showDetail(this.src.evidence()[i]);
+    if (this.tab === 'evidence') this.showDetail(this.found()[i]);
     if (reveal) this.reveal(this.items[i]);
   }
 
@@ -347,7 +366,7 @@ export class CaseFile extends Panel {
     switch (e.code) {
       case 'ArrowUp':
       case 'KeyW':
-        if (n) this.focus((this.index - 1 + n) % n, true);
+        if (n) this.focus(this.index < 1 ? n - 1 : this.index - 1, true);
         return true;
       case 'ArrowDown':
       case 'KeyS':
@@ -365,7 +384,7 @@ export class CaseFile extends Panel {
       case 'NumpadEnter':
       case 'Space':
         if (this.tab === 'evidence') {
-          const ev = this.src.evidence()[this.index];
+          const ev = this.found()[this.index];
           if (ev) this.openZoom(ev);
         }
         return true;

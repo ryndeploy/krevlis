@@ -35,6 +35,7 @@ export interface StationDoor extends SwingDoor {
 }
 import { loadAssets } from '../game/assets';
 import type { MillScene, Person } from './millScene';
+import type { Flat307 } from './tenement/flat307';
 import type { HallChair } from './tenement/hallChair';
 import { buildSawmill } from './sawmill';
 import { loadStationModel } from './stationModel';
@@ -79,6 +80,8 @@ export interface Zone {
   guard?: Person;
   /** The chair in 3F's corridor, where the chapter has it (hallChair.ts). */
   chair?: HallChair;
+  /** Flat 307, where the ACT goes into it (tenement/flat307.ts). */
+  flat?: Flat307;
   /** What comes down on someone standing here (the eye): null under a roof, on a dry day, or in a place with no sky. */
   sky?: (eye: THREE.Vector3) => Weather | null;
   bg: number;

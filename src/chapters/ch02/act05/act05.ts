@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import scratchedUrl from '../../../assets/photo/west_tenements_2021_scratched.jpg';
 import snowUrl from '../../../assets/photo/west_tenements_2021_snow.jpg';
-import { applyI18n, t } from '../../../i18n';
+import { t } from '../../../i18n';
 import { h as el } from '../../../core/stage';
 import { audio } from '../../../systems/audio';
 import { playWeather, type GameState } from '../../../systems/save';
@@ -41,7 +41,7 @@ const NEAR = 1.5;
  * CHAPTER 02 · ACT 05 "THE MISSING FACE": the same visit, from 11:40. The photo is shown to Peggy (she stops at the
  * scratched face); Ellis sends Nathan's rental application and the clipping he had put in it (E-32), read on Aaron's
  * phone; the place in the yard the photo was taken from can be found (E-26). With the first two done, Maya rings at noon
- * (E-27 if asked), then Ellis, and he goes to 307 (the check-only card: ACT 06 is not built).
+ * (E-27 if asked), then Ellis, and he goes to 307 (ACT 06).
  *
  * Steps: start → free → noon → ellis → unit → done. In `free` the order is the player's. A player without the framed photo
  * hears of the same winter from a picture of Peggy's own.
@@ -332,32 +332,7 @@ export class Act05 implements Act {
   // ---------------------------------------------------------------- his phone: what Ellis sent
 
   async phone(): Promise<PhoneUse> {
-    const { form, clip } = await ellisPapers();
-    const day = AARON_PHONE.today;
-    const time = CLOCK.start;
-    const data: PhoneData = {
-      ...AARON_PHONE,
-      chats: AARON_PHONE.chats.map((c) =>
-        c.id !== 'a-ellis'
-          ? c
-          : {
-              ...c,
-              msgs: [
-                ...c.msgs,
-                { from: 'ellis', text: TEXTS.morning, day, time: '08:40' },
-                { from: 'ellis', text: TEXTS.found, day, time },
-                { from: 'ellis', text: { ko: '', en: '' }, day, time, attach: 'a05-form' },
-                { from: 'ellis', text: { ko: '', en: '' }, day, time, attach: 'a05-clip' },
-                { from: 'ellis', text: TEXTS.two, day, time },
-              ],
-            },
-      ),
-      photos: [
-        { id: 'a05-form', src: form, album: TEXTS.album, day, time, caption: TEXTS.form },
-        { id: 'a05-clip', src: clip, album: TEXTS.album, day, time, caption: TEXTS.clip },
-        ...AARON_PHONE.photos,
-      ],
-    };
+    const data = await phoneByNoon();
     return {
       data,
       clock: this.at >= ACT05_STEPS.indexOf('ellis') ? CLOCK.ellis : this.step === 'noon' ? CLOCK.maya : this.flag('a05.spot') ? CLOCK.spot : CLOCK.start,
@@ -537,45 +512,14 @@ export class Act05 implements Act {
       return;
     }
     this.busy = true;
-    this.go('done');
-    await this.closingCard();
-    this.busy = false;
-  }
-
-  /** CHECK-ONLY (확인용): marks where the built story ends for now (ACT 06 is not built). Goes when CHAPTER 02 is bundled. */
-  private async closingCard(): Promise<void> {
     const h = this.host;
-    h.setDone(true);
-    audio.boom();
-    const root = el('div', { class: 'ch-end' }, [
-      el('div', { class: 'ch-end-label', i18n: 'end.act05.label' }),
-      el('div', { class: 'ch-end-title', i18n: 'end.act05.title' }),
-      el('div', { class: 'ch-end-rule' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act05.next' }),
-      el('div', { class: 'ch-end-next', i18n: 'end.act01.save' }),
-      el('button', { class: 'ch-end-btn ch-end-btn--next', type: 'button', i18n: 'end.continue' }),
-    ]);
-    applyI18n(root);
-    h.stage.append(root);
-    requestAnimationFrame(() => root.classList.add('is-on'));
-    await new Promise<void>((done) => {
-      const finish = () => {
-        window.removeEventListener('keydown', onKey);
-        done();
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
-        e.preventDefault();
-        finish();
-      };
-      window.addEventListener('keydown', onKey);
-      root.querySelector('.ch-end-btn--next')!.addEventListener('click', finish);
+    // the quarter of an hour goes by in the dark, and it is ACT 06 (act06.ts), the same visit
+    await h.run(async () => {
+      audio.door();
+      await h.fade(0);
+      await h.fade(0, true);
+      await h.nextAct(6);
     });
-    audio.select();
-    root.classList.remove('is-on');
-    setTimeout(() => root.remove(), 600);
-    // back in the corridor, to look round and to save
-    h.setDone(false);
   }
 
   objective(): Tx | null {
@@ -616,6 +560,36 @@ export class Act05 implements Act {
   scene(): string {
     return `a05.${this.step}`;
   }
+}
+
+/** Aaron's phone with what Ellis had sent by noon (ACT 06 has the same). */
+export async function phoneByNoon(): Promise<PhoneData> {
+  const { form, clip } = await ellisPapers();
+  const day = AARON_PHONE.today;
+  const time = CLOCK.start;
+  return {
+    ...AARON_PHONE,
+    chats: AARON_PHONE.chats.map((c) =>
+      c.id !== 'a-ellis'
+        ? c
+        : {
+            ...c,
+            msgs: [
+              ...c.msgs,
+              { from: 'ellis', text: TEXTS.morning, day, time: '08:40' },
+              { from: 'ellis', text: TEXTS.found, day, time },
+              { from: 'ellis', text: { ko: '', en: '' }, day, time, attach: 'a05-form' },
+              { from: 'ellis', text: { ko: '', en: '' }, day, time, attach: 'a05-clip' },
+              { from: 'ellis', text: TEXTS.two, day, time },
+            ],
+          },
+    ),
+    photos: [
+      { id: 'a05-form', src: form, album: TEXTS.album, day, time, caption: TEXTS.form },
+      { id: 'a05-clip', src: clip, album: TEXTS.album, day, time, caption: TEXTS.clip },
+      ...AARON_PHONE.photos,
+    ],
+  };
 }
 
 /** The back of a print: paper, and what was written on it. */

@@ -47,7 +47,7 @@ function canvasTexture(L: LevelBuilder, w: number, h: number, draw: (c: CanvasRe
   return L.track(tex);
 }
 
-export function buildOutside(scene: THREE.Scene, L: LevelBuilder): Outside {
+export function buildOutside(scene: THREE.Object3D, L: LevelBuilder): Outside {
   const root = new THREE.Group();
   root.name = 'outside';
   root.userData.placed = true;
@@ -74,7 +74,9 @@ export function buildOutside(scene: THREE.Scene, L: LevelBuilder): Outside {
   const skyTex = L.track(new THREE.CanvasTexture(skyCv));
   skyTex.colorSpace = THREE.SRGBColorSpace;
   textures.push(skyTex);
-  plane(160, 70, unlit({ map: skyTex }), WX, 8, -60);
+  const sky = plane(160, 70, unlit({ map: skyTex }), WX, 8, -60);
+  /** Snow in the air between, once it is broad day (CHAPTER 02's noon): not there before. */
+  let haze: THREE.Mesh | null = null;
   const paintSky = (dawn: number, day: number) => {
     const c = skyCv.getContext('2d')!;
     // top / middle / horizon: night (city glow low down), dawn (deep blue over a dusky rose), overcast morning
@@ -275,6 +277,16 @@ export function buildOutside(scene: THREE.Scene, L: LevelBuilder): Outside {
     // windows go out one by one as it gets light; the street lamp at about 06:55
     (facadeLit.material as THREE.MeshBasicMaterial).opacity = 1 - 0.75 * smooth(6 * 60 + 10, 7 * 60 + 20, m);
     (farLit.material as THREE.MeshBasicMaterial).opacity = 1 - smooth(6 * 60, 7 * 60, m);
+    // CHAPTER 02 is here at noon: overcast, far brighter than the room (CHAPTER 01 ends before eight)
+    const noon = smooth(9 * 60, 12 * 60, m);
+    if (noon > 0) {
+      (sky.material as THREE.MeshBasicMaterial).color.setScalar(1 + 2.4 * noon);
+      (facade.material as THREE.MeshBasicMaterial).color.setRGB(1 + 6 * noon, 1 + 7.5 * noon, 1 + 8.5 * noon);
+      (farBase.material as THREE.MeshBasicMaterial).color.setScalar(5 + 45 * noon);
+      facadeLit.visible = farLit.visible = lampGlow.visible = noon < 1;
+      haze ??= plane(60, 40, unlit({ color: 0xaeb6bb, transparent: true, opacity: 0, depthWrite: false }), WX, 2, -12);
+      (haze.material as THREE.MeshBasicMaterial).opacity = 0.3 * noon;
+    }
     (lampGlow.material as THREE.MeshBasicMaterial).opacity = m < 6 * 60 + 55 ? 1 - 0.5 * dawn : 0;
     snowMat.color.setScalar(0.62 + 0.38 * (0.5 * dawn + 0.5 * day));
   };

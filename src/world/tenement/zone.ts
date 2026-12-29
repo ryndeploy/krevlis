@@ -4,6 +4,8 @@ import { gatherPictures, mergeLevel } from '../../game/mergeLevel';
 import type { Zone } from '../world';
 import { Person } from '../millScene';
 import { HallChair } from './hallChair';
+import type { Flat307 } from './flat307';
+import { behindWalls } from './flatLight';
 import { Storeys } from './storeys';
 import { buildTenement, type TenementBuild } from './build';
 import { FLOOR_IDS, LEVELS, type FloorId } from './plan';
@@ -28,6 +30,8 @@ export interface TenementZoneOpts {
   ajar?: string;
   /** The chair by 307 (hallChair.ts). */
   chair?: boolean;
+  /** 307 itself, put up beforehand (flat307.ts): the ACT that goes in there makes it (Act.prepare). */
+  flat?: Flat307;
   /** Doors that open while they are watched ('B1:stair'): drawn for themselves. */
   live?: string[];
 }
@@ -41,7 +45,7 @@ const NEAR = 1;
  * Background and fog are the dark interior the walk in has always used (0x030404, fog 0x050606 at 0.06).
  */
 export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: TenementZoneOpts): { zone: Zone; build: TenementBuild } {
-  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors, day: opts.day, basement: opts.basement, ajar: opts.ajar });
+  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors, day: opts.day, basement: opts.basement, ajar: opts.ajar, flat: !!opts.flat });
   for (const id of opts.open ?? []) tb.propOpen(id);
   for (const [key, st] of Object.entries(opts.doors ?? {})) if (st === 'open') tb.propOpen(isUnitKey(key) ? (tb.units[key] ?? '') : key);
   const fill = new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35);
@@ -80,6 +84,19 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     tb.floors['1F']!.add(guard.group);
   }
   const chair = !__DEMO__ && opts.chair && tb.floors['3F'] ? new HallChair(tb.L, tb.floors['3F']) : undefined;
+  const flat = __DEMO__ ? undefined : opts.flat;
+  if (flat) {
+    // the corridor's lamps stop at its walls, and its own do (flatLight.ts)
+    tb.floors['3F']!.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) for (const x of [m.material].flat()) if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) behindWalls(x, flat.light);
+    });
+    tb.floors['3F']!.add(flat.group);
+    flat.joined(tb.L.colliders);
+    tb.L.surfaces.unshift(...flat.surfaces);
+    Object.assign(tb.anchors, flat.anchors);
+    tb.L.track(flat);
+  }
   tb.L.root.visible = false;
   scene.add(tb.L.root);
   // the storeys in view differ in how many lamps they have; dark ones make up the number, so it is the same everywhere. A
@@ -108,6 +125,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
     walt: walt ?? undefined,
     guard: guard ?? undefined,
     chair,
+    flat,
     bg: 0x030404,
     fog: opts.day ? 0x2a2e30 : 0x050606,
     fogDensity: opts.day ? 0.022 : 0.06,
@@ -120,6 +138,7 @@ export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: Te
         if (g) g.visible = Math.abs(i - here) <= NEAR;
       });
       storeys.update(eye);
+      flat?.update(dt, eye);
       const short = most - (lampsAt[here] ?? 0);
       spares.forEach((p, i) => (p.visible = i < short));
       // by day some of it reaches the corridors; the basement keeps its lamps only
