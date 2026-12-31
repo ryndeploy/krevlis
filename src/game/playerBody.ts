@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadModel } from './assets';
 import type { Player } from './player';
 import { CoatTails } from './coatTails';
+import { oneSkeleton } from './oneSkeleton';
 import { takesWeather } from './weathering';
 import { placeHand, TorchArm } from './torchArm';
 
@@ -112,6 +113,8 @@ export class PlayerBody {
   private run = 0;
   /** Looking ahead: nothing of him is in view but a hand held out. */
   private ahead = false;
+  /** His parts that throw a shadow in the torch's beam. */
+  private readonly casts: THREE.Mesh[] = [];
   private started = false;
   private yaw: number;
   private speed = 0;
@@ -139,6 +142,7 @@ export class PlayerBody {
     private light: THREE.SpotLight,
   ) {
     this.root.name = 'player-body';
+    oneSkeleton(model);
     this.root.add(model);
     model.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -201,11 +205,14 @@ export class PlayerBody {
   /** Casts a shadow in the torch's beam only: the ceiling lights draw theirs once and would keep him in it. */
   private torchShadow(m: THREE.Mesh): void {
     m.castShadow = true;
+    this.casts.push(m); // looking ahead he throws none in it, as before the arm was in view (update)
     m.onBeforeShadow = (_r, _o, _c, shadowCamera, g) => {
-      // looking ahead he throws none in it, as before the arm was in view
       if (shadowCamera !== this.light.shadow.camera || this.ahead) g.setDrawRange(0, 0);
     };
-    m.onAfterShadow = (_r, _o, _c, _s, g) => g.setDrawRange(0, Infinity);
+    m.onAfterShadow = (_r, _o, _c, _s, g) => {
+      g.setDrawRange(0, Infinity);
+      m.userData.cast = true; // its shader for shadows is made
+    };
   }
 
   /** The player's own camera skips the first `count` indices of a mesh (Infinity: all of it). */
@@ -480,10 +487,11 @@ export class PlayerBody {
     const back = this.torch.mirrored();
     if (!back) return null;
     // the bones were sent to the graphics card for this frame already: send them again
-    const send = (): void => this.root.traverse((o) => {
-      const m = o as THREE.SkinnedMesh;
-      if (m.isSkinnedMesh) m.skeleton.update();
-    });
+    const send = (): void => {
+      const all = new Set<THREE.Skeleton>();
+      this.root.traverse((o) => void ((o as THREE.SkinnedMesh).isSkinnedMesh && all.add((o as THREE.SkinnedMesh).skeleton)));
+      for (const s of all) s.update();
+    };
     send();
     return () => {
       back();
@@ -634,6 +642,8 @@ export class PlayerBody {
     P.gait = this.weight.jog > 0.5 ? this.steps() : null;
     // looking level, none of it is in view but the hands held out
     this.ahead = P.pitch >= -0.1;
+    // not even asked for, once each has been through it (2026-12-30: 8 empty draws a frame)
+    for (const m of this.casts) m.castShadow = !this.ahead || !m.userData.cast;
     this.root.visible = !this.ahead || this.torch.raised > 0 || this.run > 0.01;
   }
 
