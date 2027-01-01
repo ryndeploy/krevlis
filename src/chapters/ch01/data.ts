@@ -16,7 +16,7 @@ import AARON_14 from '../../assets/voice/aaron_14.mp3';
 import ELLIS_01 from '../../assets/voice/ellis_01.mp3';
 import ELLIS_02 from '../../assets/voice/ellis_02.mp3';
 import ELLIS_03 from '../../assets/voice/ellis_03.mp3';
-import ELLIS_04 from '../../assets/voice/ellis_04.mp3';
+import ELLIS_47 from '../../assets/voice/ellis_47.mp3';
 import ELLIS_05 from '../../assets/voice/ellis_05.mp3';
 import ELLIS_06 from '../../assets/voice/ellis_06.mp3';
 import ELLIS_07 from '../../assets/voice/ellis_07.mp3';
@@ -550,7 +550,7 @@ export const SWITCH_FIRST: Tx = { ko: '…전기가 안 들어온다. 집 전체
 export const RADIO: Record<string, Line[]> = {
   arrival: LINES.arrivalRadio,
   witness: [
-    { who: 'radio', name: N.ellis, text: { ko: '밀러, 같은 층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306, same floor. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_04 },
+    { who: 'radio', name: N.ellis, text: { ko: '밀러, 같은 층 306호. 할머니가 4시쯤 위층에서 문 닫히는 소리를 한 번 들었대.', en: 'Miller, 306, same floor. The old lady heard a door upstairs shut once, around four.' }, voice: ELLIS_47 },
     { who: 'aaron', name: N.says, text: { ko: '한 번만?', en: 'Just once?' }, voice: AARON_09 },
     { who: 'radio', name: N.ellis, text: { ko: '쾅, 한 번. 발소리는 못 들었고. 자세한 건 팀 채팅방에 올릴게.', en: 'One bang. No footsteps. I will post the rest in the group chat.' }, voice: ELLIS_05 },
     { who: 'aaron', name: N.says, text: { ko: '고마워, 엘리스.', en: 'Thanks, Ellis.' }, voice: AARON_10 },

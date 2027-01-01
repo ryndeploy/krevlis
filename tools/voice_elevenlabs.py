@@ -2,7 +2,7 @@
 All voiced lines of CH.01 (ElevenLabs, eleven_v3, paid Starter plan: commercial use allowed). Run from the repo root.
 
   python tools/voice_elevenlabs.py generate <raw_dir>   # needs ELEVENLABS_API_KEY; writes <raw_dir>/<name>.mp3
-  python tools/voice_elevenlabs.py process  <raw_dir>   # levels <raw_dir>/<name>.mp3 into src/assets/voice/<name>.mp3
+  python tools/voice_elevenlabs.py process  <raw_dir> [name ...]   # levels <raw_dir>/<name>.mp3 into src/assets/voice/<name>.mp3 (names: only those)
   python tools/voice_elevenlabs.py tape     <raw_dir>   # <raw_dir>/tape_01.mp3 -> src/assets/voice/tape_01.mp3 (needs numpy)
   python tools/voice_elevenlabs.py memo     <raw_dir>   # Nathan's voice memos: <raw_dir>/nathan_0N.mp3 -> src/assets/voice/ (numpy)
 
@@ -47,12 +47,16 @@ VOICES |= {  # on the phone, 2026-12-28, each picked by 룡 out of three
     'mother': ('5u41aNhyCU6hXOcjPPv0', 'Carol - Relatable, Real, Likeable Grandma'),  # Nathan's mother
     'chloe': ('cgSgspJ2msm6clMCkdW9', 'Jessica - Playful, Bright, Warm'),  # Aaron's sister
 }
+VOICES |= {  # the WEST TENEMENTS, each picked by 룡 out of three, 2027-01-02
+    'peggy': ('InPfT8SCsBWmxrEUIkkQ', 'Ann Hawes'),  # 306; 74, husky and dry
+    'walt': ('kSSJYNGo5Kev6qgwVloV', 'Mike'),  # the super; 56, short with people
+}
 LUFS = {'david': -27.0, 'aaron': -29.0, 'noah': -26.5, 'ellis': -25.7, 'nathan': -27.0,
         'guard': -27.0, 'booth': -27.0, 'sergeant': -26.5, 'helena': -26.0, 'maya': -26.5, 'dispatch': -25.7, 'dennis': -26.5,
-        'mother': -27.0, 'chloe': -27.0}
+        'mother': -27.0, 'chloe': -27.0, 'peggy': -26.5, 'walt': -26.5}
 # Crying under her breath sits below her words; leveled like speech, one gasp jumped to -6 dBFS.
 QUIETER = {'mother_06': 4.0, 'mother_09': 4.0}
-HELD = {'mother', 'chloe'} | {f'aaron_{i}' for i in range(35, 44)}  # peaks held at -10 dBFS
+HELD = {'mother', 'chloe'} | {f'aaron_{i}' for i in (*range(35, 44), 68, 81, 82, 105)} | {'maya_17'}  # peaks held at -10 dBFS
 # Baked into the file before leveling. The guard talks through the booth's glass window: the top and bottom gone, a
 # boxy middle and a very short slap off the glass.
 ROOM_FX = {'guard': 'atempo=0.93,highpass=f=170,lowpass=f=2600,equalizer=f=950:t=q:w=1.2:g=4,aecho=0.85:0.5:7:0.22',
@@ -210,6 +214,160 @@ LINES = {
     'aaron_41': "[tired] [warmly] I'll come.",
     'aaron_42': "[tired] [apologetic] I don't think I can this week.",
     'aaron_43': '[quietly] Chloe. [serious] …Lock your door when you get home.',
+    # CHAPTER 02 ACT 02-06, every line of theirs that had none (2027-01-01): one take each via the ElevenLabs MCP.
+    # ellis_47 replaces ellis_04 (306 is on the same floor as 307, not downstairs)
+    'aaron_44': '[tired] How long?',
+    'aaron_45': "[quietly] I think it's a list.",
+    'aaron_46': '[tired] Anything under the nails?',
+    'aaron_47': "[tired] Yes, ma'am.",
+    'aaron_48': "[tired] [matter of fact] Aaron Miller, Homicide. I'm here about Nathan Cole.",
+    'aaron_49': "[quietly] [somber] He was found dead early this morning. I'm sorry.",
+    'aaron_50': '[quietly] Did you work together long?',
+    'aaron_51': '[matter of fact] I need to see his shifts and his locker.',
+    'aaron_52': '[quietly] [surprised] Noah. How did you get out here?',
+    'aaron_53': "[tired] [flatly] I'm working.",
+    'aaron_54': '[tired] [quietly] So how do I ask him?',
+    'aaron_55': '[matter of fact] The roster has Nathan down for the night of the 13th.',
+    'aaron_56': '[quietly] And what did Nathan want in return?',
+    'aaron_57': "[matter of fact] Where's Ray now?",
+    'aaron_58': '[calmly] [serious] But Nathan was home last night. So who was on here?',
+    'aaron_59': '[matter of fact] There were shift change requests in his locker. He wanted days.',
+    'aaron_60': '[calmly] Some lines in the log are in a different hand.',
+    'aaron_61': "[firmly] That's not an answer. Who was in Nathan's place?",
+    'aaron_62': "[tired] [softly] Let's leave it there. If anything comes back to you, call me.",
+    'aaron_63': "[tired] [polite] Police, ma'am. Detective Aaron Miller.",
+    'aaron_64': '[matter of fact] You heard a door shut around four.',
+    'aaron_65': '[quietly] And after that?',
+    'aaron_66': '[quietly] What was Nathan Cole like?',
+    'aaron_67': '[calmly] Did anyone come to see him?',
+    'aaron_68': '[softly] [serious] I need to know why he died.',
+    'aaron_69': '[quietly] Did you see a face?',
+    'aaron_70': '[tired] Aaron Miller. Tell me too.',
+    'aaron_71': '[matter of fact] I hear you have keys to every unit.',
+    'aaron_72': '[matter of fact] Is this room always open?',
+    'aaron_73': '[flatly] Show me the breaker cabinet.',
+    'aaron_74': '[matter of fact] The whole third floor was dark this morning.',
+    'aaron_75': '[flatly] So it was down.',
+    'aaron_76': '[calmly] [serious] Did it trip, or did somebody pull it?',
+    'aaron_77': "[flatly] [firmly] I'm asking you, Mister Cooper.",
+    'aaron_78': '[matter of fact] That camera. Does it record?',
+    'aaron_79': '[softly] Would you look at a picture for me?',
+    'aaron_80': '[softly] Would you look at the face?',
+    'aaron_81': "[quietly] We don't know either.",
+    'aaron_82': '[quietly] Do you know the other two?',
+    'aaron_83': "[softly] That's all right.",
+    'aaron_84': '[quietly] Was Nathan living in 307 back then?',
+    'aaron_85': '[quietly] [curious] Then what was he doing in that yard?',
+    'aaron_86': '[quietly] Had you known Nathan long?',
+    'aaron_87': '[tired] Go ahead.',
+    'aaron_88': '[quietly] And the tape?',
+    'aaron_89': "[quietly] There's a photo in his album. His own face, scratched out.",
+    'aaron_90': '[tired] Anything odd in his photos?',
+    'aaron_91': '[quietly] Can you bring the face back?',
+    'aaron_92': '[quietly] I saw it. Who cut the bottom off?',
+    'aaron_93': '[quietly] [surprised] Himself?',
+    'aaron_94': '[thoughtfully] Would the file still exist?',
+    'aaron_95': "[quietly] I know. It's still Nathan's.",
+    'aaron_96': '[tired] Thanks. Where are you?',
+    'aaron_97': "[matter of fact] You can't hook it from out here.",
+    'aaron_98': "[thoughtfully] That's for taking it off. Putting it on is different. Somebody has to lift it into the hole.",
+    'aaron_99': '[quietly] Yeah. Whoever did it.',
+    'aaron_100': '[softly] I just need you to listen. Twice.',
+    'aaron_101': '[calmly] Ellis. Shut it.',
+    'aaron_102': '[softly] One more.',
+    # numbers and Mister spelled out where the voice misread them (aaron_77, aaron_103)
+    'aaron_103': '[quietly] That was three-oh-seven.',
+    'aaron_104': "[softly] We don't know that. Only that they sound the same.",
+    'aaron_105': "[quietly] [softly] I'm glad you didn't.",
+    'aaron_106': '[quietly] Ellis. When patrol first came in, did they check the whole flat?',
+    'aaron_107': '[quietly] [serious] Behind the doors?',
+    'ellis_27': '[casually] Black, no sugar. You look like you need it.',
+    'ellis_28': '[matter of fact] Desk log. Four-ten, one call from his number. Nobody picked up.',
+    'ellis_29': "[matter of fact] I'm on the building. The super says he's got keys to every unit.",
+    'ellis_30': "[matter of fact] I'll ask him who else has been inside.",
+    'ellis_31': "[curious] You think it's him?",
+    'ellis_32': '[softly] ...Okay. Drink your coffee.',
+    'ellis_33': '[curious] Did you see it? The second one.',
+    'ellis_34': '[matter of fact] The landlady says it came that way. Nathan put it in there himself.',
+    'ellis_35': "[thoughtfully] Said he'd rather she heard it from him. He just didn't tell her all of it.",
+    'ellis_36': "[matter of fact] A seventeen-year-old accident. If it's anywhere, it's in the records room. I'll look when we're back.",
+    'ellis_37': "[concerned] But Aaron, this one isn't our case. You know that, right?",
+    'ellis_38': "[matter of fact] CSU's finished. You can touch things now.",
+    'ellis_39': "[matter of fact] I had patrol buy the same chain. It's in the bag on the doorknob.",
+    'ellis_40': "[dryly] Still the landlady. Now there's coffee. Save me.",
+    'ellis_41': '[curious] Well?',
+    'ellis_42': "[casually] What about string? The internet's full of rubber-band tricks.",
+    'ellis_43': '[serious] So it was done from inside.',
+    'ellis_44': '[matter of fact] Every room, they said. In case anyone was still alive.',
+    'ellis_45': "[hesitant] …I didn't ask. [serious] I will.",
+    'ellis_46': "[matter of fact] Let's head back. The records room closes at four.",
+    'ellis_47': '[matter of fact] Miller, 306, same floor. [curious] The old lady heard a door upstairs shut once, around four.',
+    'maya_07': '[dry, matter of fact] Chain of custody. Sign where it says released by.',
+    'maya_08': '[dry, matter of fact] CSU bagged a phone from the room. Sign for that too.',
+    'maya_09': '[matter of fact] Phone first. Calls, texts, voice memos. The tape takes longer.',
+    'maya_10': '[dry, a little tired] Phone by noon. The tape, give me the day.',
+    'maya_11': "[dry, matter of fact] Noon, like I said. The phone's done.",
+    'maya_12': '[matter of fact] The four-ten call is real. Zero seconds. Nobody faked it.',
+    'maya_13': "[matter of fact] The texts with no caller ID, I've asked the carrier. Not today.",
+    'maya_14': "[dryly] I said a day. It's been half of one.",
+    'maya_15': '[matter of fact] Saw it. A phone shot of a print. January 30th, two-forty in the morning. Already scratched by then.',
+    'maya_16': "[flatly] No. What's gone from the paper is gone.",
+    'maya_17': "[thoughtfully] The lines are thin and deep. A pin, or the tip of a knife. [dryly] That's a guess, from a picture of a picture.",
+    'david_05': "[calm] Miller. Preliminary, so don't quote me.",
+    'david_06': "[calm] [serious] One blow, back of the head. That's what killed him.",
+    'david_07': "[calm] Time of death, between three and five. I can't narrow it before the full exam.",
+    'david_08': '[calm] Sent off. Ask me tomorrow.',
+    'noah_05': "[calmly] You didn't go home.",
+    'noah_06': "[calmly] You're up and wandering around, so here I am. [softly] You look awful.",
+    'noah_07': "[calmly] I know. Three years, those two. [softly] He won't give up a friend easily.",
+    'noah_08': "[softly] Do you have to? He's been up all night too.",
+    'helena_12': '[firmly] Miller. His job, his life. Bring me people, not theories.',
+    # Peggy and Walt, ACT 04-06 (2027-01-02). 307 and 2021 are spelled out for the voice; the subtitles keep the digits
+    'peggy_01': "[dryly] If you're here for the radiator, you're three months late.",
+    'peggy_02': "[warmly] One of you came by before dawn. Don't stand there freezing, honey. [grumbling] That super turns the hall heat off to save a dime.",
+    'peggy_03': "[matter of fact] Once. Hard. I took it for upstairs. [dryly] The walls here are paper. Half the time I couldn't tell you where a noise comes from.",
+    'peggy_04': "[thoughtful] Quiet. That was the odd part. It's never quiet here.",
+    'peggy_05': '[softly] A quiet young man. He fixed my radiator once. [dryly] More than that super ever did.',
+    'peggy_06': '[remembering] I saw him last evening. Coming up with a white box in both hands.',
+    'peggy_07': "[gently] One step at a time, so he wouldn't drop it. [sadly] First time I ever saw that man smile.",
+    'peggy_08': "[guarded] I don't talk about other people's doors, honey.",
+    'peggy_09': '[hesitant] There was one. Last week or so. Tuesday, maybe Wednesday. It was snowing.',
+    'peggy_10': "[uncertain] A back. Just for a second. I couldn't even say tall. [dryly] Everybody's tall through a peephole.",
+    'peggy_11': '[matter of fact] Here. I keep it to argue with that super. [firmly] I want it back.',
+    'peggy_12': "[impatient] You want the notebook or not? I'm letting the cold in.",
+    'peggy_13': '[dryly] Tell that super about my radiator.',
+    'peggy_14': "[warmly] You again, honey. Sun's up and this hall's no warmer, is it?",
+    'peggy_15': '[muttering] Glasses. [pause] Hold on.',
+    'peggy_16': "[matter of fact] That's our yard. [dryly] That drainpipe was leaking even then.",
+    'peggy_17': "[fondly] That coat in the middle, that's Nathan. He was still wearing it when he moved in.",
+    'peggy_18': '[shaken] [quietly] Who did that to him?',
+    'peggy_19': '[disbelieving] And he kept it out? Like that?',
+    'peggy_20': "[firmly] Not from this building. That much I'm sure of.",
+    'peggy_21': "[uneasy] Take it back. That's not a picture I want to look at long.",
+    'peggy_22': "[gently] I'm sorry, honey. I can't say I know what I don't.",
+    'peggy_23': '[matter of fact] No. Three-oh-seven was empty that winter. He moved in come spring.',
+    'peggy_24': "[thoughtful] Now that you ask, I'd like to know myself.",
+    'peggy_25': "[softly] I've got one picture with him in it. I took it for the first snow, not for him.",
+    'peggy_26': "[fondly] There, in the middle. Smiling. [sadly] It's the only one I have of him smiling.",
+    'peggy_27': '[matter of fact] I wrote it on the back. Winter, twenty twenty-one.',
+    'peggy_28': '[tired] No more pictures, honey.',
+    'peggy_29': '[dryly] That drainpipe still leaks. Go and see.',
+    'peggy_30': "[dryly] My ears are fine, honey. It's the eyes that went.",
+    'peggy_31': "[certain] There. That's it. I told you, upstairs.",
+    'peggy_32': '[certain] Same thing. Upstairs again.',
+    'peggy_33': '[shaken] [quietly] Right across from me?',
+    'peggy_34': "[regretful] I didn't go to the peephole that night. I thought it was upstairs.",
+    'peggy_35': "[quietly] [firmly] I'm locking up twice tonight.",
+    'walt_01': '[annoyed] I already told the other one.',
+    'walt_02': "[flatly] Paid on time. Didn't make noise. [dismissive] That's it.",
+    'walt_03': "[defensive] I'm the super. A key won't open a chain.",
+    'walt_04': '[flatly] Nothing to steal. [grumbling] I asked the landlord for a lock.',
+    'walt_05': "[curtly] It's on now. I put it back up.",
+    'walt_06': "[defensive] It's an old building. They trip.",
+    'walt_07': "[hesitant] Three years I've been asking the landlord to rewire. [irritated] Ask the landlord.",
+    'walt_08': "[firmly] The key's on the wall. The door's open. Anybody can come down here. [curtly] That's your answer.",
+    'walt_09': "[reluctantly] The recorder's in my room. It's the landlord's. Get their say-so first.",
+    'walt_10': '[dismissive] Anything else, ask the landlord.',
 }
 # Nathan's voice memos on his phone (phoneData.ts recordings, played by the phone's recorder app through the phone's
 # speaker). The only places his voice is heard; no new words, the transcript's own. Each file is the whole memo at
@@ -248,8 +406,8 @@ def loudness(path: Path) -> tuple[float, float]:
     return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', err)[-1]), float(re.findall(r'Peak:\s+(-?[\d.inf]+) dBFS', err)[-1])
 
 
-def process(raw: Path) -> None:
-    for name in LINES:
+def process(raw: Path, *names: str) -> None:
+    for name in names or LINES:
         src = raw / f'{name}.mp3'
         who = name.split('_')[0]
         if who in ROOM_FX:  # the room first, then level what is actually heard
@@ -413,4 +571,4 @@ def memo(raw: Path, seed: int = 307) -> None:
 
 
 if __name__ == '__main__':
-    {'generate': generate, 'process': process, 'tape': tape, 'memo': memo}[sys.argv[1]](Path(sys.argv[2]))
+    {'generate': generate, 'process': process, 'tape': tape, 'memo': memo}[sys.argv[1]](Path(sys.argv[2]), *sys.argv[3:])

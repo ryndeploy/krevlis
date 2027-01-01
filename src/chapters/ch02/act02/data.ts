@@ -2,11 +2,30 @@ import type { Line } from '../../../game/dialogue';
 import type { Tx } from '../../../game/text';
 import type { EvidenceDef } from '../../../game/types';
 import type { LogRow } from '../../../game/signLog';
+import MAYA_07 from '../../../assets/voice/maya_07.mp3';
+import MAYA_08 from '../../../assets/voice/maya_08.mp3';
+import MAYA_09 from '../../../assets/voice/maya_09.mp3';
+import AARON_44 from '../../../assets/voice/aaron_44.mp3';
+import MAYA_10 from '../../../assets/voice/maya_10.mp3';
+import ELLIS_27 from '../../../assets/voice/ellis_27.mp3';
+import ELLIS_28 from '../../../assets/voice/ellis_28.mp3';
+import ELLIS_29 from '../../../assets/voice/ellis_29.mp3';
+import ELLIS_30 from '../../../assets/voice/ellis_30.mp3';
+import ELLIS_31 from '../../../assets/voice/ellis_31.mp3';
+import AARON_45 from '../../../assets/voice/aaron_45.mp3';
+import ELLIS_32 from '../../../assets/voice/ellis_32.mp3';
+import DAVID_05 from '../../../assets/voice/david_05.mp3';
+import DAVID_06 from '../../../assets/voice/david_06.mp3';
+import DAVID_07 from '../../../assets/voice/david_07.mp3';
+import AARON_46 from '../../../assets/voice/aaron_46.mp3';
+import DAVID_08 from '../../../assets/voice/david_08.mp3';
+import HELENA_12 from '../../../assets/voice/helena_12.mp3';
+import AARON_47 from '../../../assets/voice/aaron_47.mp3';
 
 /**
  * CHAPTER 02 · ACT 02 "THE CASE FILE" (design: ACT 02 세부 설계, 2026-12-20 초안; 룡 said go ahead the same day).
- * Every line below is the document's script. No inner voice (C-08); a check states the thing only. Lines without a
- * recording are subtitles only (new recordings wait for 룡's go-ahead).
+ * Every line below is the document's script. No inner voice (C-08); a check states the thing only. Every spoken line is
+ * recorded (tools/voice_elevenlabs.py, 2027-01-01).
  */
 
 export const ACT02_STEPS = ['start', 'handover_done', 'ellis_done', 'call_done', 'board_done', 'done'] as const;
@@ -55,13 +74,13 @@ const helena = say('npc', N.helena);
 const david = say('phone', N.david);
 
 // ------------------------------------------------------------------ 증거 접수 창구 — 마야
-export const MAYA_OPEN: Line[] = [maya("증거 인계서야. '인계자' 칸에 서명해.", 'Chain of custody. Sign where it says released by.')];
+export const MAYA_OPEN: Line[] = [maya("증거 인계서야. '인계자' 칸에 서명해.", 'Chain of custody. Sign where it says released by.', MAYA_07)];
 /** Without the phone: CSU's bagged one goes on the form too (E-05 comes with it). */
-export const MAYA_NOPHONE: Line[] = [maya('감식반이 방에서 휴대폰을 담아 왔어. 그것도 서명해.', 'CSU bagged a phone from the room. Sign for that too.')];
+export const MAYA_NOPHONE: Line[] = [maya('감식반이 방에서 휴대폰을 담아 왔어. 그것도 서명해.', 'CSU bagged a phone from the room. Sign for that too.', MAYA_08)];
 export const MAYA_AFTER: Line[] = [
-  maya('휴대폰 먼저. 통화, 문자, 음성 메모. 테이프는 더 걸려.', 'Phone first. Calls, texts, voice memos. The tape takes longer.'),
-  aaron('얼마나 걸려?', 'How long?'),
-  maya('휴대폰은 정오까지. 테이프는 하루 줘.', 'Phone by noon. The tape, give me the day.'),
+  maya('휴대폰 먼저. 통화, 문자, 음성 메모. 테이프는 더 걸려.', 'Phone first. Calls, texts, voice memos. The tape takes longer.', MAYA_09),
+  aaron('얼마나 걸려?', 'How long?', AARON_44),
+  maya('휴대폰은 정오까지. 테이프는 하루 줘.', 'Phone by noon. The tape, give me the day.', MAYA_10),
 ];
 
 /** The form (E-19): Aaron's own row is the one he signs. */
@@ -80,9 +99,9 @@ export const CUSTODY = {
 };
 
 // ------------------------------------------------------------------ 강력계 — 엘리스
-export const ELLIS_COFFEE: Line[] = [ellis('블랙, 설탕 없이. 필요해 보여서.', 'Black, no sugar. You look like you need it.')];
-export const ELLIS_DESKLOG: Line[] = [ellis('데스크 기록. 4시 10분에 그 번호로 한 통. 아무도 안 받았어.', 'Desk log. Four-ten, one call from his number. Nobody picked up.')];
-export const ELLIS_SUPER: Line[] = [ellis('난 건물 맡아. 관리인 말로는 모든 호실 열쇠가 자기한테 있대.', 'I’m on the building. The super says he’s got keys to every unit.')];
+export const ELLIS_COFFEE: Line[] = [ellis('블랙, 설탕 없이. 필요해 보여서.', 'Black, no sugar. You look like you need it.', ELLIS_27)];
+export const ELLIS_DESKLOG: Line[] = [ellis('데스크 기록. 4시 10분에 그 번호로 한 통. 아무도 안 받았어.', 'Desk log. Four-ten, one call from his number. Nobody picked up.', ELLIS_28)];
+export const ELLIS_SUPER: Line[] = [ellis('난 건물 맡아. 관리인 말로는 모든 호실 열쇠가 자기한테 있대.', 'I’m on the building. The super says he’s got keys to every unit.', ELLIS_29)];
 export const CHOICE3 = [
   { id: 'chain', text: { ko: '그럼 자물쇠보다 체인이 중요해.', en: 'Then the chain matters more than the lock.' } },
   { id: 'whereabouts', text: { ko: '관리인 동선 받아 와. 밤새 전부.', en: 'Get his whereabouts. All night.' } },
@@ -90,18 +109,18 @@ export const CHOICE3 = [
 ] as const;
 export type Choice3 = (typeof CHOICE3)[number]['id'];
 export const CHOICE3_REPLY: Record<Choice3, Line[]> = {
-  chain: [ellis('그 사람 말고 누가 들어갔는지 물어볼게.', 'I’ll ask him who else has been inside.')],
-  whereabouts: [ellis('그 사람을 의심해?', 'You think it’s him?'), aaron('목록에 올린 것뿐이야.', 'I think it’s a list.')],
-  silent: [ellis('…알았어. 커피나 마셔.', '...Okay. Drink your coffee.')],
+  chain: [ellis('그 사람 말고 누가 들어갔는지 물어볼게.', 'I’ll ask him who else has been inside.', ELLIS_30)],
+  whereabouts: [ellis('그 사람을 의심해?', 'You think it’s him?', ELLIS_31), aaron('목록에 올린 것뿐이야.', 'I think it’s a list.', AARON_45)],
+  silent: [ellis('…알았어. 커피나 마셔.', '...Okay. Drink your coffee.', ELLIS_32)],
 };
 
 // ------------------------------------------------------------------ 에런 책상 — 데이비드 전화
 export const DAVID_CALL: Line[] = [
-  david('밀러. 예비 소견이니까 인용하지 마.', 'Miller. Preliminary, so don’t quote me.'),
-  david('후두부에 한 번. 그게 사인이야.', 'One blow, back of the head. That’s what killed him.'),
-  david('사망 시각은 3시에서 5시 사이. 정밀 검시 전엔 더 못 좁혀.', 'Time of death, between three and five. I can’t narrow it before the full exam.'),
-  aaron('손톱 밑은?', 'Anything under the nails?'),
-  david('보냈어. 내일 물어봐.', 'Sent off. Ask me tomorrow.'),
+  david('밀러. 예비 소견이니까 인용하지 마.', 'Miller. Preliminary, so don’t quote me.', DAVID_05),
+  david('후두부에 한 번. 그게 사인이야.', 'One blow, back of the head. That’s what killed him.', DAVID_06),
+  david('사망 시각은 3시에서 5시 사이. 정밀 검시 전엔 더 못 좁혀.', 'Time of death, between three and five. I can’t narrow it before the full exam.', DAVID_07),
+  aaron('손톱 밑은?', 'Anything under the nails?', AARON_46),
+  david('보냈어. 내일 물어봐.', 'Sent off. Ask me tomorrow.', DAVID_08),
 ];
 
 // ------------------------------------------------------------------ 사건 보드 — 시간 띠, 선택 4
@@ -126,8 +145,8 @@ export const CHOICE4: { id: string; text: Tx; when?: 'phone' | 'door' }[] = [
 
 // ------------------------------------------------------------------ 나가기 — 헬레나
 export const HELENA_OUT: Line[] = [
-  helena('밀러. 직장과 생활. 이론 말고 사람을 가져와.', 'Miller. His job, his life. Bring me people, not theories.'),
-  aaron('알겠습니다.', 'Yes, ma’am.'),
+  helena('밀러. 직장과 생활. 이론 말고 사람을 가져와.', 'Miller. His job, his life. Bring me people, not theories.', HELENA_12),
+  aaron('알겠습니다.', 'Yes, ma’am.', AARON_47),
 ];
 
 /** Checks (C-08: the thing's state only), the document's words. */

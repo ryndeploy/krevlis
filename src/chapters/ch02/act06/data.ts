@@ -1,6 +1,33 @@
 import type { Line } from '../../../game/dialogue';
 import type { Tx } from '../../../game/text';
 import type { EvidenceDef } from '../../../game/types';
+import ELLIS_38 from '../../../assets/voice/ellis_38.mp3';
+import ELLIS_39 from '../../../assets/voice/ellis_39.mp3';
+import AARON_96 from '../../../assets/voice/aaron_96.mp3';
+import ELLIS_40 from '../../../assets/voice/ellis_40.mp3';
+import ELLIS_41 from '../../../assets/voice/ellis_41.mp3';
+import AARON_97 from '../../../assets/voice/aaron_97.mp3';
+import ELLIS_42 from '../../../assets/voice/ellis_42.mp3';
+import AARON_98 from '../../../assets/voice/aaron_98.mp3';
+import ELLIS_43 from '../../../assets/voice/ellis_43.mp3';
+import AARON_99 from '../../../assets/voice/aaron_99.mp3';
+import AARON_100 from '../../../assets/voice/aaron_100.mp3';
+import AARON_101 from '../../../assets/voice/aaron_101.mp3';
+import AARON_102 from '../../../assets/voice/aaron_102.mp3';
+import AARON_103 from '../../../assets/voice/aaron_103.mp3';
+import AARON_104 from '../../../assets/voice/aaron_104.mp3';
+import AARON_105 from '../../../assets/voice/aaron_105.mp3';
+import AARON_106 from '../../../assets/voice/aaron_106.mp3';
+import ELLIS_44 from '../../../assets/voice/ellis_44.mp3';
+import AARON_107 from '../../../assets/voice/aaron_107.mp3';
+import ELLIS_45 from '../../../assets/voice/ellis_45.mp3';
+import ELLIS_46 from '../../../assets/voice/ellis_46.mp3';
+import PEGGY_30 from '../../../assets/voice/peggy_30.mp3';
+import PEGGY_31 from '../../../assets/voice/peggy_31.mp3';
+import PEGGY_32 from '../../../assets/voice/peggy_32.mp3';
+import PEGGY_33 from '../../../assets/voice/peggy_33.mp3';
+import PEGGY_34 from '../../../assets/voice/peggy_34.mp3';
+import PEGGY_35 from '../../../assets/voice/peggy_35.mp3';
 
 /**
  * CHAPTER 02 · ACT 06 "SOMEONE WAS THERE" (the script 룡 settled on 2026-12-29, docs/ACT06_대본초안.md). The chain cannot be
@@ -56,7 +83,7 @@ export const ACT06_EVIDENCE: EvidenceDef[] = [
 export const DOOR_NOTE: Tx = { ko: '문 닫히는 소리. 위층인지 307호인지 구별되지 않음', en: 'A door shuts. Upstairs or 307, no way to tell' };
 
 // ------------------------------------------------------------------ lines
-// No recordings: every new line is a subtitle only until 룡 approves voices for it.
+// Everyone who speaks is recorded (tools/voice_elevenlabs.py, 2027-01-02); thoughts and texts are subtitles only.
 
 export const NAME = {
   aaron: { ko: '에런', en: 'Aaron' },
@@ -68,18 +95,19 @@ export const NAME = {
   walt: { ko: '월트', en: 'Walt' },
 } satisfies Record<string, Tx>;
 const self = (ko: string, en: string): Line => ({ who: 'self', text: { ko, en } });
-const aaron = (ko: string, en: string): Line => ({ who: 'aaron', name: NAME.aaron, text: { ko, en } });
-const by = (name: Tx) => (ko: string, en: string): Line => ({ who: 'npc', name, text: { ko, en } });
-const peggy = by(NAME.peggy);
-const radio = by(NAME.radio);
+const aaron = (ko: string, en: string, voice: string): Line => ({ who: 'aaron', name: NAME.aaron, text: { ko, en }, voice });
+/** Someone in the same place, recorded. */
+const voiced = (name: Tx) => (ko: string, en: string, voice: string): Line => ({ who: 'npc', name, text: { ko, en }, voice });
+const peggy = voiced(NAME.peggy);
+const radio = (ko: string, en: string, voice: string): Line => ({ who: 'radio', name: NAME.radio, text: { ko, en }, voice });
 
 /** Scene 1: twenty past twelve, before the door and through it. */
 export const INTRO = {
   radio: [
-    radio('감식은 끝났어. 이제 만져도 돼.', "CSU's finished. You can touch things now."),
-    radio('순찰한테 같은 체인 하나 사 오라고 했어. 문고리에 걸린 봉투.', "I had patrol buy the same chain. It's in the bag on the doorknob."),
-    aaron('고마워. 넌 어디야?', 'Thanks. Where are you?'),
-    radio('아직 집주인. 이제 커피까지 내왔어. 구해 줘.', "Still the landlady. Now there's coffee. Save me."),
+    radio('감식은 끝났어. 이제 만져도 돼.', "CSU's finished. You can touch things now.", ELLIS_38),
+    radio('순찰한테 같은 체인 하나 사 오라고 했어. 문고리에 걸린 봉투.', "I had patrol buy the same chain. It's in the bag on the doorknob.", ELLIS_39),
+    aaron('고마워. 넌 어디야?', 'Thanks. Where are you?', AARON_96),
+    radio('아직 집주인. 이제 커피까지 내왔어. 구해 줘.', "Still the landlady. Now there's coffee. Save me.", ELLIS_40),
   ],
   inside: self('낮에 보니 좁다. 새벽엔 끝이 안 보였는데.', "It's small by daylight. Before dawn I couldn't see the end of it."),
 };
@@ -100,12 +128,12 @@ export const CHAIN = {
   hand: self('손은 들어간다. 체인이 안 닿는다.', "My hand fits. The chain won't reach."),
   reach: self('이제 닿겠지. 손이 못 들어간다.', "Now it would reach. My hand won't fit."),
   radio: [
-    radio('어때?', 'Well?'),
-    aaron('밖에서는 못 걸어.', "You can't hook it from out here."),
-    radio('끈은? 인터넷엔 고무줄로 하는 거 많던데.', "What about string? The internet's full of rubber-band tricks."),
-    aaron('그건 푸는 방법이야. 거는 건 달라. 들어서 구멍에 넣어 줘야 해.', "That's for taking it off. Putting it on is different. Somebody has to lift it into the hole."),
-    radio('그럼 안에서 건 거네.', 'So it was done from inside.'),
-    aaron('응. 누가 걸었는지는 몰라도.', 'Yeah. Whoever did it.'),
+    radio('어때?', 'Well?', ELLIS_41),
+    aaron('밖에서는 못 걸어.', "You can't hook it from out here.", AARON_97),
+    radio('끈은? 인터넷엔 고무줄로 하는 거 많던데.', "What about string? The internet's full of rubber-band tricks.", ELLIS_42),
+    aaron('그건 푸는 방법이야. 거는 건 달라. 들어서 구멍에 넣어 줘야 해.', "That's for taking it off. Putting it on is different. Somebody has to lift it into the hole.", AARON_98),
+    radio('그럼 안에서 건 거네.', 'So it was done from inside.', ELLIS_43),
+    aaron('응. 누가 걸었는지는 몰라도.', 'Yeah. Whoever did it.', AARON_99),
   ],
   searched: self('네이선이 찾은 것도 푸는 법이었다.', 'What Nathan looked up was how it comes off, too.'),
 };
@@ -113,19 +141,19 @@ export const CHAIN = {
 /** Scene 4: one door upstairs, one here, heard from 306. */
 export const SOUND = {
   ask: [
-    aaron('소리만 들어 주시면 됩니다. 두 번입니다.', 'I just need you to listen. Twice.'),
-    peggy('귀는 아직 멀쩡해, 허니. 눈이 문제지.', "My ears are fine, honey. It's the eyes that went."),
-    aaron('엘리스, 닫아.', 'Ellis. Shut it.'),
+    aaron('소리만 들어 주시면 됩니다. 두 번입니다.', 'I just need you to listen. Twice.', AARON_100),
+    peggy('귀는 아직 멀쩡해, 허니. 눈이 문제지.', "My ears are fine, honey. It's the eyes that went.", PEGGY_30),
+    aaron('엘리스, 닫아.', 'Ellis. Shut it.', AARON_101),
   ],
-  first: [peggy('그래, 저거야. 위라고 했잖아.', "There. That's it. I told you, upstairs."), aaron('한 번 더 듣겠습니다.', 'One more.')],
-  second: [peggy('똑같네. 또 위야.', 'Same thing. Upstairs again.'), aaron('방금은 307호였습니다.', 'That was 307.')],
+  first: [peggy('그래, 저거야. 위라고 했잖아.', "There. That's it. I told you, upstairs.", PEGGY_31), aaron('한 번 더 듣겠습니다.', 'One more.', AARON_102)],
+  second: [peggy('똑같네. 또 위야.', 'Same thing. Upstairs again.', PEGGY_32), aaron('방금은 307호였습니다.', 'That was 307.', AARON_103)],
   after: [
-    peggy('…바로 내 앞이었다고?', '…Right across from me?'),
-    aaron('아직 모릅니다. 둘이 똑같이 들린다는 것만 압니다.', "We don't know that. Only that they sound the same."),
-    peggy('그날 문구멍을 안 봤어. 위층인 줄 알고.', "I didn't go to the peephole that night. I thought it was upstairs."),
-    aaron('안 보시길 잘했습니다.', "I'm glad you didn't."),
+    peggy('…바로 내 앞이었다고?', '…Right across from me?', PEGGY_33),
+    aaron('아직 모릅니다. 둘이 똑같이 들린다는 것만 압니다.', "We don't know that. Only that they sound the same.", AARON_104),
+    peggy('그날 문구멍을 안 봤어. 위층인 줄 알고.', "I didn't go to the peephole that night. I thought it was upstairs.", PEGGY_34),
+    aaron('안 보시길 잘했습니다.', "I'm glad you didn't.", AARON_105),
   ],
-  again: peggy('오늘은 문을 두 번 잠글 거야.', "I'm locking up twice tonight."),
+  again: peggy('오늘은 문을 두 번 잠글 거야.', "I'm locking up twice tonight.", PEGGY_35),
 };
 
 /** Scene 5 (optional): the cake, and the card in Nathan's locker (only if he read it in ACT 03). */
@@ -167,11 +195,11 @@ export const NOTE = {
     inside: self('04:29. 우리가 문을 열어 준 거다.', '04:29. Then we opened the door for them.'),
   } as Record<string, Line>,
   radio: [
-    aaron('엘리스. 순찰이 처음 들어왔을 때, 집 안을 다 봤대?', 'Ellis. When patrol first came in, did they check the whole flat?'),
-    radio('방마다 봤대. 혹시 살아 있는 사람이 있나 하고.', 'Every room, they said. In case anyone was still alive.'),
-    aaron('문 뒤는?', 'Behind the doors?'),
-    radio('…그건 안 물어봤어. 물어볼게.', "…I didn't ask. I will."),
-    radio('이제 들어가자. 보관실, 네 시면 닫아.', "Let's head back. The records room closes at four."),
+    aaron('엘리스. 순찰이 처음 들어왔을 때, 집 안을 다 봤대?', 'Ellis. When patrol first came in, did they check the whole flat?', AARON_106),
+    radio('방마다 봤대. 혹시 살아 있는 사람이 있나 하고.', 'Every room, they said. In case anyone was still alive.', ELLIS_44),
+    aaron('문 뒤는?', 'Behind the doors?', AARON_107),
+    radio('…그건 안 물어봤어. 물어볼게.', "…I didn't ask. I will.", ELLIS_45),
+    radio('이제 들어가자. 보관실, 네 시면 닫아.', "Let's head back. The records room closes at four.", ELLIS_46),
   ],
   leave: [
     self('나간 사람은 없다고 생각했다. 새벽엔.', "Nobody left. That's what I thought, before dawn."),
