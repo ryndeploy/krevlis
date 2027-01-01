@@ -4815,7 +4815,7 @@ html:lang(ko) .rec-rv-btn {
 .tstrip.is-on { opacity: 1; }
 .tstrip-card { width: min(1100px, 92vw); padding: 28px 36px 22px; background: #dcdad0; color: #1b1b1b; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); font-family: 'Permanent Marker', 'Nanum Pen Script', cursive; }
 .tstrip-title { font: 400 30px 'Permanent Marker', 'Nanum Pen Script', cursive; letter-spacing: 0.04em; margin-bottom: 18px; }
-.tstrip-line { position: relative; height: 330px; border-top: 3px solid #1b1b1b; margin: 34px 10px 10px; }
+.tstrip-line { position: relative; height: 386px; border-top: 3px solid #1b1b1b; margin: 34px 10px 10px; }
 .tstrip-tick { position: absolute; top: -10px; width: 2px; height: 18px; background: #1b1b1b; }
 .tstrip-tick span { position: absolute; top: -30px; left: -22px; font: 400 16px 'Permanent Marker', 'Nanum Pen Script', cursive; }
 .tstrip-band { position: absolute; top: 18px; height: 70px; background: rgba(160, 40, 30, 0.22); border: 2px solid #8c2b20; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; font: 400 28px 'Permanent Marker', 'Nanum Pen Script', cursive; line-height: 1.05; color: #6d1f17; }

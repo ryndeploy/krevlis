@@ -215,8 +215,8 @@ EVIDENCE.push(
     name: { ko: '검색 기록 "도어체인"', en: 'Search: "door chain"' },
     summary: { ko: '"도어체인 밖에서 여는 법". 어젯밤 23:51, 그리고 오늘 03:02에 다시.', en: '"Open door chain from outside". 23:51 last night, and again at 03:02.' },
     detail: {
-      ko: 'WEB 검색: "도어체인 밖에서 여는 법" (어젯밤 23:51).\n같은 질문 글을 오늘 03:02에 한 번 더 열었다. 사망 추정 시각 직전이다.\n9일에는 체인 설치 나사를 검색했고, 철물점에서 체인을 샀다. 닷새 전에 단 체인이었다.',
-      en: 'WEB search: "open door chain from outside" (23:51 last night).\nHe opened the same Q&A page again at 03:02 today, just before the estimated time of death.\nOn the 9th he searched for chain screws and bought a chain at the hardware store. The chain was five days old.',
+      ko: 'WEB 검색: "도어체인 밖에서 여는 법" (어젯밤 23:51).\n같은 질문 글을 오늘 03:02에 한 번 더 열었다. 강력계로 전화를 걸기 한 시간쯤 전이다.\n9일에는 체인 설치 나사를 검색했고, 철물점에서 체인을 샀다. 산 지 닷새 된 체인이었다.',
+      en: 'WEB search: "open door chain from outside" (23:51 last night).\nHe opened the same Q&A page again at 03:02 today, about an hour before he called Homicide.\nOn the 9th he searched for chain screws and bought a chain at the hardware store. He had owned the chain for five days.',
     },
   },
 );
@@ -512,7 +512,7 @@ export const FRIDGE_ITEMS: Record<string, { name: Tx; body: Tx }> = {
 
 export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   door305: { name: { ko: '305호 문', en: 'Door 305' }, body: { ko: '잠겨 있다. 안쪽은 조용하다.', en: 'Locked. Quiet inside.' } },
-  door306: { name: { ko: '306호 문', en: 'Door 306' }, body: { ko: '잠겨 있다. 문틈으로 TV 소리가 아주 작게 새어 나온다.', en: 'Locked. A television murmurs very faintly behind it.' } },
+  door306: { name: { ko: '306호 문', en: 'Door 306' }, body: { ko: '잠겨 있다. 문틈으로 불빛도 소리도 새어 나오지 않는다.', en: 'Locked. No light under the door, and no sound.' } },
   door308: { name: { ko: '308호 문', en: 'Door 308' }, body: { ko: '잠겨 있다. 문 앞에 신문이 사흘 치 쌓여 있다.', en: 'Locked. Three days of newspapers on the mat.' } },
   stairs: { name: { ko: '3층 복도 문 나가기', en: 'Leave by the 3rd floor door' }, body: { ko: '아직 현장을 다 보지 못했다.', en: "I'm not done with the scene yet." } },
   window: { name: { ko: '침실 창문', en: 'Bedroom window' }, body: { ko: '안에서 걸쇠가 잠겨 있다. 바깥은 3층 높이, 발 디딜 곳이 없다.', en: 'Latched from inside. Three floors up, nothing to stand on outside.' } },

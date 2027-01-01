@@ -301,7 +301,7 @@ function hash(s: string): number {
 }
 
 /** The openings in one outer face: every floor's windows on it, and the doors on the ground floor. */
-function openingsOn(f: Face): Opening[] {
+function openingsOn(f: Face, day: boolean): Opening[] {
   const ops: Opening[] = [];
   const on = (o: Axis, p: number, a: number, b: number) => o === f.o && Math.abs(p - f.p) < 0.01 && a >= f.a - 0.01 && b <= f.b + 0.01;
   for (const id of FLOOR_IDS) {
@@ -309,7 +309,7 @@ function openingsOn(f: Face): Opening[] {
     const y = LEVELS[id];
     for (const w of PLAN[id].windows) {
       if (!on(w.o, w.at, w.a, w.b)) continue;
-      ops.push({ a: w.a, b: w.b, y0: y + SILL, y1: y + HEAD, kind: 'window', lit: litFor(id, w.o, w.at, w.a) });
+      ops.push({ a: w.a, b: w.b, y0: y + SILL, y1: y + HEAD, kind: 'window', lit: litFor(id, w.o, w.at, w.a, day) });
     }
   }
   for (const d of PLAN['1F'].doors) {
@@ -320,10 +320,12 @@ function openingsOn(f: Face): Opening[] {
 
 /**
  * Which windows glow at night. 307's bedroom (3F, on the street) is cold: the scene's work lights. The guard booth's
- * front window is lit. The rest, on every floor alike, by a stable hash: about one in six warm, one in ten dim.
+ * front window is lit. The rest, on every floor alike, by a stable hash: about one in six warm, one in ten dim. On the
+ * night of the case the third floor has no power (2027-01-02, user): only the police's own lights burn there.
  */
-function litFor(f: FloorId, o: Axis, p: number, a: number): Opening['lit'] {
+function litFor(f: FloorId, o: Axis, p: number, a: number, day: boolean): Opening['lit'] {
   if (f === '3F' && o === 'z' && Math.abs(p + 3.25) < 0.01 && Math.abs(a + 8.6) < 0.01) return 'cold';
+  if (f === '3F' && !day) return undefined;
   // the guard booth's front window: its light is on all night
   if (f === '1F' && o === 'z' && Math.abs(p - 12.4) < 0.01 && Math.abs(a + 21.75) < 0.01) return 'warm';
   // everywhere else, on every floor, a scatter: a few warm, a few dim (a lamp further in, a screen), the rest dark
@@ -397,7 +399,7 @@ export function buildExterior(L: LevelBuilder, day = false): ExteriorOut {
   const faces = outlineFaces();
   const lastPane = new Map<string, number>();
   for (const f of faces) {
-    const ops = openingsOn(f).sort((p, q) => p.a - q.a);
+    const ops = openingsOn(f, day).sort((p, q) => p.a - q.a);
     wallWithOpenings(brick, concrete, f, BASE, PARAPET, ops);
     for (const o of ops) {
       if (o.kind !== 'window') continue;

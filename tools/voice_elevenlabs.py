@@ -348,7 +348,8 @@ LINES = {
     'peggy_23': '[matter of fact] No. Three-oh-seven was empty that winter. He moved in come spring.',
     'peggy_24': "[thoughtful] Now that you ask, I'd like to know myself.",
     'peggy_25': "[softly] I've got one picture with him in it. I took it for the first snow, not for him.",
-    'peggy_26': "[fondly] There, in the middle. Smiling. [sadly] It's the only one I have of him smiling.",
+    # cut after 'Smiling.' (2027-01-02): she says in ACT 04 that she first saw him smile on the 13th
+    'peggy_26': '[fondly] There, in the middle. Smiling.',
     'peggy_27': '[matter of fact] I wrote it on the back. Winter, twenty twenty-one.',
     'peggy_28': '[tired] No more pictures, honey.',
     'peggy_29': '[dryly] That drainpipe still leaks. Go and see.',

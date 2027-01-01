@@ -318,6 +318,7 @@ export class Chapter01 implements Layer {
     this.doorways = [new Doorways(W1.L.root, FLAT_ROOMS, new Set([W1.mirror.mesh, W1.noah, ...(this.bath ? [this.bath.leaf] : [])])), ...(outside ? [new Doorways(outside, STREET_ROOMS, new Set())] : [])];
     this.cctv.setDim(1);
     this.cctv.start((dt, tt) => this.frame(dt, tt));
+    audio.tvsOut = [0]; // the whole floor has no power
     this.ambience = audio.startGameAmbience();
     this.ambience.setTension(this.st.flags.noahDone ? 0.15 : 0.3);
   }

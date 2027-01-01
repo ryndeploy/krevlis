@@ -28,6 +28,8 @@ export interface TenementZoneOpts {
   guard?: boolean;
   /** The unit whose door opens on its chain ('306'). */
   ajar?: string;
+  /** Storeys without power: dead corridor tubes, no television behind a door (the night of the case: 3F). */
+  dark?: FloorId[];
   /** The chair by 307 (hallChair.ts). */
   chair?: boolean;
   /** 307 itself, put up beforehand (flat307.ts): the ACT that goes in there makes it (Act.prepare). */
@@ -45,7 +47,7 @@ const NEAR = 1;
  * Background and fog are the dark interior the walk in has always used (0x030404, fog 0x050606 at 0.06).
  */
 export function buildTenementZone(scene: THREE.Scene, quality: Quality, opts: TenementZoneOpts): { zone: Zone; build: TenementBuild } {
-  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors, day: opts.day, basement: opts.basement, ajar: opts.ajar, flat: !!opts.flat });
+  const tb = buildTenement({ floors: opts.floors, shadows: quality !== 'low', stair: true, liftsOut: opts.liftsOut, doors: opts.doors, day: opts.day, basement: opts.basement, ajar: opts.ajar, flat: !!opts.flat, dark: opts.dark });
   for (const id of opts.open ?? []) tb.propOpen(id);
   for (const [key, st] of Object.entries(opts.doors ?? {})) if (st === 'open') tb.propOpen(isUnitKey(key) ? (tb.units[key] ?? '') : key);
   const fill = new THREE.HemisphereLight(0x8a90a0, 0x1a1714, 0.35);

@@ -341,7 +341,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   L.root.userData.opposite = opposite;
 
   // the patrol car, lights going; Ellis's unmarked sedan at the kerb (both turned with the street)
-  const patrol = buildSedan(L, { paint: 0x111214, police: true, plate: 'GPD 27', snowy: true });
+  const patrol = buildSedan(L, { paint: 0x111214, police: true, plate: 'GPD 12', snowy: true });
   const [px, pz] = R(-7.0, 5.4);
   patrol.g.position.set(px, 0, pz);
   patrol.g.rotation.y = -Math.PI / 2;
@@ -378,7 +378,7 @@ function buildStreet(scene: THREE.Scene, quality: Quality, townOf: (L: LevelBuil
   const moon = new THREE.HemisphereLight(0x2e3a4c, 0x0c0d0e, 0.45);
   L.root.add(moon);
   // by day the car he came in, between the other two
-  const pool = day ? buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12' }) : null;
+  const pool = day ? buildSedan(L, { paint: 0x1d2126, plate: 'GPD 27' }) : null;
   if (pool) {
     pool.g.position.set(-18.55, 0, -8.5);
     pool.g.rotation.y = -Math.PI / 2;
@@ -1098,7 +1098,7 @@ function buildStation(
   parked.g.position.set(-7.1, 0, -11.75);
   yard.add(parked.g);
   L.colliders.push({ minX: -8.2, maxX: -6.0, minZ: -14.15, maxZ: -9.35 });
-  const pool = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12', snowy: true });
+  const pool = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 27', snowy: true });
   pool.g.position.set(9.1, 0, -8.75);
   yard.add(pool.g);
   L.colliders.push({ minX: 8.0, maxX: 10.2, minZ: -11.15, maxZ: -6.35 });
@@ -2589,11 +2589,14 @@ export function buildWorld(quality: Quality, buildBuilding: BuildingZone, places
     for (const n of lights) n.removeFromParent();
     rooms.visible = true;
     // (2026-12-28) what lies under the ground is never seen from the street: the whole of B1
+    // (2027-01-02) nor the small things in the rooms (signs, lamps, rails: nothing 4 m long), behind the front wall and
+    // 30 m off: some 20 draws in every view of that block, and not a pixel of them from 300 places
+    const size = new THREE.Vector3();
     const box = new THREE.Box3();
     const under: THREE.Object3D[] = [];
     rooms.updateMatrixWorld(true);
     rooms.traverse((n) => {
-      if ((n as THREE.Mesh).isMesh && !n.children.length && box.setFromObject(n).max.y < 0.02) under.push(n);
+      if ((n as THREE.Mesh).isMesh && !n.children.length && (box.setFromObject(n).max.y < 0.02 || Math.max(...box.getSize(size).toArray()) < 4)) under.push(n);
     });
     for (const n of under) n.removeFromParent();
     opposite.add(lookOnly(rooms));

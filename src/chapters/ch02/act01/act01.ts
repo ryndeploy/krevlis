@@ -45,7 +45,7 @@ const inBriefing = (x: number, z: number, floorY: number) => floorY > 4 && z < 8
  * the briefing are stand-ins marked STAND-IN below until bundles 3-5 fill them.
  */
 export class Act01 implements Act {
-  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '2F', '3F', '4F'], doors: { '1F:stair': 'open' }, liftsOut: true, guard: true };
+  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '2F', '3F', '4F'], doors: { '1F:stair': 'open' }, dark: ['3F'], liftsOut: true, guard: true };
   readonly evidence = ACT01_EVIDENCE;
   private host!: ChapterHost;
   /** A beat that holds saving closed (a talk, the ride, the form, the briefing, the closing card). */

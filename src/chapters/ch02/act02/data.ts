@@ -130,6 +130,7 @@ export const STRIP = {
   todSpan: '03:00 – 05:00',
   door: { ko: '위층 문 닫히는 소리', en: 'A door shuts upstairs' } as Tx,
   call: { ko: '데스크로 온 0초 통화', en: 'A zero-second call to the desk' } as Tx,
+  found: { ko: '순찰대 도착', en: 'Patrol arrives' } as Tx,
   left: { ko: '에런이 307호를 나옴', en: 'Aaron leaves 307' } as Tx,
   log: { ko: '경비실 출입 기록 서명 (E-16)', en: 'Scene log signed (E-16)' } as Tx,
   pin: { ko: 'ENTER 사망 추정 시각 꽂기', en: 'ENTER pin the time of death' } as Tx,

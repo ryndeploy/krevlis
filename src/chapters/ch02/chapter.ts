@@ -34,6 +34,7 @@ import type { Quality } from '../../systems/settings';
 import { DOOR_NOTE } from './act06/data';
 import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
 import { buildTenementZone, type TenementZoneOpts } from '../../world/tenement/zone';
+import { LEVELS } from '../../world/tenement/plan';
 import SERGEANT_02 from '../../assets/voice/sergeant_02.mp3';
 
 /**
@@ -310,6 +311,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.cctv.setDimNow(0);
     this.cctv.setDim(1);
     this.cctv.start((dt) => this.frame(dt));
+    audio.tvsOut = (this.act.building.dark ?? []).map((f) => LEVELS[f]);
     this.ambience = audio.startPlaceAmbience();
     if (this.weather) this.ambience.setWeather(this.weather);
     this.ambience.setTension(0.3);
@@ -542,6 +544,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
     if (this.disposed) return;
     // the new ACT takes over only here: the frames drawn while the sawmill goes up must not reach one not set up yet
     this.act = next;
+    audio.tvsOut = (next.building.dark ?? []).map((f) => LEVELS[f]);
     this.act.setup(this);
     this.addDoors();
     this.addSergeant();

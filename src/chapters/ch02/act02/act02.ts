@@ -25,7 +25,7 @@ import {
  * Steps: start → handover_done → ellis_done → call_done → board_done → done. A loaded game restarts at its step.
  */
 export class Act02 implements Act {
-  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '2F', '3F', '4F'], doors: { '1F:stair': 'open' }, liftsOut: true };
+  readonly building: TenementZoneOpts = { floors: ['B1', '1F', '2F', '3F', '4F'], doors: { '1F:stair': 'open' }, dark: ['3F'], liftsOut: true };
   readonly evidence = [...ACT01_EVIDENCE, ...ACT02_EVIDENCE];
   private host!: ChapterHost;
   private busy = false;
@@ -250,6 +250,8 @@ export class Act02 implements Act {
     const m: Mark[] = [{ from: 180, to: 300, text: STRIP.tod, label: STRIP.todSpan, band: true }];
     if (this.st.log.includes('witness4')) m.push({ from: 240, text: STRIP.door, label: '04:00~' });
     if (this.has('phone')) m.push({ from: 250, text: STRIP.call, label: '04:10' });
+    // the far end of the estimate: after this he was found already dead (2027-01-02)
+    m.push({ from: 269, text: STRIP.found, label: '04:29' });
     m.push({ from: 306, text: STRIP.left, label: '05:06' }, { from: 308, text: STRIP.log, label: '05:08' });
     return m;
   }

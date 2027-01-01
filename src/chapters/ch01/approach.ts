@@ -27,7 +27,7 @@ import { weather } from '../../game/weathering';
 import type { PaperSpec } from '../../game/paperView';
 import { STREET_ELLIS, buildWorld, shownChain, type World, type Zone } from '../../world/world';
 import { buildTenementZone } from '../../world/tenement/zone';
-import { ENTRANCE, MAIN_X } from '../../world/tenement/plan';
+import { LEVELS, ENTRANCE, MAIN_X } from '../../world/tenement/plan';
 
 type Mode = 'play' | 'panel' | 'pause' | 'event' | 'done';
 type Where = 'street' | 'building';
@@ -184,6 +184,7 @@ export class Approach implements Layer {
     this.cctv.setDimNow(0);
     this.cctv.setDim(1);
     this.cctv.start((dt) => this.frame(dt));
+    audio.tvsOut = [LEVELS['3F']]; // no power up there
     this.ambience = audio.startPlaceAmbience();
     this.ambience.setTension(0.3);
     this.ambience.setPlace(this.where, 0.1);

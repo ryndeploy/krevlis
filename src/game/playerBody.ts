@@ -13,6 +13,7 @@ const TORCH = 'flashlight.glb';
  * body above COAT_CUT. Mirrors and the torch's shadow still have all of him; the sleeves belong to the coat and stay.
  */
 const NOT_FOR_EYE = /^(Head|Jacket|Shirt)/;
+const NOT_AHEAD = /^(Head|Jacket|Shirt|Trousers|Shoes)/;
 const COAT_CUT = 1.06;
 /** Ground speed each moving clip was made for, m/s, on Aaron's legs. */
 const NATURAL = { walk: 1.64, jog: 2.37, crouch: 1.88 };
@@ -113,6 +114,10 @@ export class PlayerBody {
   private run = 0;
   /** Looking ahead: nothing of him is in view but a hand held out. */
   private ahead = false;
+  /** What the eye never meets looking ahead (head, jacket, legs, shoes): taken out by layer then, but not for a mirror. */
+  private readonly unseen: THREE.Object3D[] = [];
+  /** All of it has been through the warm-up. */
+  private made = false;
   /** His parts that throw a shadow in the torch's beam. */
   private readonly casts: THREE.Mesh[] = [];
   private started = false;
@@ -199,7 +204,16 @@ export class PlayerBody {
     this.last.copy(player.pos);
     scene.add(this.root);
     this.update(0);
+    model.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh) return;
+      for (let n: THREE.Object3D | null = o; n && n !== model; n = n.parent) if (NOT_AHEAD.test(n.name)) return void this.unseen.push(o);
+    });
     this.root.visible = true; // drawn once by the warm-up
+    this.made = true;
+  }
+
+  private showUnseen(on: boolean): void {
+    for (const o of this.unseen) o.layers.mask = on ? 1 : 0;
   }
 
   /** Casts a shadow in the torch's beam only: the ceiling lights draw theirs once and would keep him in it. */
@@ -484,8 +498,9 @@ export class PlayerBody {
 
   /** For the drawing of a mirror: his arm as others see it. Returns what puts it back. */
   mirrored(): (() => void) | null {
+    this.showUnseen(true);
     const back = this.torch.mirrored();
-    if (!back) return null;
+    if (!back) return () => this.showUnseen(!this.ahead);
     // the bones were sent to the graphics card for this frame already: send them again
     const send = (): void => {
       const all = new Set<THREE.Skeleton>();
@@ -496,6 +511,7 @@ export class PlayerBody {
     return () => {
       back();
       send();
+      this.showUnseen(!this.ahead);
     };
   }
 
@@ -645,6 +661,7 @@ export class PlayerBody {
     // not even asked for, once each has been through it (2026-12-30: 8 empty draws a frame)
     for (const m of this.casts) m.castShadow = !this.ahead || !m.userData.cast;
     this.root.visible = !this.ahead || this.torch.raised > 0 || this.run > 0.01;
+    if (this.made) this.showUnseen(!this.ahead);
   }
 
   dispose(): void {

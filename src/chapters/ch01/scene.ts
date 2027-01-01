@@ -244,7 +244,8 @@ export function buildCh01(quality: Quality, after = false): Ch01Scene {
     const exit = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.4, 0.14, 0.05)), L.mat({ color: 0x0b1f12, emissive: 0x2f9a5a, emissiveIntensity: 1.1 }));
     exit.position.set(0, 2.38, zc - 0.12);
     L.root.add(exit);
-    const exitGlow = new THREE.PointLight(0x2f9a5a, 0.25, 2.5, 2);
+    // on its own battery: with the floor's breaker down the one light in the corridor (2027-01-02, user)
+    const exitGlow = new THREE.PointLight(0x2f9a5a, 2.2, 6, 1.6);
     exitGlow.position.set(0, 2.2, zc - 0.4);
     scene.add(exitGlow);
     anchors.stairs = L.proxy([0, 1.05, zc - 0.25], [1.0, 2.1, 0.3]);
@@ -806,43 +807,19 @@ export function buildCh01(quality: Quality, after = false): Ch01Scene {
   });
 
   // ---------------------------------------------------------------- lights
-  // The building has power (the corridor tubes, the exit sign, 306's television); flat 307 does not: its main
-  // breaker is down (the panel by the TV). Every fitting in the flat is still there and its switch still
-  // flips, but nothing lights: inside, the flashlight is the only light. The corridor tubes reach in through
-  // the open door only. They cast shadows so they do not shine through the walls; their shadow maps are drawn
-  // once (nothing they see moves) and redrawn on request (staticShadows). The faint sky/ground fill keeps the
+  // (2027-01-02, user) The third floor has no power: its breaker in the basement is down, as CHAPTER 02 says, and 307's own
+  // main with it (the panel by the TV). The corridor tubes hang dead, the exit sign burns on its battery; every fitting
+  // in the flat is still there and its switch still flips, but nothing lights: the flashlight is the only light. `lights`
+  // and `staticShadows` are for lamps that burn: none now. The faint sky/ground fill keeps the
   // rooms' shapes just readable with the flashlight off (never a black screen); it was 0.32 while the flat had
   // its own lights.
   scene.add(new THREE.HemisphereLight(0x5d6967, 0x0d0d0c, 0.85));
   const lights: FlickerLight[] = [];
   const staticShadows: THREE.PointLight[] = [];
   const shadowSize = quality === 'high' ? 1024 : 512;
-  const tubeLight = (z: number, unstable: boolean) => {
-    const m = L.mat({ color: 0xdde6e4, emissive: 0xcfe0dc, emissiveIntensity: 1.6 });
-    const tube = new THREE.Mesh(L.track(new THREE.BoxGeometry(0.12, 0.05, 1.2)), m);
-    tube.position.set(0, CH - 0.04, z);
-    L.root.add(tube);
-    const pl = new THREE.PointLight(0xc8dcd8, 4.5, 7, 1.5);
-    pl.position.set(0, CH - 0.2, z);
-    pl.castShadow = true;
-    // 2026-12-15: 512 (was 256) and a small depth bias with a normal bias (was -0.004 alone). The old bias
-    // pushed every shadow ~3 cm away from what cast it (light range 7 m x 0.004): thin things on the floor
-    // (newspapers, tape, the fallen board) lost their contact shadow and door shadows floated off the frame.
-    // The normal bias keeps the floor and walls free of acne instead. Drawn once, so the size costs nothing per frame.
-    pl.shadow.mapSize.set(512, 512);
-    pl.shadow.bias = -0.0005;
-    pl.shadow.normalBias = 0.02;
-    pl.shadow.camera.near = 0.15;
-    pl.shadow.autoUpdate = false;
-    pl.shadow.needsUpdate = true;
-    staticShadows.push(pl);
-    scene.add(pl);
-    lights.push({ light: pl, base: 4.5, tube: m, tubeBase: 1.6, level: 1, unstable, next: 3 + Math.random() * 6, until: 0, dip: 1 });
-  };
   if (!after) {
-    tubeLight(1.5, false);
-    tubeLight(5.5, true);
-    tubeLight(9.5, false);
+    const deadTube = L.mat({ color: 0x3a3b36, roughness: 0.6 });
+    for (const z of [1.5, 5.5, 9.5]) L.box([-0.06, CH - 0.065, z - 0.6], [0.06, CH - 0.015, z + 0.6], deadTube, { shadow: false });
   }
 
   // the flat's fittings, all dead: glass is only glass, a bulb only a bulb (greyish, so unlit glass does not

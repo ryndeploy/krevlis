@@ -408,6 +408,8 @@ export function buildTenement(opts: {
   basement?: boolean;
   /** The unit whose door opens on its chain. */
   ajar?: string;
+  /** Storeys whose breaker is down: their corridor tubes are dead (the stairwell is on its own breaker). */
+  dark?: FloorId[];
   /** 307 stands behind its door (flat307.ts), with a door of its own: neither the door nor the dark behind it is built. */
   flat?: boolean;
 }): TenementBuild {
@@ -1091,7 +1093,7 @@ export function buildTenement(opts: {
         const u = (alongZ ? r.z0 : r.x1) + (alongZ ? 1 : -1) * (len * (i + 0.5)) / n;
         const [x, z] = alongZ ? [(r.x0 + r.x1) / 2, u] : [u, (r.z0 + r.z1) / 2];
         // B1: one dead and one failing tube on each corridor
-        const state = b1 && i === 2 ? 'dead' : b1 && i === n - 2 ? 'flicker' : 'on';
+        const state = opts.dark?.includes(f) || (b1 && i === 2) ? 'dead' : b1 && i === n - 2 ? 'flicker' : 'on';
         fixture(f, x, z, alongZ ? 'z' : 'x', CEIL.corr, state, i % 2 === 0 || state === 'flicker', b1 ? 4.2 : 4.5, b1 ? 8.5 : 8, b1 && !!opts.basement && r.id === 'E');
       }
     }

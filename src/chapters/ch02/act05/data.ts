@@ -219,7 +219,7 @@ export const PEGGY = {
   known: [aaron('네이선 씨를 예전부터 아셨습니까?', 'Had you known Nathan long?', AARON_86)],
   hers: [
     peggy('그 사람 나온 사진이 하나 있어. 첫눈이라 찍은 거야. 사람을 찍은 게 아니라.', "I've got one picture with him in it. I took it for the first snow, not for him.", PEGGY_25),
-    peggy('여기 가운데. 웃고 있네. 저 사람 웃는 건 이거 하나야.', "There, in the middle. Smiling. It's the only one I have of him smiling.", PEGGY_26),
+    peggy('여기 가운데. 웃고 있네.', 'There, in the middle. Smiling.', PEGGY_26),
   ],
   back: [peggy('뒤에 적어 놨지. 2021년 겨울.', 'I wrote it on the back. Winter 2021.', PEGGY_27)],
 };

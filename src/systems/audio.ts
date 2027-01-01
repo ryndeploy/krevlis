@@ -1121,19 +1121,7 @@ class AudioEngine {
     }
     nodes.push(uF, uG, this.slowLfo(0.031, 120, uF.frequency));
 
-    // a tube somewhere: mains hum, barely there
-    const hum = ctx.createOscillator();
-    hum.type = 'sawtooth';
-    hum.frequency.value = 120;
-    const hF = ctx.createBiquadFilter();
-    hF.type = 'bandpass';
-    hF.frequency.value = 240;
-    hF.Q.value = 3;
-    const hG = ctx.createGain();
-    hG.gain.value = withRoom ? 0.006 : 0;
-    hum.connect(hF).connect(hG).connect(out);
-    hum.start();
-    nodes.push(hum, hF, hG);
+    // (2027-01-02) no tube's hum: the third floor has no power on the night of the case. CHAPTER 02's places have their own
 
     const every = (fn: () => void, a: number, b: number) => {
       const id = window.setTimeout(() => {
@@ -2365,11 +2353,13 @@ class AudioEngine {
     if (!this.tvStarted) this.startTvs();
     for (const tv of this.tvs) {
       const d = Math.hypot(x - tv.x, z - tv.z);
-      const k = Math.abs(floorY - tv.y) < 1.5 ? Math.max(0, Math.min(1, 1 - (d - TV_NEAR.full) / (TV_NEAR.none - TV_NEAR.full))) : 0;
+      const k = Math.abs(floorY - tv.y) < 1.5 && !this.tvsOut.includes(tv.y) ? Math.max(0, Math.min(1, 1 - (d - TV_NEAR.full) / (TV_NEAR.none - TV_NEAR.full))) : 0;
       tv.g.gain.setTargetAtTime(0.0001 + 0.28 * k * k, t, 0.6);
     }
   }
 
+  /** Floors (their height) with no power: no television there (2027-01-02, the night of the case). */
+  tvsOut: number[] = [];
   private tvs: { g: GainNode; x: number; z: number; y: number }[] = [];
   private tvStarted = false;
 

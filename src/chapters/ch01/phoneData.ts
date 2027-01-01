@@ -199,7 +199,7 @@ export const VICTIM_PHONE: PhoneData = {
     {
       id: 'note-codes',
       title: T('번호들', 'Numbers'),
-      body: T('건물 출입 코드 0214#\n제분소 사물함 3317\n와이파이 LINKWAVE-307 / cole1985!\n우편함 22번', 'Building entry code 0214#\nMill locker 3317\nWi-Fi LINKWAVE-307 / cole1985!\nMailbox 22'),
+      body: T('건물 출입 코드 0214#\n제분소 사물함 3317\n와이파이 LINKWAVE-307 / cole1985!\n우편함 307번', 'Building entry code 0214#\nMill locker 3317\nWi-Fi LINKWAVE-307 / cole1985!\nMailbox 307'),
       day: '2025-11-02',
       time: '21:30',
     },

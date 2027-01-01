@@ -91,8 +91,8 @@ export const ACT01_EVIDENCE: EvidenceDef[] = [
     place: { ko: '1층 로비 — 우편함 벽', en: 'Ground floor lobby, the mailbox wall' },
     summary: { ko: '우편 다섯 통. 소인은 2월 9일부터 13일까지. 하나도 뜯지 않았다.', en: 'Five pieces of mail. Postmarked February 9 to 13. None opened.' },
     detail: {
-      ko: '우편 다섯 통. 소인은 2월 9일부터 13일까지. 하나도 뜯지 않았다.\n2/9 Graves Hill Power — Account notice\n2/10 Quick Stop — Weekly deals\n2/11 Ruby’s Diner — Two for one\n2/12 Graves Hill Sawmill — Payroll\n2/13 Policy renewal notice',
-      en: 'Five pieces of mail. Postmarked February 9 to 13. None opened.\n2/9 Graves Hill Power — Account notice\n2/10 Quick Stop — Weekly deals\n2/11 Ruby’s Diner — Two for one\n2/12 Graves Hill Sawmill — Payroll\n2/13 Policy renewal notice',
+      ko: '우편 다섯 통. 소인은 2월 9일부터 13일까지. 하나도 뜯지 않았다.\n2/9 Gravehill Power — Account notice\n2/10 Quick Stop — Weekly deals\n2/11 Ruby’s Diner — Two for one\n2/12 Gravehill Sawmill — Payroll\n2/13 Policy renewal notice',
+      en: 'Five pieces of mail. Postmarked February 9 to 13. None opened.\n2/9 Gravehill Power — Account notice\n2/10 Quick Stop — Weekly deals\n2/11 Ruby’s Diner — Two for one\n2/12 Gravehill Sawmill — Payroll\n2/13 Policy renewal notice',
     },
   },
   {

@@ -4,6 +4,7 @@ import { DESIGN_ASPECT, STAGE_RESIZE, frameSize } from '../core/stage';
 import type { Settings } from '../systems/settings';
 import { loopLamps } from './lighter';
 import { stillMatrices } from './stillMatrices';
+import { tightView } from './tightView';
 
 /**
  * The one WebGL renderer of the game and its CCTV post process.
@@ -227,6 +228,7 @@ export class CctvView {
   constructor(canvas: HTMLCanvasElement) {
     loopLamps();
     stillMatrices();
+    tightView();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x050607);
     setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());

@@ -234,7 +234,8 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
   // bumpers, grille, sills
   box([-0.88, 0.3, -LEN - 0.1], [0.88, 0.52, -LEN + 0.08], trim, true);
   box([-0.88, 0.3, LEN - 0.08], [0.88, 0.52, LEN + 0.1], trim, true);
-  box([-0.45, 0.56, -LEN - 0.04], [0.45, 0.72, -LEN + 0.02], trim);
+  // (these and the lamps stand proud of the body's rounded edge: until 2027-01-02 they ended 4 cm inside it, unseen)
+  box([-0.45, 0.56, -LEN - 0.09], [0.45, 0.72, -LEN + 0.02], trim);
   for (const sx of [-1, 1]) box([sx * HALF_W - 0.03, 0.34, -1.0], [sx * HALF_W + 0.03, 0.42, 1.0], trim);
   // mirrors
   for (const sx of [-1, 1]) {
@@ -269,8 +270,8 @@ export function buildSedan(L: LevelBuilder, o: SedanOpts): Sedan {
     : L.track(new THREE.MeshStandardMaterial({ color: 0xd8d8d0, emissive: 0xfff1d6, emissiveIntensity: 0.05, roughness: 0.2 }));
   const tail = L.track(new THREE.MeshStandardMaterial({ color: 0x4a0a08, emissive: 0xff2010, emissiveIntensity: o.lit ? 1.6 : 0.15, roughness: 0.3 }));
   for (const sx of [-1, 1]) {
-    box([sx * 0.62 - 0.2, 0.66, -LEN - 0.035], [sx * 0.62 + 0.2, 0.78, -LEN + 0.04], head);
-    box([sx * 0.66 - 0.18, 0.66, LEN - 0.04], [sx * 0.66 + 0.18, 0.8, LEN + 0.035], tail);
+    box([sx * 0.62 - 0.2, 0.66, -LEN - 0.095], [sx * 0.62 + 0.2, 0.78, -LEN + 0.04], head);
+    box([sx * 0.66 - 0.18, 0.66, LEN - 0.04], [sx * 0.66 + 0.18, 0.8, LEN + 0.095], tail);
   }
   // number plates, front and back
   const plate = L.mat({ map: plateTex(L, o.plate ?? 'GH 4127'), roughness: 0.6 });

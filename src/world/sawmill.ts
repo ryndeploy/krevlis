@@ -546,7 +546,7 @@ export function buildSawmill(scene: THREE.Scene, quality: Quality): SawmillBuild
   );
   solid(-2.9, -1.7, 8.38, 12.03, 0, 2.1); // the forklift with its forks
   // the pool car he came in, nose to the road
-  const car = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 12', snowy: false });
+  const car = buildSedan(L, { paint: 0x1d2126, plate: 'GPD 27', snowy: false });
   car.g.position.set(13, 0, 4.4);
   L.root.add(car.g);
   solid(12.1, 13.9, 1.98, 6.82, 0, 1.4);
