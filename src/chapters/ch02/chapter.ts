@@ -29,7 +29,8 @@ import { SettingsPanel } from '../../scenes/title/settingsPanel';
 import { hideProgress, showProgress } from '../../game/loadProgress';
 import { quickRays } from '../../game/quickRay';
 import { warmUp } from '../../game/warmUp';
-import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS } from '../ch01/data';
+import { EVIDENCE, ITEMS, ITEMS_BY_ID, LOG, OBSERVATIONS, seenThings } from '../ch01/data';
+import { LOOKS } from './looks';
 import type { Quality } from '../../systems/settings';
 import { DOOR_NOTE } from './act06/data';
 import { buildWorld, shownChain, type World, type Zone, type ZoneId } from '../../world/world';
@@ -79,6 +80,8 @@ export interface ChapterHost {
   enter(at: Spawn): void;
   /** A usable thing: the anchor's object in that zone, as the ray target. */
   add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean): void;
+  /** A thing that only shows its state (looks.ts): once, then it is in the case file. */
+  look(zone: ZoneId, anchor: string, id: keyof typeof LOOKS, sound?: () => void): void;
   say(lines: Line[]): Promise<boolean>;
   /** A spoken choice (game/choice.ts): waits for an answer, no timer, not skippable. Resolves with the option id. */
   ask(options: { id: string; text: Tx }[]): Promise<string>;
@@ -209,6 +212,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
   private rayTargets: Partial<Record<ZoneId, THREE.Object3D[]>> = {};
   private raycaster = new THREE.Raycaster();
   private focused: Placed | null = null;
+  private focusDone = false;
   private gameTime = 0;
   private waiters: { at: number; done: () => void }[] = [];
   private pending: (() => Promise<void>)[] = [];
@@ -377,16 +381,28 @@ export class Chapter02Shell implements Layer, ChapterHost {
     this.setObjective();
   }
 
-  add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean): void {
+  add(zone: ZoneId, anchor: string, name: Tx, kind: InteractKind, onUse: () => void, enabled?: () => boolean, done?: () => boolean): void {
     const hit = this.world.zones[zone].anchors[anchor];
     if (!hit) {
       console.error(`[ch02] no anchor "${anchor}" in ${zone}`);
       return;
     }
-    const it: Placed = { zone, id: anchor, name, kind, hit, onUse, enabled };
+    const it: Placed = { zone, id: anchor, name, kind, hit, onUse, enabled, done };
     this.interactables.push(it);
     this.byHit.set(hit, it);
   }
+
+  look(zone: ZoneId, anchor: string, id: keyof typeof LOOKS, sound?: () => void): void {
+    const c = LOOKS[id];
+    this.add(zone, anchor, c.name, 'check', () => {
+      sound?.();
+      this.st.examined.push(id);
+      void this.say([{ who: 'self', text: c.state }]);
+    }, undefined, () => this.st.examined.includes(id));
+  }
+
+  /** Doors found locked since the game was opened. */
+  private locked = new Set<string>();
 
   /**
    * The station's doors, the same in every ACT: an open one swings open or shut; a locked one only answers as a
@@ -401,8 +417,9 @@ export class Chapter02Shell implements Layer, ChapterHost {
       if (this.byHit.has(this.world.zones.building.anchors[key])) continue; // the ACT's own
       this.add('building', key, { ko: `${m[1]}호 문`, en: `Door ${m[1]}` }, 'check', () => {
         audio.locked();
-        this.hud.notice(tr(OBSERVATIONS.door305.body));
-      });
+        this.locked.add(key);
+        void this.say([{ who: 'self', text: OBSERVATIONS.door305.body }]);
+      }, undefined, () => this.locked.has(key));
     }
     for (const d of this.world.stationDoors)
       this.add('station', `door:${d.id}`, d.name, 'use', () => {
@@ -411,9 +428,10 @@ export class Chapter02Shell implements Layer, ChapterHost {
         if (this.world.useStationDoor(d)) audio.door();
         else {
           audio.locked();
-          this.hud.notice(tr({ ko: '잠김', en: 'Locked' }));
+          this.locked.add(d.id);
+          void this.say([{ who: 'self', text: { ko: '잠겨 있다.', en: 'Locked.' } }]);
         }
-      });
+      }, undefined, () => d.locked === true && this.locked.has(d.id));
     for (const d of this.world.sawmillDoors)
       this.add('sawmill', `door:${d.id}`, d.name, 'use', () => {
         if (this.world.useSawmillDoor(d)) audio.door();
@@ -808,7 +826,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
       this.hud.setDock(dock > 0, dock === 2);
     }
     this.player.update(dt);
-    this.body?.setTorch(this.hasItem('flashlight'), this.torchOn);
+    this.body?.setTorch(this.hasItem('flashlight'), this.torchOn, !!this.phone);
     this.body?.update(dt);
     weather(dt, this.zone.sky?.(this.player.camera.position) ?? null);
     this.updateGear(dt);
@@ -929,9 +947,11 @@ export class Chapter02Shell implements Layer, ChapterHost {
         break;
       }
     }
-    if (found !== this.focused) {
+    const done = !!found?.done?.();
+    if (found !== this.focused || done !== this.focusDone) {
       this.focused = found;
-      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '');
+      this.focusDone = done;
+      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '', done);
     }
   }
 
@@ -955,12 +975,12 @@ export class Chapter02Shell implements Layer, ChapterHost {
       return true;
     }
     if (e.code === k.interact && this.reaching()) {
-      this.focused?.onUse();
+      if (!this.focused?.done?.()) this.focused?.onUse();
       return true;
     }
     if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
     if (e.code === k.interact) {
-      this.focused?.onUse();
+      if (!this.focused?.done?.()) this.focused?.onUse();
       return true;
     }
     if (e.code === k.phone && this.act.phone) {
@@ -1028,6 +1048,7 @@ export class Chapter02Shell implements Layer, ChapterHost {
           .map((id) => LOG[id])
           .filter(Boolean)
           .map((l) => (l.id === 'witness4' && this.st.ch02.flags['a06.sound'] ? { ...l, text: DOOR_NOTE } : l)),
+      seen: () => [...seenThings(this.st.examined), ...this.st.examined.flatMap((id) => (id in LOOKS ? [{ name: LOOKS[id as keyof typeof LOOKS].name, text: LOOKS[id as keyof typeof LOOKS].state, chapter: 2 }] : []))],
       radio: () => [],
       objective: () => this.act.objective(),
       completed: () => this.act.completed(),

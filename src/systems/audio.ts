@@ -1814,55 +1814,38 @@ class AudioEngine {
   }
 
   /**
-   * The jump scare (CHAPTER 01's mirror, 2026-12-26; CHAPTER 02's stairs and basement): everything at once, then gone. A torn burst of noise, a
-   * cluster that sinks a semitone while it dies and a blow underneath; the master limiter holds its peak.
+   * Somebody gone by close behind him (CHAPTER 01's mirror; 2027-01-02, user: not a blow, only the "swish" of a thing
+   * brushing past). Air torn by something fast, from one ear to the other, the cloth of it, and the push of air after it.
+   * `from` -1 comes from the left, 1 from the right; it is at his back `PASS` seconds in.
    */
-  scare(loud = 1): void {
+  swish(from = -1): void {
     const ctx = this.ctx;
-    if (!ctx || !this.cool('scare', 2000)) return;
+    if (!ctx || !this.cool('swish', 1000)) return;
     const t = ctx.currentTime;
-    const out = ctx.createGain();
-    this.env(out, t, 0.004, 0.5 * loud, 1.5);
-    out.connect(this.buses.sfx);
-    const s = this.send(out, 0.5);
-    const n = this.noiseSource();
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 0.8;
-    bp.frequency.setValueAtTime(3400, t);
-    bp.frequency.exponentialRampToValueAtTime(500, t + 0.7);
-    const ng = ctx.createGain();
-    this.env(ng, t, 0.003, 0.9, 0.7);
-    n.connect(bp).connect(ng).connect(out);
-    n.start(t, rand(0, 2), 0.9);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(5200, t);
-    lp.frequency.exponentialRampToValueAtTime(600, t + 1.4);
-    const og = ctx.createGain();
-    og.gain.value = 0.16;
-    lp.connect(og).connect(out);
-    const oscs = [622, 659, 933, 988, 1397].map((f) => {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * 0.944, t + 1.4);
-      o.connect(lp);
-      o.start(t);
-      o.stop(t + 1.6);
-      return o;
-    });
-    const low = ctx.createOscillator();
-    low.frequency.setValueAtTime(92, t);
-    low.frequency.exponentialRampToValueAtTime(30, t + 0.9);
-    const lg = ctx.createGain();
-    this.env(lg, t, 0.004, 1, 1);
-    low.connect(lg).connect(out);
-    low.start(t);
-    low.stop(t + 1.6);
-    low.onended = () => {
-      [...oscs, low, n, bp, ng, lp, og, lg, out, s].forEach((x) => x.disconnect());
+    const PASS = 0.15;
+    const pan = ctx.createStereoPanner();
+    pan.pan.setValueAtTime(from * 0.95, t);
+    pan.pan.linearRampToValueAtTime(from * 0.6, t + PASS * 0.6);
+    pan.pan.linearRampToValueAtTime(from * -0.9, t + PASS * 2);
+    pan.connect(this.buses.sfx);
+    const s = this.send(pan, 0.35);
+    /** One layer of moving air: `peak` loud as it passes, its pitch highest there. */
+    const air = (lo: number, hi: number, q: number, peak: number, tail: number): AudioNode[] => {
+      const n = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(lo, t);
+      bp.frequency.exponentialRampToValueAtTime(hi, t + PASS);
+      bp.frequency.exponentialRampToValueAtTime(lo * 0.8, t + PASS + tail);
+      const g = ctx.createGain();
+      this.env(g, t, PASS, peak, tail);
+      n.connect(bp).connect(g).connect(pan);
+      n.start(t, rand(0, 2), PASS + tail + 0.05);
+      return [n, bp, g];
     };
+    const parts = [...air(500, 2300, 1.6, 2.6, 0.2), ...air(1800, 5200, 0.9, 0.7, 0.13), ...air(70, 190, 0.8, 2.2, 0.42)];
+    window.setTimeout(() => [...parts, pan, s].forEach((x) => x.disconnect()), 3000);
   }
 
   /** A lamp's relay letting go: a dull clunk overhead, nearer the louder. */

@@ -52,6 +52,8 @@ export interface Interactable {
   kind: InteractKind;
   /** Hidden from the ray while false. */
   enabled?: () => boolean;
+  /** Looked at already, with nothing more to get from it: named, but the key is not offered again (2027-01-02, user). */
+  done?: () => boolean;
   onUse: () => void;
 }
 

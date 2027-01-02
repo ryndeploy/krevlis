@@ -34,7 +34,10 @@ export interface CaseSource {
   evidenceAt(id: string): string | undefined;
   /** Secured evidence that bears on this one. */
   related(id: string): RelatedRef[];
-  log(): LogDef[];
+  /** `chapter`: 1 unless said. */
+  log(): (LogDef & { chapter?: number })[];
+  /** What he looked at and thought of it, in that order: it is not to be looked at twice, so it is kept here. */
+  seen?(): { name: Tx; text: Tx; chapter?: number }[];
   /** Radio traffic heard so far (a separate channel from the phone). */
   radio(): RadioEntry[];
   objective(): Tx | null;
@@ -277,14 +280,28 @@ export class CaseFile extends Panel {
 
   private renderLog(): void {
     const log = this.src.log();
-    if (log.length === 0) {
+    const seen = this.src.seen?.() ?? [];
+    if (log.length + seen.length === 0) {
       this.content.replaceChildren(h('p', { class: 'panel-note', text: t('case.logNone') }));
       return;
     }
     const wrap = h(
       'div',
       { class: 'case-log' },
-      [...log].reverse().map((e) => h('div', { class: 'case-log-row' }, [h('span', { class: 'case-log-time', text: e.time }), h('span', { text: tr(e.text) })])),
+      [
+        // one CHAPTER under the other, the latest on top; in each the record, then what he looked at
+        ...[2, 1].flatMap((n) => {
+          const logs = log.filter((e) => (e.chapter ?? 1) === n).reverse();
+          const looks = seen.filter((s) => (s.chapter ?? 1) === n).reverse();
+          if (!logs.length && !looks.length) return [];
+          return [
+            h('h3', { class: 'case-chapter', text: `CHAPTER 0${n}` }),
+            ...logs.map((e) => h('div', { class: 'case-log-row' }, [h('span', { class: 'case-log-time', text: e.time }), h('span', { text: tr(e.text) })])),
+            looks.length ? h('div', { class: 'case-seen-head', text: t('case.seen') }) : null,
+            ...looks.map((s) => h('div', { class: 'case-log-row case-seen' }, [h('b', { text: tr(s.name) }), h('span', { text: tr(s.text) })])),
+          ];
+        }),
+      ],
     );
     this.content.replaceChildren(wrap);
   }

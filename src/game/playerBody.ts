@@ -8,6 +8,9 @@ import { placeHand, TorchArm } from './torchArm';
 
 const FILE = 'aaron_player.glb';
 const TORCH = 'flashlight.glb';
+const PHONE = 'phone.glb';
+/** With the phone up his face goes down to it by this much, radians. */
+const READ = 0.3;
 /**
  * Not drawn for the player's own eyes: the head (it would sit on the lens), the shirt, tie and jacket, and the coat's
  * body above COAT_CUT. Mirrors and the torch's shadow still have all of him; the sleeves belong to the coat and stay.
@@ -64,6 +67,13 @@ const SHOULDER = { slope: -0.05, clip: -0.27, follow: 0.1 };
 
 /** How much of the lean to one side is taken out of his trunk, neck and head: standing, and on the move, where some of the sway stays. */
 const UPRIGHT = { still: 1, moving: 0.6 };
+
+/**
+ * How he carries himself on his feet (2027-01-02, user: head bowed and arms like sticks in the mirror; naturally upright).
+ * Radians: the neck leans this far ahead (the clips: 20 degrees), the face goes with the view by `gaze` of its tilt from
+ * `chin` down (the clips: 13 degrees down looking level), and a hanging arm keeps this much bend (1.5), a little out.
+ */
+const POISE = { neck: 0.14, chin: 0.03, gaze: 0.85, elbow: 0.4, back: 0.4, out: 0.05 };
 
 type ClipId = 'idle' | 'walk' | 'jog' | 'crouch' | 'down';
 const CLIPS: ClipId[] = ['idle', 'walk', 'jog', 'crouch', 'down'];
@@ -129,8 +139,8 @@ export class PlayerBody {
 
   static async create(player: Player, scene: THREE.Scene, light: THREE.SpotLight): Promise<PlayerBody | null> {
     try {
-      const [gltf, torch] = await Promise.all([loadModel(FILE), loadModel(TORCH)]);
-      return new PlayerBody(player, scene, gltf.scene, gltf.animations, torch.scene, light);
+      const [gltf, torch, phone] = await Promise.all([loadModel(FILE), loadModel(TORCH), loadModel(PHONE)]);
+      return new PlayerBody(player, scene, gltf.scene, gltf.animations, torch.scene, phone.scene, light);
     } catch (e) {
       // the game plays the same without it
       console.error('[body] the player body failed to load', e);
@@ -144,6 +154,7 @@ export class PlayerBody {
     model: THREE.Object3D,
     clips: THREE.AnimationClip[],
     torch: THREE.Object3D,
+    phone: THREE.Object3D,
     private light: THREE.SpotLight,
   ) {
     this.root.name = 'player-body';
@@ -191,7 +202,7 @@ export class PlayerBody {
     this.sideOn.down = at.map((k) => this.hipTurn('down', k * CROUCH_DEPTH));
     this.sideOn.crouch = at.slice(0, 8).reduce((n, k) => n + this.hipTurn('crouch', k), 0) / 8;
     this.landing = this.rightLands();
-    this.torch = new TorchArm(bone, torch);
+    this.torch = new TorchArm(bone, torch, phone);
     this.tails = new CoatTails(model, bone);
     this.left = { arm: bone('LeftArm'), fore: bone('LeftForeArm'), hand: bone('LeftHand'), thigh: bone('LeftUpLeg'), knee: bone('LeftLeg') };
     this.right = { arm: bone('RightArm'), fore: bone('RightForeArm'), hand: bone('RightHand') };
@@ -333,6 +344,41 @@ export class PlayerBody {
     // the head: level from ear to ear (the model's +X is his left)
     const ear = new THREE.Vector3(1, 0, 0).applyQuaternion(this.head.getWorldQuaternion(new THREE.Quaternion()));
     straighten(this.head, ear.y, -ear.dot(right));
+  }
+
+  /** Turns a bone about an axis of the world. */
+  private turnBone(b: THREE.Object3D, axis: THREE.Vector3, angle: number): void {
+    const q = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+    b.quaternion.copy(b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+    b.updateMatrixWorld(true);
+  }
+
+  /** The neck up and the face where the view is, as far as `share`. */
+  private holdHead(share: number): void {
+    if (share < 0.01) return;
+    const yaw = this.player.yaw;
+    const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const left = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)); // turning about it by + tips forward
+    const d = this.head.getWorldPosition(new THREE.Vector3()).sub(this.neck.getWorldPosition(this.v));
+    const down = Math.max(0, -this.player.pitch);
+    this.turnBone(this.neck, left, (POISE.neck + down * 0.25 - Math.atan2(d.dot(ahead), d.y)) * share);
+    const face = new THREE.Vector3(0, 0, 1).applyQuaternion(this.head.getWorldQuaternion(new THREE.Quaternion()));
+    const want = POISE.chin - this.player.pitch * POISE.gaze + READ * this.torch.phoneUp;
+    this.turnBone(this.head, left, (want - Math.atan2(-face.y, face.dot(ahead))) * share);
+  }
+
+  /** A hanging arm is never quite straight: the elbow gives a little, behind him, and the hand comes ahead of it. */
+  private easeArm(b: Record<'arm' | 'fore' | 'hand', THREE.Object3D>, side: 1 | -1, share: number): void {
+    const at = b.fore.getWorldPosition(new THREE.Vector3());
+    const upper = at.clone().sub(b.arm.getWorldPosition(this.v));
+    const bend = upper.angleTo(b.hand.getWorldPosition(new THREE.Vector3()).sub(at));
+    const more = Math.max(0, POISE.elbow - bend) * share;
+    if (more < 0.005) return;
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.quaternion);
+    const front = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion);
+    this.turnBone(b.arm, front, -side * POISE.out * (more / POISE.elbow));
+    this.turnBone(b.arm, left, more * POISE.back);
+    this.turnBone(b.fore, left, -more);
   }
 
   /** Turns each collarbone up to SHOULDER.slope; the arm keeps its own direction. */
@@ -484,10 +530,10 @@ export class PlayerBody {
     return Math.atan2(l.z - r.z, l.x - r.x);
   }
 
-  /** The flashlight: with him or not, on or off. */
-  setTorch(held: boolean, lit: boolean): void {
-    this.lit = held && lit;
-    this.torch.set(this.lit);
+  /** The flashlight: with him or not, on or off. phone: his own phone is out, in the same hand, and the torch in the coat. */
+  setTorch(held: boolean, lit: boolean, phone = false): void {
+    this.lit = held && lit && !phone;
+    this.torch.set(phone ? 'phone' : this.lit ? 'torch' : null);
     if (!this.started) {
       this.torch.snap();
       this.beam = this.lit;
@@ -629,7 +675,10 @@ export class PlayerBody {
     this.root.position.y += this.lift;
     this.root.updateMatrixWorld(true);
     this.upright(THREE.MathUtils.lerp(UPRIGHT.still, UPRIGHT.moving, move));
+    this.holdHead(1 - sink);
     this.liftShoulders();
+    this.easeArm(this.left, -1, 1 - sink);
+    this.easeArm(this.right, 1, 1 - sink);
     if (jumped) this.tails.reset();
     this.tails.update(dt, this.root.quaternion);
     if (c > 0.02) this.restLeftHand(c);
@@ -644,8 +693,8 @@ export class PlayerBody {
     hold.x += ride * TORCH_RUN.side;
     hold.y -= Math.abs(ride) * TORCH_RUN.drop;
     hold.applyEuler(new THREE.Euler(Math.max(P.pitch, 0), P.yaw, 0, 'YXZ')).add(P.camera.getWorldPosition(this.v));
-    this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, hold);
-    if (this.lit && !this.beam && this.torch.raised > 0.97) {
+    this.torch.update(dt, this.light.target.getWorldPosition(this.v), P.yaw, hold, P.camera.getWorldPosition(new THREE.Vector3()), P.pitch);
+    if (this.lit && !this.beam && this.torch.torchUp > 0.97) {
       this.beam = true;
       this.onBeam?.();
     }

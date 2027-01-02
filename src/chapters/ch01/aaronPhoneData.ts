@@ -181,6 +181,11 @@ export const AARON_PHONE: PhoneData = {
         { from: 'david', text: T('연락 받았어요. 현장 사진 먼저, 시신은 손대지 말고. 통화로 1차 소견 줄게요.', 'Got the call. Photos first, don’t touch the body. I’ll give you first findings by phone.'), day: TODAY, time: '04:22' },
         // the nudge (2026-12-16, user request): once the scene is surveyed, a while without the photos and David asks
         { from: 'david', text: T('아직 사진 멀었어?', 'Photos still a way off?'), day: TODAY, time: '04:50', flag: 'photoNudge' },
+        // and what he says to either answer (2027-01-02, user request)
+        { from: 'david', text: T('알았어. 서두르지 말고 빠짐없이 찍어.', "All right. Don't rush it. Just don't miss anything."), day: TODAY, time: '04:51', flag: 'davidNotYet' },
+        { from: 'david', text: T('그래. 기다리고 있을게.', "OK. I'll be here."), day: TODAY, time: '04:51', flag: 'davidWait' },
+        // his answer to the photos (2027-01-02, user's words): after the dots of his writing, before he calls
+        { from: 'david', text: T('고마워. 사진 확인해 볼게.', "Thanks. I'll look through the photos."), day: TODAY, time: '04:52', flag: 'photosSeen' },
         { from: 'david', text: T('흉터 비교는 문서로 정리해서 보낼게요. 혈연은 아니에요. 그건 확실해요.', "I'll write up the scar comparison. No blood relation. That much is certain."), day: TODAY, time: '04:58', flag: 'david' },
       ],
     },

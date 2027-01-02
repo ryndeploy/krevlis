@@ -65,6 +65,76 @@
     transform: translateY(0);
   }
 }
+/* only a glance at it: no veil over the room, and the hand comes up a moment after the buzz */
+.sp--glance {
+  background: none;
+  pointer-events: none;
+  animation: none;
+}
+.sp--glance .sp-device {
+  animation: sp-glance 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both;
+}
+.sp--glance.is-down .sp-device {
+  animation: sp-lower 0.35s ease-in both;
+}
+.sp--glance .sp-alert {
+  animation-delay: 0.75s;
+}
+@keyframes sp-glance {
+  from {
+    transform: translateY(112%);
+  }
+}
+@keyframes sp-lower {
+  to {
+    transform: translateY(112%);
+  }
+}
+/* what has just come in, let down from the top of the screen */
+.sp-alert {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  right: 8px;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 14px 13px;
+  border: 1px solid rgba(200, 215, 212, 0.16);
+  border-radius: 18px;
+  background: #262b2c;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  color: var(--sp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: sp-alert 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes sp-alert {
+  from {
+    opacity: 0;
+    transform: translateY(-130%);
+  }
+}
+.sp-alert-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: calc(12px * var(--ui-text, 1));
+  color: var(--sp-accent);
+}
+.sp-alert-head b {
+  font-size: calc(14px * var(--ui-text, 1));
+  color: var(--sp-ink);
+}
+.sp-alert-text {
+  font-size: calc(15px * var(--ui-text, 1));
+  line-height: 1.45;
+  word-break: keep-all;
+  white-space: pre-line;
+}
 /* glass glare */
 .sp-device::after {
   content: "";
@@ -2452,6 +2522,62 @@ button.sp-row:hover {
   height: 44px;
   object-fit: cover;
   border-radius: 8px;
+}
+.sp-sendsheet-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 10px 0 12px;
+}
+.sp-sendline {
+  padding: 10px 14px;
+  border: 1px solid rgba(228, 232, 230, 0.22);
+  border-radius: 16px;
+  background: rgba(228, 232, 230, 0.06);
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.sp-sendline:hover,
+.sp-sendline:focus-visible {
+  border-color: transparent;
+  background: var(--sp-accent, #3d7a6e);
+  color: #0b1111;
+  outline: none;
+}
+.sp-mg-compose .sp-input:not(:disabled) {
+  cursor: pointer;
+}
+/* the other side is writing: three dots in its bubble */
+.sp-typing .sp-bubble {
+  display: flex;
+  gap: 5px;
+  padding: 13px 14px;
+}
+.sp-typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: sp-typing 1.1s ease-in-out infinite;
+}
+.sp-typing i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.sp-typing i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes sp-typing {
+  0%,
+  70%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+  }
 }
 .sp-sendsheet-btns {
   display: flex;

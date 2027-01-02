@@ -254,34 +254,56 @@ function contactsApp(c: AppCtx): HTMLElement {
 // ================================================================ messages (SMS) and messenger
 
 function visible(c: AppCtx, t: Thread): Msg[] {
-  return t.msgs.filter((m) => !m.deleted && c.os.shows(m));
+  return t.msgs.filter((m) => !m.deleted && c.os.shows(m)).map((m) => {
+    const at = m.flag ? c.state.at?.[`${t.id}:${m.flag}`] : undefined;
+    return at ? { ...m, time: at.time } : m;
+  });
 }
 
-function sentFor(c: AppCtx, id: string): Msg[] {
-  return (c.state.sent ?? []).filter((s) => s.thread === id).map((s) => ({ from: 'me', text: { ko: s.text, en: s.text }, day: c.data.today, time: s.time, attach: s.attach }));
+/** Everything in a chat in the order it came: by the clock, and within one minute by what had been sent before it. */
+function inOrder(c: AppCtx, t: Thread): Msg[] {
+  const nth = (m: Msg) => (m.flag ? (c.state.at?.[`${t.id}:${m.flag}`]?.n ?? 0) * 2 : -1);
+  const all = [
+    ...visible(c, t).map((m) => ({ m, n: nth(m) })),
+    ...(c.state.sent ?? []).flatMap((s, i) => (s.thread === t.id ? [{ m: { from: 'me', text: { ko: s.text, en: s.text }, day: c.data.today, time: s.time, attach: s.attach } as Msg, n: i * 2 + 1 }] : [])),
+  ];
+  return all.sort((a, b) => (a.m.day + a.m.time).localeCompare(b.m.day + b.m.time) || a.n - b.n).map((e) => e.m);
 }
 
 /** Set when the gallery's send button opens the thread: its send sheet comes up at once. */
 let openSendSheet = false;
 
+/** What Aaron writes by himself once the photos have gone: the redrawn chat types it into its bar and sends it. */
+let autoLine: { thread: string; text: string } | null = null;
+
+/** Puts a message of his into a chat. */
+function put(c: AppCtx, thread: string, text: string): void {
+  c.state.sent = [...(c.state.sent ?? []), { thread, text, time: c.hooks.clock() }];
+  c.hooks.changed();
+  audio.phoneUi('send');
+}
+
 /**
- * The send sheet: the photos the story wants sent (Aaron's scene photos to David), and a send button. Nothing is sent
- * until it is pressed; then the photos are in the thread and the game hears of it once.
+ * The send sheet (the + of the bar): the photos the story wants sent (Aaron's scene photos to David), and a send
+ * button. Nothing is sent until it is pressed; then the photos are in the thread, the game hears of it once, and his
+ * own line follows by itself (2027-01-02, user: nothing to choose here).
  */
 function sendSheet(c: AppCtx, close: () => void): HTMLElement | null {
   const ob = c.hooks.outbox?.();
-  if (!ob) return null;
+  if (!ob || ob.thread !== c.view.arg) return null;
   const who = c.os.nameOf(ob.to);
   const shots = ob.photos.map((id) => c.os.photos().find((p) => p.id === id)).filter((p): p is Photo => !!p);
+  const ready = !ob.done && !ob.why && shots.length > 0;
   const send = () => {
-    if (ob.done || ob.why || !shots.length) return;
     const time = c.hooks.clock();
     c.state.sent = [...(c.state.sent ?? []), ...shots.map((p) => ({ thread: ob.thread, text: '', time, attach: p.id }))];
     c.hooks.changed();
     audio.phoneUi('send');
     c.hooks.sentPhotos?.(ob.to, shots.map((p) => p.id));
     close();
+    autoLine = { thread: ob.thread, text: x(ob.line) };
     c.os.refresh();
+    c.os.toEnd();
   };
   const note = ob.done
     ? T('현장 사진을 이미 보냈습니다.', 'The scene photos have been sent.')
@@ -290,15 +312,35 @@ function sendSheet(c: AppCtx, close: () => void): HTMLElement | null {
     shots.length && !ob.done ? h('div', { class: 'sp-sendsheet-thumbs' }, shots.slice(0, 8).map((p) => h('img', { src: p.src, alt: '' }))) : null,
     h('p', { text: x(note) }),
     h('div', { class: 'sp-sendsheet-btns' }, [
-      h('button', { class: 'sp-pill', type: 'button', text: x(T('취소', 'Cancel')), onclick: close }),
-      !ob.done && !ob.why && shots.length ? h('button', { class: 'sp-pill sp-pill--go', type: 'button', text: x(T('보내기', 'Send')), onclick: send }) : null,
+      ready ? h('button', { class: 'sp-pill sp-pill--go', type: 'button', text: x(T('보내기', 'Send')), onclick: send }) : null,
+      h('button', { class: 'sp-pill', type: 'button', text: x(ready ? T('취소', 'Cancel') : T('닫기', 'Close')), onclick: close }),
     ]),
+  ]);
+}
+
+/** The answers he can choose from in this chat (the bar's field): the chosen one is typed, and goes. */
+function answerSheet(c: AppCtx, close: () => void, write: (text: string) => Promise<boolean>): HTMLElement | null {
+  const thread = c.view.arg ?? '';
+  const answers = c.hooks.replies?.(thread) ?? [];
+  if (!answers.length) return null;
+  const answer = async (id: string, line: string) => {
+    close();
+    if (!(await write(line))) return; // he left the chat with it half written: nothing went
+    put(c, thread, line);
+    c.hooks.replied?.(thread, id);
+    c.os.refresh();
+    c.os.toEnd();
+  };
+  return h('div', { class: 'sp-banner sp-sendsheet' }, [
+    h('p', { text: x(T('보낼 말을 고르세요.', 'Choose what to send.')) }),
+    h('div', { class: 'sp-sendsheet-lines' }, answers.map((a) => h('button', { class: 'sp-sendline', type: 'button', text: x(a.text), onclick: () => void answer(a.id, x(a.text)) }))),
+    h('div', { class: 'sp-sendsheet-btns' }, [h('button', { class: 'sp-pill', type: 'button', text: x(T('취소', 'Cancel')), onclick: close })]),
   ]);
 }
 
 /** Incoming messages not read yet: nothing before the owner's own last reply, nothing opened since. */
 function unreadIn(c: AppCtx, t: Thread): number {
-  const all = [...visible(c, t)].sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  const all = inOrder(c, t);
   const ms = all.filter((m) => m.from !== 'me');
   const lastMine = all.map((m) => m.from).lastIndexOf('me');
   const afterMine = all.slice(lastMine + 1).filter((m) => m.from !== 'me').length;
@@ -310,8 +352,7 @@ function threadTitle(c: AppCtx, t: Thread): string {
 }
 
 function lastOf(c: AppCtx, t: Thread): Msg | undefined {
-  const all = [...visible(c, t), ...sentFor(c, t.id)];
-  return newest(all)[0];
+  return inOrder(c, t).pop();
 }
 
 function threadList(c: AppCtx, list: Thread[], app: 'messages' | 'messenger'): HTMLElement[] {
@@ -348,7 +389,7 @@ function threadList(c: AppCtx, list: Thread[], app: 'messages' | 'messenger'): H
 
 /** A conversation: date separators, bubbles, attachments, the read state, and a box to write in. */
 function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTMLElement {
-  const msgs = [...visible(c, t), ...sentFor(c, t.id)].sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  const msgs = inOrder(c, t);
   const incoming = msgs.filter((m) => m.from !== 'me').length;
   if ((c.state.read?.[t.id] ?? 0) < incoming) {
     c.state.read = { ...(c.state.read ?? {}), [t.id]: incoming };
@@ -401,41 +442,50 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     );
     prev = m.from;
   }
+  if (c.hooks.typing?.(t.id))
+    out.push(
+      h('div', { class: 'sp-msg is-them has-av is-runend sp-typing' }, [
+        h('div', { class: 'sp-msg-line' }, [relay ? mgAvatar(c.os.nameOf(t.members[0]), t.members[0], false, photoOf(c, t.members[0])) : null, h('div', { class: 'sp-bubble' }, [h('i'), h('i'), h('i')])]),
+        h('div', { class: 'sp-msg-foot', text: x(T('메시지 입력 중…', 'Typing…')) }),
+      ]),
+    );
   const field = h('input', { class: 'sp-input', type: 'text', placeholder: x(app === 'messages' ? T('메시지 입력', 'Text message') : T('메시지 보내기', 'Message')), maxlength: '120' }) as HTMLInputElement;
   // What may be sent from here (2026-12-15, user spec: nothing the story does not need). Only Aaron's phone has an
-  // outbox; on it the one real send is the scene photos to David, through + and its sheet. Free text is not sent
-  // anywhere (nobody answers it and the story never reads it): the field stays as a phone's bar but is disabled. The
-  // victim's phone is evidence: read only, no compose bar at all. Texts typed in older saves still show (sentFor).
+  // outbox; on it the one real send is the scene photos to David, through + and its sheet; the field offers his answers to choose from. Free text is not sent
+  // anywhere (nobody answers it and the story never reads it): the field stays as a phone's bar, and a tap on it only offers the messages. The
+  // victim's phone is evidence: read only, no compose bar at all. Texts typed in older saves still show (inOrder).
   const ownPhone = !!c.hooks.outbox;
   const ob = c.hooks.outbox?.();
   const photosHere = !!ob && ob.thread === t.id && !ob.done;
-  field.disabled = true;
-  field.placeholder = x(photosHere ? T('+를 눌러 현장 사진 보내기', 'Tap + to send the scene photos') : T('보낼 메시지 없음', 'Nothing to send'));
+  field.readOnly = true;
+  const canAnswer = !!c.hooks.replies?.(t.id).length;
+  field.disabled = !canAnswer && !photosHere;
+  field.placeholder = x(canAnswer ? T('눌러서 답장 고르기', 'Tap to choose a reply') : photosHere ? T('+를 눌러 현장 사진 보내기', 'Tap + to send the scene photos') : T('보낼 메시지 없음', 'Nothing to send'));
   const send = () => {
-    if (field.disabled) return;
-    const v = field.value.trim();
-    if (!v) return;
-    c.state.sent = [...(c.state.sent ?? []), { thread: t.id, text: v, time: c.hooks.clock() }];
-    c.hooks.changed();
-    audio.phoneUi('send');
-    c.os.refresh();
-    requestAnimationFrame(() => {
-      const sc = document.querySelector('.sp-scroll');
-      if (sc) sc.scrollTop = sc.scrollHeight;
-    });
+    if (field.disabled || field.classList.contains('is-writing')) return;
+    audio.phoneUi('tab');
+    showSheet(canAnswer);
   };
+  field.addEventListener('click', send);
   field.addEventListener('sp-submit', send);
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      send();
+  /** The chosen message goes into the bar letter by letter; false if the chat was left before its end. */
+  const write = async (text: string): Promise<boolean> => {
+    field.classList.add('is-writing');
+    const step = Math.min(70, 1400 / text.length);
+    for (let i = 1; i <= text.length; i++) {
+      field.value = text.slice(0, i);
+      field.scrollLeft = field.scrollWidth;
+      if (i === 1) field.dispatchEvent(new Event('input')); // the mic turns into the send arrow
+      await new Promise((r) => setTimeout(r, step));
+      if (!field.isConnected) return false;
     }
-    e.stopPropagation();
-  });
+    await new Promise((r) => setTimeout(r, 260));
+    return field.isConnected;
+  };
   let box: HTMLElement;
   if (app === 'messenger') {
     // Relay's bar: + (attach), the field in a pill, and a mic that turns into send while there is text
-    const right = h('button', { class: 'sp-mg-in-btn sp-mg-in-hash', type: 'button', 'aria-label': 'send', html: ICONS.mic, onclick: () => (field.value.trim() ? send() : audio.phoneUi('tab')) });
+    const right = h('button', { class: 'sp-mg-in-btn sp-mg-in-hash', type: 'button', 'aria-label': 'send', html: ICONS.mic, onclick: () => (canAnswer ? send() : audio.phoneUi('tab')) });
     field.addEventListener('input', () => {
       const on = field.value.trim().length > 0;
       right.classList.toggle('is-send', on);
@@ -444,8 +494,8 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
     // +: the photos the story wants sent in this thread (Aaron's scene photos to David); elsewhere only a touch
     const plus = () => {
       const ob = c.hooks.outbox?.();
-      if (!ob || ob.thread !== t.id) return audio.phoneUi('tab');
       audio.phoneUi('tab');
+      if (!ob || ob.thread !== t.id || field.classList.contains('is-writing')) return;
       showSheet();
     };
     box = h('div', { class: 'sp-mg-compose' }, [
@@ -484,16 +534,30 @@ function conversation(c: AppCtx, t: Thread, app: 'messages' | 'messenger'): HTML
   });
   el.append(box);
   let sheet: HTMLElement | null = null;
-  function showSheet(): void {
+  function showSheet(answer = false): void {
     sheet?.remove();
-    sheet = sendSheet(c, () => {
+    const close = () => {
       sheet?.remove();
       sheet = null;
-    });
-    if (sheet) el.append(sheet);
+    };
+    sheet = answer ? answerSheet(c, close, write) : sendSheet(c, close);
+    if (!sheet) return;
+    el.append(sheet);
+    sheet.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // the keyboard is on the messages at once
   }
   if (openSendSheet && c.hooks.outbox?.()?.thread === t.id) showSheet();
   openSendSheet = false;
+  const line = autoLine?.thread === t.id ? autoLine.text : null;
+  if (line) {
+    autoLine = null;
+    // it goes even if he puts the phone away while writing it
+    requestAnimationFrame(() => void write(line).then((here) => {
+      put(c, t.id, line);
+      if (!here) return;
+      c.os.refresh();
+      c.os.toEnd();
+    }));
+  }
   requestAnimationFrame(() => {
     const sc = el.querySelector('.sp-scroll');
     if (sc) sc.scrollTop = sc.scrollHeight;

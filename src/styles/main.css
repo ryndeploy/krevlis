@@ -2096,6 +2096,17 @@ html:lang(ko) .kb-mouse small {
 .g-verb {
   color: var(--ink-2);
 }
+/* looked at already: its name only, no key to press */
+.g-prompt.is-seen {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.g-prompt.is-seen .g-key {
+  display: none;
+}
+.g-prompt.is-seen .g-verb {
+  color: var(--teal);
+}
 .g-name {
   font-family: var(--serif);
   font-size: 21px;
@@ -2857,6 +2868,32 @@ html:lang(en) .case-log-row {
   font-size: calc(14px * var(--ui-text, 1));
   color: var(--teal);
   padding-top: 3px;
+}
+.case-chapter {
+  margin: 4px 6px 6px;
+  font-family: var(--mono);
+  font-size: calc(15px * var(--ui-text, 1));
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--ink);
+}
+* + .case-chapter {
+  margin-top: 34px;
+}
+.case-seen-head {
+  margin: 22px 6px 4px;
+  font-family: var(--mono);
+  font-size: calc(14px * var(--ui-text, 1));
+  letter-spacing: 0.12em;
+  color: var(--teal);
+}
+.case-log-row.case-seen {
+  grid-template-columns: 180px 1fr;
+  white-space: pre-line;
+}
+.case-seen b {
+  font-weight: 500;
+  color: var(--ink-2);
 }
 .case-obj {
   display: flex;

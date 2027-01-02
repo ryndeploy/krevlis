@@ -12,7 +12,7 @@ import { type Act, type ChapterHost, type Spawn } from '../chapter';
 import { EVIDENCE } from '../../ch01/data';
 import { ACT01_EVIDENCE } from '../act01/data';
 import {
-  ACT02_EVIDENCE, ACT02_STEPS, CHECKS, CHOICE3, CHOICE3_REPLY, CHOICE4, CHOICE_KEY, CLOCK, CUSTODY, DAVID_CALL, ELLIS_COFFEE,
+  ACT02_EVIDENCE, ACT02_STEPS, CHOICE3, CHOICE3_REPLY, CHOICE4, CHOICE_KEY, CLOCK, CUSTODY, DAVID_CALL, ELLIS_COFFEE,
   ELLIS_DESKLOG, ELLIS_SUPER, HELENA_OUT, MAYA_AFTER, MAYA_NOPHONE, MAYA_OPEN, NAMES, OBJ, STRIP, type Act02Step, type Choice3,
 } from './data';
 
@@ -107,13 +107,8 @@ export class Act02 implements Act {
     host.add('station', 'board', NAMES.board, 'use', () => void this.board(), () => busyOff() && this.step === 'call_done');
     host.add('station', 'keys', NAMES.keys, 'use', () => void this.keys(), () => busyOff() && this.step === 'board_done' && !this.f['a02.keys']);
     host.add('station', 'poolcar', NAMES.car, 'use', () => void this.car(), () => busyOff() && this.step === 'board_done' && !!this.f['a02.keys']);
-    const check = (anchor: string, c: { name: Tx; state: Tx }, sound?: () => void) =>
-      host.add('station', anchor, c.name, 'check', () => {
-        sound?.();
-        host.hud.notice(tr(c.state));
-      });
-    check('ellisdesk', CHECKS.ellisdesk, () => audio.locked());
-    check('coffee2', CHECKS.coffee);
+    host.look('station', 'ellisdesk', 'a02.ellisdesk', () => audio.locked());
+    host.look('station', 'coffee2', 'a02.coffee');
   }
 
   spawn(): Spawn {

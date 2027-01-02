@@ -18,6 +18,7 @@ import { InspectView } from '../../game/inspect';
 import { PhoneView } from '../../game/phone';
 import { PHONE_PASSCODE, VICTIM_LAYOUT, VICTIM_PHONE } from './phoneData';
 import { AARON_LAYOUT, AARON_PHONE } from './aaronPhoneData';
+import { Smartphone } from '../../game/smartphone/os';
 import type { CallRec, Photo } from '../../game/smartphone/types';
 import { preloadPhonePhotos, type PhoneHooks } from '../../game/smartphone/os';
 import { PauseMenu } from '../../game/pauseMenu';
@@ -33,7 +34,7 @@ import type { Surface } from '../../systems/audio';
 import { CallCard, type Caller } from '../../game/myPhone';
 import { BUZZ_PATTERNS, claim, markBuzzed, vibrate, type BuzzKind } from '../../game/phoneBuzz';
 import { SettingsPanel } from '../../scenes/title/settingsPanel';
-import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
+import { CALLERS, EVIDENCE, EVIDENCE_BY_ID, FIRST_LOOK, FRIDGE_ITEMS, ITEMS, ITEMS_BY_ID, LINES, LOG, OBJECTIVES, OBSERVATIONS, RADIO, RELATED, seenThings, START_ITEMS, SWITCHES, SWITCH_FIRST } from './data';
 import { BeamDust } from '../../game/beamDust';
 import { preloadPhoto, type FridgeItem } from './props';
 import { loadAssets, mergeStats } from '../../game/assets';
@@ -59,6 +60,10 @@ const PHOTO_NUDGE_S = 75;
 const PHOTO_LINE_AT = 3;
 /** Game seconds after that line, unsent, before the second reminder (or stepping out of 307, whichever first). */
 const PHOTO_REMIND_S = 90;
+/** A thought about a thing he looks at: it comes once, so it stays long enough to be read. */
+const thought = (text: Tx): Line => ({ who: 'self', text, dur: Math.min(9, 1.2 + tr(text).length * (/[가-힣]/.test(tr(text)) ? 0.085 : 0.045)) });
+/** How far to the side of his back the somebody in the mirror stands (m). */
+const BEHIND = 0.34;
 /** How far small props are turned toward the camera when picked up. */
 const TILT: Record<string, number> = { idcard: 1.15, phone: 1.15, recorder: 0.8, photo: 0.05 };
 /**
@@ -140,10 +145,11 @@ export class Chapter01 implements Layer {
   private rayTargets: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private focused: Interactable | null = null;
+  private focusDone = false;
   /** Flashlight on (the shared equipment state, saved with the game; see game/gear.ts). */
   private get flashOn(): boolean {
-    // his own phone out: the torch is in the coat, off, until the phone is put away (2026-12-28, user)
-    return this.hasItem('flashlight') && this.st.gear.flashlight.on && !this.myPhone;
+    // a phone in his hand, his own or Nathan's: the torch is in the coat, off, until it is put away (2026-12-28, 2027-01-02, user)
+    return this.hasItem('flashlight') && this.st.gear.flashlight.on && !this.myPhone && !this.glance && !this.phoneOpen && !this.phoneView;
   }
   /** A battery swap is under way: the switch and a second swap are ignored until it ends. */
   private swapping = false;
@@ -354,6 +360,7 @@ export class Chapter01 implements Layer {
     this.lightLeft();
     // where the story stands: the bathroom beat waits for David and the key evidence
     this.checkNoah();
+    if (!this.st.flags.photosSent) this.davidAnswers(); // else with the call below
     this.checkDavid();
     // a loaded or new game does not take the mouse by itself either: one click on the game does (like every window)
     void this.relock();
@@ -372,6 +379,7 @@ export class Chapter01 implements Layer {
     this.inspect.dispose();
     this.phoneView?.dispose();
     this.myPhone?.dispose();
+    this.glance?.os.dispose();
     this.call.dispose();
     this.choice?.cancel();
     this.davidRetry++;
@@ -456,7 +464,7 @@ export class Chapter01 implements Layer {
       this.hud.setDock(dock > 0, dock === 2);
     }
     this.player.update(dt);
-    this.body?.setTorch(this.hasItem('flashlight'), this.flashOn);
+    this.body?.setTorch(this.hasItem('flashlight'), this.flashOn, !!this.myPhone || !!this.glance);
     this.body?.update(dt);
     weather(dt, null); // up here his coat only dries
     this.inspect.update(dt);
@@ -469,6 +477,7 @@ export class Chapter01 implements Layer {
     this.updateGear(dt);
     this.updatePhotoNudge(dt);
     this.updatePhotoGuide();
+    this.updateGlance();
     this.updateLights(dt, t);
     this.dust?.update(dt, this.player.camera, this.world.flashlight, this.world.flashlight.intensity / 22, this.cctv.renderer);
     for (const f of this.world.animate) f(dt);
@@ -532,6 +541,8 @@ export class Chapter01 implements Layer {
       this.interactables.push(it);
       this.byHit.set(it.hit, it);
     };
+    // things that only give a thought give it once; what does something (the fridge's doors, switches, the stairs) stays
+    const seen = (id: string) => () => this.st.examined.includes(id);
     for (const ev of EVIDENCE) {
       const hit = A[ev.id];
       if (!hit) continue;
@@ -542,17 +553,17 @@ export class Chapter01 implements Layer {
       else add({ id: ev.id, name: ev.name, hit, kind: kind ?? 'investigate', onUse: () => void this.examineEvidence(ev.id) });
     }
     for (const id of ['door305', 'door306', 'door308']) {
-      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'check', onUse: () => void this.lockedDoor(id) });
+      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'check', done: seen(id), onUse: () => void this.lockedDoor(id) });
     }
     add({ id: 'stairs', name: OBSERVATIONS.stairs.name, hit: A.stairs, kind: 'check', onUse: () => void this.useStairs() });
     for (const id of ['window', 'mirror', 'tv', 'bed', 'tub', 'microwave', 'blood_hall', 'blood_kitchen']) {
-      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'investigate', onUse: () => void this.observe(id) });
+      add({ id, name: OBSERVATIONS[id].name, hit: A[id], kind: 'investigate', done: seen(id), onUse: () => void this.observe(id) });
     }
     // the flat has no power: the switches flip and nothing lights; the breaker panel shows why
     for (const id of Object.keys(SWITCHES)) {
       if (A[id]) add({ id, name: SWITCHES[id].name, hit: A[id], kind: 'check', onUse: () => this.flipSwitch(id) });
     }
-    add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, kind: 'investigate', onUse: () => void this.checkBreaker() });
+    add({ id: 'breaker', name: OBSERVATIONS.breaker.name, hit: A.breaker, kind: 'investigate', done: seen('breaker'), onUse: () => void this.checkBreaker() });
     add({ id: 'fridge', name: OBSERVATIONS.fridge.name, hit: A.fridge, kind: 'investigate', onUse: () => void this.useFridge() });
     // the doors themselves open and close it too: swung open, they stand outside the fridge's ray box
     const fridgeIt = this.byHit.get(A.fridge)!;
@@ -566,7 +577,7 @@ export class Chapter01 implements Layer {
     // Only the items listed in FRIDGE_ITEMS can be looked at; the egg tray is scenery (2026-12-14).
     for (const it of this.world.fridge.items) {
       if (!FRIDGE_ITEMS[it.id]) continue;
-      add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, kind: 'examine', onUse: () => void this.inspectFridgeItem(it) });
+      add({ id: `fridge_${it.id}`, name: FRIDGE_ITEMS[it.id].name, hit: it.mesh, kind: 'examine', done: seen(`fridge_${it.id}`), onUse: () => void this.inspectFridgeItem(it) });
     }
     // everything solid and shown blocks the ray; decals, tape and hidden stand-ins (code-built
     // fallbacks under a hidden group, e.g. the code fridge once the Blender one loads) do not
@@ -617,9 +628,11 @@ export class Chapter01 implements Layer {
         break;
       }
     }
-    if (found !== this.focused) {
+    const done = !!found?.done?.();
+    if (found !== this.focused || done !== this.focusDone) {
       this.focused = found;
-      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '');
+      this.focusDone = done;
+      this.hud.setPrompt(found ? found.kind : null, found ? tr(found.name) : '', done);
     }
   }
 
@@ -651,7 +664,7 @@ export class Chapter01 implements Layer {
     }
     if (this.mode === 'event') return e.code === k.interact || e.code === k.caseBoard || e.code === k.notebook;
     if (e.code === k.interact) {
-      if (this.focused) this.focused.onUse();
+      if (this.focused && !this.focused.done?.()) this.focused.onUse();
       return true;
     }
     if (e.code === k.caseBoard) {
@@ -737,6 +750,7 @@ export class Chapter01 implements Layer {
             return { id: ev.id, no: ev.no, name: ev.name, why: r.why };
           }),
       log: () => this.st.log.map((id) => LOG[id]).filter(Boolean),
+      seen: () => seenThings(this.st.examined),
       radio: () => this.radioLog(),
       objective: () => this.currentObjective(),
       completed: () => this.completedObjectives(),
@@ -1021,6 +1035,8 @@ export class Chapter01 implements Layer {
   private async phoneCall(who: string, lines: Line[]): Promise<CallStatus> {
     const c = this.caller(who);
     if (!c || !this.hasItem('my_phone')) return 'missed';
+    await this.phoneDown();
+    if (this.disposed) return 'missed';
     this.stopRingBuzz = this.startRingBuzz();
     const ring = this.call.ring(c);
     this.showRingOnPhone();
@@ -1133,7 +1149,11 @@ export class Chapter01 implements Layer {
     if (this.flashOn) audio.flashOff(); // into the coat
     const view = new PhoneView(this.stage, this.player, { data: AARON_PHONE, layout: AARON_LAYOUT, state: this.st.aaronPhone, variant: 'hand', hooks: this.aaronHooks() });
     this.myPhone = view;
+    const glance = this.glance;
+    this.glance = null;
+    glance?.os.dispose();
     const done = view.run();
+    if (glance) view.os?.open(glance.note.app, glance.note.app === 'messages' ? 'thread' : 'chat', glance.note.thread);
     this.showRingOnPhone();
     await done;
     this.myPhone = null;
@@ -1167,11 +1187,68 @@ export class Chapter01 implements Layer {
     return out;
   }
 
+  /**
+   * Notes when a message opened by a flag came in, so that a chat is in the order things happened: photos sent at 05:03
+   * stood below an answer whose data says 04:58 (2027-01-02, user). One already there in a save from before this keeps
+   * the time in the data, with David's answer to the photos after them.
+   */
+  private stampInbox(): void {
+    const ph = this.st.aaronPhone;
+    const at = (ph.at ??= {});
+    const sent = ph.sent ?? [];
+    for (const th of [...AARON_PHONE.threads, ...AARON_PHONE.chats])
+      for (const m of th.msgs) {
+        if (!m.flag || at[`${th.id}:${m.flag}`] || !(this.st.flags[m.flag] || this.st.evidence.includes(m.flag))) continue;
+        const last = sent.filter((s) => s.thread === th.id).pop();
+        const now = this.clock();
+        const time = this.inboxSeeded || m.time > now ? now : m.flag === 'david' && last && last.time > m.time ? last.time : m.time;
+        at[`${th.id}:${m.flag}`] = { time, n: this.inboxSeeded || m.flag === 'david' ? sent.length : 0 };
+      }
+  }
+
+  /** David is writing in his chat. */
+  private davidTyping = false;
+
+  /** Every piece that had to be photographed has been (the tape is evidence, but no scene photo): nothing to wait for. */
+  private allShot(): boolean {
+    return EVIDENCE.every((e) => !e.required || e.id === 'recorder' || this.st.photos[e.id]);
+  }
+
+  private davidSaid: Promise<void> = Promise.resolve();
+
+  /** David's answers still due, one after another: to what Aaron said of the photos, then to the photos. Also after a load. */
+  private davidAnswers(): void {
+    const f = this.st.flags;
+    for (const [said, answer] of [['saidNotYet', 'davidNotYet'], ['saidWait', 'davidWait'], ['photosSent', 'photosSeen']] as const)
+      if (f[said] && !f[answer] && !(answer === 'photosSeen' && f.david)) this.davidSaid = this.davidSaid.then(() => this.davidWrites(answer));
+  }
+
+  /** David writes for a moment, and his message (the flag that opens it) comes in. */
+  private async davidWrites(flag: string): Promise<void> {
+    if (this.st.flags[flag] || this.disposed) return;
+    await this.wait(2600); // Aaron's own line is through by then
+    this.davidTyping = true;
+    this.myPhone?.os?.arrived('a-david');
+    await this.wait(2600);
+    this.davidTyping = false;
+    if (this.disposed) return;
+    this.st.flags[flag] = true;
+    this.inboxCheckIn = 0;
+    this.stampInbox();
+    this.myPhone?.os?.arrived('a-david');
+  }
+
+  /** Until when (game time) the last text is on the screen. */
+  private textUntil = 0;
   /** What was already on the phone when the chapter started: no buzz for those. */
   private inboxSeeded = false;
 
   /** A message that has just come in buzzes the phone once (Settings › Accessibility › Smartphone Vibration). */
   private checkInbox(): void {
+    this.stampInbox();
+    if (this.phoneView || this.phoneOpen) return; // it buzzes once he has put Nathan's phone down
+    // the buzz and the words come together, and one after another: not over somebody talking or a window
+    if (this.inboxSeeded && !this.myPhone && this.hasItem('my_phone') && (this.mode !== 'play' || this.dialogue.busy || this.gameTime < this.textUntil)) return;
     const keys = this.inboxKeys();
     if (!this.inboxSeeded) {
       this.inboxSeeded = true;
@@ -1179,24 +1256,52 @@ export class Chapter01 implements Layer {
       return;
     }
     if (!this.hasItem('my_phone')) return markBuzzed(keys.map((k) => k.key));
-    // several at once (one flag opening a few) buzz as one
-    const fresh = keys.filter((k) => claim(k.key));
-    if (!fresh.length) return;
-    const last = fresh[fresh.length - 1];
+    // with the phone in his hand several at once buzz as one; in the pocket each comes with its own buzz
+    const last = this.myPhone ? keys.filter((k) => claim(k.key)).pop() : keys.find((k) => claim(k.key));
+    if (!last) return;
     // vibration on: the buzz sound (a sound only: the phone on screen does not shake)
     const buzzed = vibrate();
     if (buzzed) audio.phoneBuzz(BUZZ_PATTERNS[last.kind]);
-    // in the pocket: a notice says who it is from (with vibration off it comes silently)
-    if (!this.myPhone && !(last.from === 'david' && last.text && buzzed)) {
-      const who = AARON_PHONE.contacts.find((k) => k.id === last.from);
-      const what = t(last.kind === 'chat' ? 'phone.new.chat' : 'phone.new.message');
-      this.hud.notice(`${buzzed ? t('phone.buzzing') + ' — ' : ''}${what}${who ? ' · ' + tr(who.name) : ''}`, 'phone');
+    const who = AARON_PHONE.contacts.find((k) => k.id === last.from);
+    const text = last.text ? tr(last.text) : '';
+    const note = {
+      app: last.kind === 'chat' ? ('messenger' as const) : ('messages' as const),
+      thread: last.key.split(':')[1],
+      from: who ? tr(who.name) : last.from,
+      kind: t(last.kind === 'chat' ? 'phone.new.chat' : 'phone.new.message'),
+      text,
+    };
+    const ms = Math.min(8000, 2600 + text.length * (/[가-힣]/.test(text) ? 65 : 35));
+    if (this.myPhone) {
+      this.myPhone.os?.arrived(note.thread);
+      this.myPhone.os?.alert(note, ms);
+      return;
     }
-    // David's text: a preview in the corner, his name and its first line (about 3 s, as every notice)
-    else if (!this.myPhone && last.from === 'david' && last.text && buzzed) {
-      const who = AARON_PHONE.contacts.find((k) => k.id === 'david');
-      this.hud.notice(`${who ? tr(who.name) : 'David'}: ${tr(last.text).split('\n')[0]}`, 'phone');
+    // in the pocket: he holds the phone up for a moment, with the message at the top of its screen, and walks on
+    // (2027-01-02, user; it was a notice at the top of the game's). The phone key meanwhile opens that chat.
+    if (!this.glance) {
+      if (this.flashOn) audio.flashOff(); // into the coat, as whenever the phone is up
+      const os = new Smartphone(this.stage, { data: AARON_PHONE, layout: AARON_LAYOUT, state: this.st.aaronPhone, variant: 'hand', glance: true, hooks: { ...this.aaronHooks(), close: () => {} } });
+      this.glance = { os, until: 0, note };
     }
+    const g = this.glance;
+    g.note = note;
+    g.os.alert(note, ms + 4000); // it goes down with the phone
+    g.until = this.gameTime + 0.9 + ms / 1000;
+    this.textUntil = g.until - 0.4; // one right behind it is shown before the hand goes down
+  }
+
+  /** The phone held up for a text (checkInbox), until when, and which. */
+  private glance: { os: Smartphone; until: number; note: { app: 'messages' | 'messenger'; thread: string } } | null = null;
+
+  /** Down again when its time is over, or at once when something else needs him. */
+  private updateGlance(): void {
+    const g = this.glance;
+    if (!g || (this.mode === 'play' && this.call.state === 'idle' && this.gameTime < g.until)) return;
+    this.glance = null;
+    if (this.mode !== 'play') return g.os.dispose();
+    g.os.lower();
+    window.setTimeout(() => g.os.dispose(), 380);
   }
 
   /** What the shared phone OS asks of the game, common to both phones. */
@@ -1247,8 +1352,21 @@ export class Chapter01 implements Layer {
         const ids = Object.keys(this.st.photos).map((id) => `scene-${id}`);
         if (!ids.length) return undefined;
         const why = this.st.photos.body ? undefined : { ko: '피해자 사진이 아직 없습니다. 시신을 먼저 기록하세요.', en: 'No photo of the victim yet. Record the body first.' };
-        return { to: 'david', thread: 'a-david', photos: ids, done: !!this.st.flags.photosSent, why };
+        const line = this.st.flags.photoNudge ? { ko: '늦었지. 확인해 줘.', en: 'Late, I know. Take a look.' } : { ko: '현장 사진이야. 확인해 줘.', en: 'Scene photos. Take a look.' };
+        return { to: 'david', thread: 'a-david', photos: ids, done: !!this.st.flags.photosSent, why, line };
       },
+      replies: (thread) =>
+        thread === 'a-david' && this.st.flags.photoNudge && !this.st.flags.photosSent && !this.st.flags.saidNotYet && !this.st.flags.saidWait && !this.allShot()
+          ? [
+              { id: 'saidNotYet', text: { ko: '아직이야.', en: 'Not yet.' } },
+              { id: 'saidWait', text: { ko: '조금만 기다려 줘.', en: 'Give me a little longer.' } },
+            ]
+          : [],
+      replied: (_thread, id) => {
+        this.st.flags[id] = true;
+        this.davidAnswers();
+      },
+      typing: (thread) => this.davidTyping && thread === 'a-david',
       sentPhotos: (to) => {
         if (to !== 'david' || this.st.flags.photosSent) return; // once only: a second send never rings twice
         this.st.flags.photosSent = true;
@@ -1282,6 +1400,7 @@ export class Chapter01 implements Layer {
       after?.();
       return;
     }
+    await this.phoneDown();
     if (!this.st.radio.some((r) => r.id === id)) {
       this.st.radio.push({ id, at: this.clock() });
     }
@@ -1401,7 +1520,9 @@ export class Chapter01 implements Layer {
    */
   private async openPhone(): Promise<void> {
     if (this.phoneOpen || this.disposed) return;
+    if (this.flashOn) audio.flashOff(); // into the coat
     this.phoneOpen = true;
+    this.hud.hold(true); // what it brings is told once it is back on the table
     this.mode = 'inspect';
     this.hud.setCrosshair(false);
     this.focused = null;
@@ -1431,6 +1552,9 @@ export class Chapter01 implements Layer {
     this.phoneView = null;
     this.phoneOpen = false;
     if (this.disposed) return;
+    this.hud.hold(false);
+    if (this.phoneFound) audio.pickup();
+    this.phoneFound = false;
     this.flushEvidenceTag();
     this.mode = 'play';
     this.hud.setCrosshair(true);
@@ -1438,12 +1562,22 @@ export class Chapter01 implements Layer {
     void this.relock();
   }
 
+  /** Something was found on his phone: the sound of it waits until the phone is down. */
+  private phoneFound = false;
+
+  /** Until Nathan's phone is back on the table, and a moment more: nothing rings or speaks behind it. */
+  private async phoneDown(): Promise<void> {
+    if (!this.phoneView && !this.phoneOpen) return;
+    while ((this.phoneView || this.phoneOpen) && !this.disposed) await this.wait(200);
+    await this.wait(1500);
+  }
+
   /** Puts an item found on the phone into the case file, once. */
   private secureFromPhone(id: string): void {
     if (this.st.evidence.includes(id)) return;
     this.st.evidence.push(id);
     this.st.evidenceAt[id] = LOG[id]?.time ?? this.clock();
-    audio.pickup();
+    this.phoneFound = true;
     if (LOG[id]) this.addLog(id);
     if (EVIDENCE_BY_ID.get(id)?.required) this.requiredSecured();
     this.checkDavid();
@@ -1511,18 +1645,10 @@ export class Chapter01 implements Layer {
     this.hud.notice(t('game.evidenceAdded'), 'evidence');
   }
 
-  /** Detailed look at one item inside the fridge (inspect panel, no record card). Saved as examined. */
+  /** An item in the fridge: a passing thought like the rest, no window (2027-01-02, user). Saved as examined. */
   private async inspectFridgeItem(it: FridgeItem): Promise<void> {
-    const info = FRIDGE_ITEMS[it.id];
     this.markExamined(`fridge_${it.id}`);
-    const at = new THREE.Vector3();
-    it.mesh.getWorldPosition(at);
-    await this.openInspect({
-      kind: 'observation',
-      title: tr(info.name),
-      body: tr(info.body),
-      focus: { target: at, fov: 30 },
-    });
+    await this.say([thought(FRIDGE_ITEMS[it.id].body)]);
   }
 
   /** Opens or shuts the fridge doors. The first opening also gives the observation line. */
@@ -1540,7 +1666,7 @@ export class Chapter01 implements Layer {
     const o = OBSERVATIONS[id];
     this.markExamined(id);
     // observations are just a passing thought: a subtitle, no inspect panel
-    await this.say([{ who: 'self', text: o.body }]);
+    await this.say([thought(o.body)]);
   }
 
   /** A wall switch in the dark flat: the rocker flips over with a click (or a hum that dies); nothing lights. */
@@ -1564,7 +1690,7 @@ export class Chapter01 implements Layer {
     if (!this.st.log.includes('power')) {
       this.addLog('power');
     }
-    await this.say([{ who: 'self', text: OBSERVATIONS.breaker.body }]);
+    await this.say([thought(OBSERVATIONS.breaker.body)]);
   }
 
   private async lockedDoor(id: string): Promise<void> {
@@ -1795,18 +1921,24 @@ export class Chapter01 implements Layer {
     this.mode = 'event';
     this.holdStill(true);
     this.hud.setCrosshair(false);
-    // over the shoulder on the side with more glass, a step behind him, as the mirror sees it
+    // right at his back: most of it hidden by him, its head bent in over his shoulder, on the side with more glass.
+    // It comes past behind him with the sound of it, and is standing there (2027-01-02, user)
     const eye = this.player.camera.position;
     const side = eye.x >= at.x ? -1 : 1;
-    other.position.set(eye.x + side * 0.5, 1.03, Math.max(1.25, eye.z - 0.45));
+    const z = Math.max(1.2, eye.z - 0.62);
+    const stand = eye.x + side * BEHIND;
+    other.position.set(stand - side * 1.3, 1.03, z);
     other.scale.x = side; // the neck bends toward him
+    this.ambience?.duck(0.1, 0.12); // the room holds its breath
+    await this.wait(320);
     other.userData.on = true;
-    audio.scare();
-    this.cctv.glitch(0.7, 160);
-    await this.wait(780);
+    audio.swish(-side);
+    await this.over(230, (k) => (other.position.x = stand - side * 1.3 * (1 - k) ** 2));
+    await this.wait(720);
     this.cctv.glitch(1.1, 200);
     await this.wait(70);
     other.userData.on = false;
+    this.ambience?.duck(1, 2.5);
     await this.wait(250);
     if (this.disposed) return;
     this.holdStill(false);
@@ -1870,7 +2002,9 @@ export class Chapter01 implements Layer {
     // davidQueued is not, so after a reload an unfinished call is queued again, a finished one never
     if (f.david || f.davidQueued || !f.photosSent) return;
     f.davidQueued = true;
+    this.davidAnswers();
     this.queue(async () => {
+      while (!f.photosSeen && !this.disposed) await this.wait(200);
       await this.wait(6000); // he looks at them first
       await this.davidCall();
     });
@@ -2118,6 +2252,8 @@ export class Chapter01 implements Layer {
     // close enough to read who it is; he does not take the call on it, and it stops
     this.mode = 'inspect';
     this.release();
+    if (this.flashOn) audio.flashOff();
+    this.hud.hold(true);
     const view = new PhoneView(this.stage, this.player, { data: VICTIM_PHONE, layout: VICTIM_LAYOUT, state: this.st.phone, passcode: PHONE_PASSCODE, variant: 'table', hooks: this.phoneHooks() });
     this.phoneView = view;
     const away = view.run();
@@ -2131,6 +2267,7 @@ export class Chapter01 implements Layer {
     view.close();
     await away;
     this.phoneView = null;
+    this.hud.hold(false);
     this.mode = 'event';
     await this.wait(900);
     await this.say(MOTHER_SEEN);

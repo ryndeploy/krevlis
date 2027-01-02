@@ -120,17 +120,18 @@ export class Hud {
     parent.append(this.root);
   }
 
-  setPrompt(verb: InteractKind | null, name = ''): void {
+  setPrompt(verb: InteractKind | null, name = '', seen = false): void {
     if (!verb) {
       this.prompt.classList.remove('is-on');
       this.dot.classList.remove('is-hot');
       return;
     }
     this.promptKey.textContent = keyLabel(settings.get().controls.keys.interact);
-    this.promptVerb.textContent = t(`game.verb.${verb}`);
+    this.promptVerb.textContent = seen ? t('game.seen') : t(`game.verb.${verb}`);
     this.promptName.textContent = name;
     this.prompt.classList.add('is-on');
-    this.dot.classList.add('is-hot');
+    this.prompt.classList.toggle('is-seen', seen);
+    this.dot.classList.toggle('is-hot', !seen);
   }
 
   /** Subtitle line; `who` is the speaker label (empty for Aaron's thoughts). */
@@ -168,6 +169,10 @@ export class Hud {
   }
 
   notice(text: string, kind: 'evidence' | 'log' | 'save' | 'phone' = 'log'): void {
+    if (this.held) {
+      if (!this.held.notices.some((n) => n.text === text)) this.held.notices.push({ text, kind });
+      return;
+    }
     const el = h('div', { class: `g-notice g-notice--${kind}`, text });
     this.notices.append(el);
     requestAnimationFrame(() => el.classList.add('is-on'));
@@ -175,11 +180,30 @@ export class Hud {
     window.setTimeout(() => el.remove(), 3200);
   }
 
+  /** What came while the picture was covered (Nathan's phone up before his eyes): null while it is not. */
+  private held: { notices: { text: string; kind: 'evidence' | 'log' | 'save' | 'phone' }[]; progress?: () => void } | null = null;
+
+  /** Keeps notices back while something covers the picture, and gives them when it is put away (2027-01-02, user). */
+  hold(on: boolean): void {
+    if (on) {
+      this.held ??= { notices: [] };
+      return;
+    }
+    const kept = this.held;
+    this.held = null;
+    for (const n of kept?.notices ?? []) this.notice(n.text, n.kind);
+    kept?.progress?.();
+  }
+
   /**
    * The investigation progress panel: required evidence secured over the total,
    * with optional message lines. Shows for `ms` (0 = until hidden).
    */
   showProgress(have: number, total: number, lines: string[] = [], tone: ProgressTone = 'info', ms = 6000): void {
+    if (this.held) {
+      this.held.progress = () => this.showProgress(have, total, lines, tone, ms);
+      return;
+    }
     this.progCount.textContent = `${have} / ${total}`;
     this.progPips.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < have ? 'is-have' : '' })));
     clearTimeout(this.progClear);

@@ -530,6 +530,13 @@ export const OBSERVATIONS: Record<string, { name: Tx; body: Tx }> = {
   tub: { name: { ko: '욕조', en: 'Bathtub' }, body: { ko: '말라 있다. 배수구 근처에 물방울 몇 개.', en: 'Dry. A few drops near the drain.' } },
 };
 
+/** What of these has been looked at (`examined` in the save), in that order, for the case file. */
+export const seenThings = (examined: string[]): { name: Tx; text: Tx }[] =>
+  examined.flatMap((id) => {
+    const o = id.startsWith('fridge_') ? FRIDGE_ITEMS[id.slice(7)] : OBSERVATIONS[id];
+    return o && id !== 'stairs' ? [{ name: o.name, text: o.body }] : [];
+  });
+
 /**
  * The flat's wall light switches (the flat has no power: none of them lights anything). Each flips with its
  * own sound; the first one tried anywhere says what is wrong, after that each switch has its own line.

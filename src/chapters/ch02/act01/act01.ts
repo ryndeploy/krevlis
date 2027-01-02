@@ -11,7 +11,7 @@ import { APPROACH_LOG } from '../../ch01/approachData';
 import { titleCard, type Act, type ChapterHost, type Spawn } from '../chapter';
 import {
   ACT01_EVIDENCE, ACT01_STEPS, CAR_ARRIVE, CAR_OPEN, CAR_PHONE, CAR_REPLY, CAR_WRITEUP, CHOICE1, CHOICE2, CHOICE_KEY, CLOCK, OBJ,
-  BOARD_HEAD, FIELD_FIT, MISFILE_HMM, MISFILE_ORDER, MISFILE_VOICE, PARCEL_LEDGER, SHORT_EVIDENCE, SHORT_FIELD, BUILDING_CHECK, BRIEF_CLOSE, BRIEF_MAYA, BRIEF_OPEN, BRIEF_TAPE_FIRST, STATION_CHECK, RECORD_CHECKS, RECORD_FIELDS, RECORD_KINDS, SIGNOUT_ROW, STREET_OPEN, STREET_REPLY, type Act01Step, type Choice1, type Choice2,
+  BOARD_HEAD, FIELD_FIT, MISFILE_HMM, MISFILE_ORDER, MISFILE_VOICE, SHORT_EVIDENCE, SHORT_FIELD, BRIEF_CLOSE, BRIEF_MAYA, BRIEF_OPEN, BRIEF_TAPE_FIRST, RECORD_CHECKS, RECORD_FIELDS, RECORD_KINDS, SIGNOUT_ROW, STREET_OPEN, STREET_REPLY, type Act01Step, type Choice1, type Choice2,
 } from './data';
 import { CaseRecord, recordSheet } from '../../../game/caseRecord';
 import { photographPapers } from '../papers';
@@ -93,28 +93,16 @@ export class Act01 implements Act {
     host.add('street', 'entrance', { ko: '건물 현관', en: 'Building entrance' }, 'use', () => void this.backIn());
     host.add('street', 'carDoor', { ko: '조수석 문', en: 'Passenger door' }, 'use', () => void this.getIn(), () => this.step === 'street_done');
     // the stairwell and the lobby: locked doors and the dead lifts, their state only
-    const check = (anchor: string, c: { name: Tx; state: Tx }) =>
-      host.add('building', anchor, c.name, 'check', () => {
-        audio.locked();
-        host.hud.notice(tr(c.state));
-      });
-    check('door2f', BUILDING_CHECK.door2f);
-    check('doorb1', BUILDING_CHECK.doorb1);
+    const shut = () => audio.locked();
+    host.look('building', 'door2f', 'a01.door2f', shut);
+    host.look('building', 'doorb1', 'a01.doorb1', shut);
     // the lobby: 307's mailbox (E-17, optional) and the parcel log (no number), their state only
     host.add('building', 'mailbox', ACT01_EVIDENCE.find((e) => e.id === 'mailbox')!.name, 'examine', () => void this.mailbox());
-    host.add('building', 'parcelLedger', PARCEL_LEDGER.name, 'check', () => {
-      audio.paper();
-      host.hud.notice(tr(PARCEL_LEDGER.state));
-    });
-    for (const id of ['EV', 'EV2']) check(`liftNote:1F:${id}`, BUILDING_CHECK.lift);
+    host.look('building', 'parcelLedger', 'a01.parcels', () => audio.paper());
+    for (const id of ['EV', 'EV2']) host.look('building', `liftNote:1F:${id}`, 'a01.lift', shut);
     // the station
-    for (const k of ['board', 'ellisdesk'] as const) {
-      const c = STATION_CHECK[k];
-      host.add('station', k, c.name, 'check', () => {
-        if (k === 'ellisdesk') audio.locked();
-        host.hud.notice(tr(c.state));
-      });
-    }
+    host.look('station', 'board', 'a01.board');
+    host.look('station', 'ellisdesk', 'a01.ellisdesk', shut);
     host.add('station', 'mydesk', { ko: '에런의 책상', en: "Aaron's desk" }, 'use', () => void this.record(), () => this.step === 'arrived');
   }
 

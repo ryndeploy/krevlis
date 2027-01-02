@@ -137,6 +137,11 @@ export interface PhoneState {
   read?: Record<string, number>;
   /** What the player typed and sent from this phone. */
   sent?: { thread: string; text: string; time: string; attach?: string }[];
+  /**
+   * When each message a story flag opened came in, by `thread:flag`: the game's clock, and how many had been sent from
+   * here by then. A chat is in this order; the time written in the data is only a guess at when the player gets there.
+   */
+  at?: Record<string, { time: string; n: number }>;
   /** Photos taken with the phone camera (small JPEG data URLs). */
   shots?: { id: string; src: string; time: string }[];
   /** Numbers dialled from this phone (unanswered). */

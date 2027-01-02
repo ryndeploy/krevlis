@@ -64,7 +64,7 @@ export interface Settings {
     phone: number;
   };
   controls: {
-    /** 1..20, default 4.5 (5 until 2026-12-12, then 10, 9, 8 from 2026-12-15, 4.5 from 2026-12-24; old saves at an old default move once). */
+    /** 1..20, default 3 (5 until 2026-12-12, then 10, 9, 8 from 2026-12-15, 4.5 from 2026-12-24, 3 from 2027-01-02; old saves at an old default move once). */
     sensitivity: number;
     /** Set once the old default sensitivity (5) was moved to 10. */
     sensDefault10?: boolean;
@@ -72,6 +72,8 @@ export interface Settings {
     sensDefault8?: boolean;
     /** Set once an old default sensitivity (8, or one of those before it) was moved to 4.5. */
     sensDefault45?: boolean;
+    /** Set once an old default sensitivity (4.5, or one of those before it) was moved to 3. */
+    sensDefault3?: boolean;
     /** Set once the phone key moved from P to R (closer to the movement keys). */
     phoneKeyR?: boolean;
     /** Set once the inventory key moved from I to B. */
@@ -97,7 +99,7 @@ export function defaultSettings(): Settings {
     graphics: { renderScale: 1, displayMode: 'windowed', vsync: 'on', quality: 'high', brightness: 1 },
     audio: { master: 80, music: 60, sfx: 70, ambience: 75, voice: 80, phone: 80 },
     controls: {
-      sensitivity: 4.5,
+      sensitivity: 3,
       sensDefault10: true,
       sensDefault8: true,
       sensDefault45: true,
@@ -176,9 +178,9 @@ class SettingsStore {
           keys: moveInvKey(parsed.controls, movePhoneKey(parsed.controls, { ...defaults.controls.keys, ...parsed.controls?.keys })),
           phoneKeyR: true,
           invKeyB: true,
-          // the default went 5 → 10 (2026-12-12) → 9 → 8 (2026-12-15, user: too fast) → 4.5 (2026-12-24, same): someone still on an old
+          // the default went 5 → 10 (2026-12-12) → 9 → 8 (2026-12-15, user: too fast) → 4.5 (2026-12-24, same) → 3 (2027-01-02, same): someone still on an old
           // default gets the new one, once; a value the player chose stays
-          ...(!parsed.controls?.sensDefault45 ? { sensitivity: oldDefaultSens(parsed.controls) ? 4.5 : parsed.controls!.sensitivity, sensDefault10: true, sensDefault8: true, sensDefault45: true } : {}),
+          ...(!parsed.controls?.sensDefault3 ? { sensitivity: oldDefaultSens(parsed.controls) ? 3 : parsed.controls!.sensitivity, sensDefault10: true, sensDefault8: true, sensDefault45: true, sensDefault3: true } : {}),
         },
         language: parsed.language === 'en' || parsed.language === 'ko' ? parsed.language : defaults.language,
         accessibility: {
@@ -203,10 +205,11 @@ class SettingsStore {
 export const settings = new SettingsStore();
 
 /** Human-readable label for a KeyboardEvent.code. */
-/** Whether a saved sensitivity is just an earlier default (8; 9 or 10 before that; 5 from before the 10 change), not a choice. */
+/** Whether a saved sensitivity is just an earlier default (4.5; 8 before that; 9 or 10 before that; 5 from before the 10 change), not a choice. */
 function oldDefaultSens(c: Partial<Settings['controls']> | undefined): boolean {
   const v = c?.sensitivity;
   if (v === undefined) return true;
+  if (c?.sensDefault45) return v === 4.5;
   if (c?.sensDefault8) return v === 8;
   return v === 10 || v === 9 || (v === 5 && !c?.sensDefault10);
 }

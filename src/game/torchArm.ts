@@ -29,6 +29,25 @@ const RAISE_S = 0.45;
 /** Seconds from held back into the coat. */
 const STOW_S = 0.65;
 
+/**
+ * His phone (phone.glb, 15 cm), in the same hand (2027-01-02, user): the torch goes into the coat first. Its middle from
+ * the wrist (the hand's axes), how far its top leans from the fingers toward the thumb, and the fingers round its back.
+ */
+const PHONE = {
+  at: new THREE.Vector3(0.022, 0.112, 0.027),
+  lean: 0.75,
+  roll: 0.12,
+  Index: [0.08, 0.12, 0.1],
+  Middle: [0.2, 0.5, 0.6],
+  Ring: [0.3, 0.7, 0.65],
+  Pinky: [0.42, 0.75, 0.6],
+  thumb: [[0.2, -0.05, -0.15], [0, 0, 0.1], [0.05, 0, 0.1]],
+  /** Its middle from the eye (right, up, ahead, m): under the phone drawn on the screen; and as a mirror shows him. */
+  eye: new THREE.Vector3(0.3, -0.1, -0.34),
+  aside: new THREE.Vector3(0.08, -0.34, -0.25),
+  elbow: { right: 0.35, down: 1, back: 0.35 },
+};
+
 const Y = new THREE.Vector3(0, 1, 0);
 const ease = (x: number): number => THREE.MathUtils.smoothstep(x, 0, 1);
 
@@ -71,7 +90,12 @@ export function placeHand(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE
  */
 export class TorchArm {
   private up = 0;
-  private lit = false;
+  /** What is, or comes next, in the hand. */
+  private item: 'torch' | 'phone' = 'torch';
+  private want: 'torch' | 'phone' | null = null;
+  private readonly grip: Record<'torch' | 'phone', { bone: THREE.Object3D; q: THREE.Quaternion }[]> = { torch: [], phone: [] };
+  private readonly eye = new THREE.Vector3();
+  private pitch = 0;
   /** The walk's own arm of this frame, and where the torch is held and points: for the mirror. */
   private readonly walk = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly aim = new THREE.Vector3();
@@ -82,21 +106,21 @@ export class TorchArm {
   private readonly arm: THREE.Object3D;
   private readonly fore: THREE.Object3D;
   private readonly hand: THREE.Object3D;
-  private readonly fingers: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
   private readonly glass: THREE.MeshStandardMaterial[] = [];
   private readonly slant = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -SLANT);
 
   constructor(
     bone: (n: string) => THREE.Object3D,
     private torch: THREE.Object3D,
+    private phone: THREE.Object3D,
   ) {
     this.arm = bone('RightArm');
     this.fore = bone('RightForeArm');
     this.hand = bone('RightHand');
     for (const [f, bend] of Object.entries(FINGER)) {
-      bend.forEach((a, i) => this.fingers.push({ bone: bone(`RightHand${f}${i + 1}`), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a) }));
+      bend.forEach((a, i) => this.grip.torch.push({ bone: bone(`RightHand${f}${i + 1}`), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a) }));
     }
-    THUMB.forEach((q, i) => this.fingers.push({ bone: bone(`RightHandThumb${i + 1}`), q: new THREE.Quaternion(...q).normalize() }));
+    THUMB.forEach((q, i) => this.grip.torch.push({ bone: bone(`RightHandThumb${i + 1}`), q: new THREE.Quaternion(...q).normalize() }));
     // the hand's axes: +Y to the fingers, +Z out of the palm, +X to the side of the first finger, where the beam goes
     torch.position.copy(IN_HAND);
     const beam = new THREE.Vector3(Math.cos(SLANT), Math.sin(SLANT), 0);
@@ -118,11 +142,41 @@ export class TorchArm {
       }
     });
     this.hand.add(torch);
+    mergeScenery(phone, () => {});
+    phone.visible = false;
+    phone.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = false;
+      m.frustumCulled = false;
+    });
+    this.hand.add(phone);
+    this.holdPhone(bone);
   }
 
-  /** lit: it is with him, on, and wanted in the hand; else it goes into the coat. */
-  set(lit: boolean): void {
-    this.lit = lit;
+  /** The phone's place in the hand, and the fingers round it (PHONE). */
+  private holdPhone(bone: (n: string) => THREE.Object3D): void {
+    this.phone.position.copy(PHONE.at);
+    this.phone.quaternion.setFromEuler(new THREE.Euler(0, PHONE.roll, -PHONE.lean, 'ZYX'));
+    this.grip.phone = [];
+    for (const f of ['Index', 'Middle', 'Ring', 'Pinky'] as const)
+      PHONE[f].forEach((a, i) => this.grip.phone.push({ bone: bone(`RightHand${f}${i + 1}`), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a) }));
+    PHONE.thumb.forEach(([a, b, c], i) => this.grip.phone.push({ bone: bone(`RightHandThumb${i + 1}`), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(a, b, c)) }));
+  }
+
+  /** What is wanted in the hand: the torch (with him, and on) or his phone; null: into the coat. */
+  set(want: 'torch' | 'phone' | null): void {
+    this.want = want;
+  }
+
+  /** How far the torch is up, 0 .. 1. */
+  get torchUp(): number {
+    return this.item === 'torch' ? this.up : 0;
+  }
+
+  /** How far he holds the phone up, 0 .. 1. */
+  get phoneUp(): number {
+    return this.item === 'phone' ? ease(Math.max(0, (this.up - AT_POCKET) / (1 - AT_POCKET))) : 0;
   }
 
   /** How far the arm is up, 0 .. 1. */
@@ -132,23 +186,30 @@ export class TorchArm {
 
   /** At once, without the movement (a scene that starts with the torch on). */
   snap(): void {
-    this.up = this.lit ? 1 : 0;
+    if (this.want) this.item = this.want;
+    this.up = this.want ? 1 : 0;
   }
 
-  /** After the walk is posed and the body is in place. aim: the world point where the beam goes; hold: where the wrist is (world). */
-  update(dt: number, aim: THREE.Vector3, yaw: number, hold: THREE.Vector3): void {
-    this.up = THREE.MathUtils.clamp(this.up + (this.lit ? (this.up < AT_POCKET ? (dt / REACH_S) * AT_POCKET : (dt / RAISE_S) * (1 - AT_POCKET)) : -dt / STOW_S), 0, 1);
-    this.torch.visible = this.up > AT_POCKET;
+  /** After the walk is posed and the body is in place. aim: the world point where the beam goes; hold: where the wrist is (world); eye and pitch: his view, for the phone. */
+  update(dt: number, aim: THREE.Vector3, yaw: number, hold: THREE.Vector3, eye: THREE.Vector3, pitch: number): void {
+    // one thing after the other: what is in the hand goes into the pocket, and the next comes out of it
+    if (this.want && this.want !== this.item && this.up <= AT_POCKET) this.item = this.want;
+    const rise = this.want === this.item;
+    this.up = THREE.MathUtils.clamp(this.up + (rise ? (this.up < AT_POCKET ? (dt / REACH_S) * AT_POCKET : (dt / RAISE_S) * (1 - AT_POCKET)) : -dt / STOW_S), 0, 1);
+    this.torch.visible = this.item === 'torch' && this.up > AT_POCKET;
+    this.phone.visible = this.item === 'phone' && this.up > AT_POCKET;
     for (const g of this.glass) {
       g.emissiveIntensity = this.burning ? 6 : 0;
       g.opacity = this.burning ? 1 : 0.35;
     }
     if (this.up <= 0) return;
-    for (const f of this.fingers) f.bone.quaternion.slerp(f.q, ease(this.up / AT_POCKET));
+    for (const f of this.grip[this.item]) f.bone.quaternion.slerp(f.q, ease(this.up / AT_POCKET));
     [this.arm, this.fore, this.hand].forEach((b, i) => this.walk[i].copy(b.quaternion));
     this.aim.copy(aim);
     this.hold.copy(hold);
     this.yaw = yaw;
+    this.eye.copy(eye);
+    this.pitch = pitch;
     this.pose(false);
   }
 
@@ -184,7 +245,19 @@ export class TorchArm {
     placeHand(this.arm, this.fore, this.hand, pocket, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(down.clone().cross(inward), down, inward)), pole);
     const stowed = bones.map((b, i) => walk[i].clone().slerp(b.quaternion, reach));
 
-    if (raise > 0) {
+    if (raise > 0 && this.item === 'phone') {
+      bones.forEach((b, i) => b.quaternion.copy(walk[i]));
+      this.arm.updateMatrixWorld(true);
+      // in front of him with the screen to his eyes; for his own view it goes with the tilt of it
+      const at = (aside ? PHONE.aside : PHONE.eye).clone().applyEuler(new THREE.Euler(aside ? 0 : this.pitch, yaw, 0, 'YXZ')).add(this.eye);
+      const face = this.eye.clone().sub(at).normalize();
+      const top = Y.clone().addScaledVector(face, -Y.dot(face)).normalize();
+      const handQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(top.clone().cross(face), top, face)).multiply(this.phone.quaternion.clone().invert());
+      const wrist = at.sub(this.phone.position.clone().applyQuaternion(handQ));
+      const e = PHONE.elbow;
+      placeHand(this.arm, this.fore, this.hand, wrist, handQ, right.clone().multiplyScalar(e.right).addScaledVector(Y, -e.down).addScaledVector(ahead, -e.back).normalize());
+      bones.forEach((b, i) => stowed[i].slerp(b.quaternion, raise));
+    } else if (raise > 0) {
       bones.forEach((b, i) => b.quaternion.copy(walk[i]));
       this.arm.updateMatrixWorld(true);
       // held: the hand is turned as the beam goes, the palm up under the barrel

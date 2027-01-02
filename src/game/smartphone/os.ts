@@ -51,9 +51,15 @@ export interface PhoneHooks {
   extraCalls?(): CallRec[];
   /**
    * Photos the story wants sent from this phone (Aaron's scene photos, to David): to whom, which thread, and which
-   * photos are there now. None: nothing to send. `why` says why they cannot go yet (no photo of the victim).
+   * photos are there now, with what he writes after them (`line`). None: nothing to send. `why` says why they cannot go yet (no photo of the victim).
    */
-  outbox?(): { to: string; thread: string; photos: string[]; done: boolean; why?: Tx } | undefined;
+  outbox?(): { to: string; thread: string; photos: string[]; done: boolean; why?: Tx; line: Tx } | undefined;
+  /** Messages he can answer with in this thread, without any photo. */
+  replies?(thread: string): { id: string; text: Tx }[];
+  /** One of them has gone. */
+  replied?(thread: string, id: string): void;
+  /** Somebody is writing in this thread right now. */
+  typing?(thread: string): boolean;
   /** The player pressed send: the photos are in the thread now. */
   sentPhotos?(to: string, photos: string[]): void;
   /** Photos the game adds (Aaron's scene photos). */
@@ -72,6 +78,8 @@ export interface PhoneSpec {
   passcode?: string;
   /** Extra class on the device (placement on screen). */
   variant: 'table' | 'hand';
+  /** Only held up for a look (a text has come in): it takes no keys and no mouse, and the player walks on. */
+  glance?: boolean;
 }
 
 type View = { app: AppId; page: string; arg?: string };
@@ -155,16 +163,16 @@ export class Smartphone implements Layer {
       nav,
       this.dim,
     ]);
-    this.root = h('div', { class: `sp sp--${spec.variant}`, role: 'dialog', 'aria-modal': 'true' }, [
+    this.root = h('div', { class: `sp sp--${spec.variant}${spec.glance ? ' sp--glance' : ''}`, role: 'dialog', 'aria-modal': spec.glance ? 'false' : 'true' }, [
       device,
       // the key line under the phone only the first few times it comes up; then it is in the briefing
-      earlyHint('phone') ? h('div', { class: 'sp-hint', text: tr(UI.hint) }) : null,
+      !spec.glance && earlyHint('phone') ? h('div', { class: 'sp-hint', text: tr(UI.hint) }) : null,
     ]);
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root && !this.callLayer) this.spec.hooks.close(); // never in the middle of a call
     });
     parent.append(this.root);
-    input.push(this);
+    if (!spec.glance) input.push(this);
     this.applyBrightness();
     this.draw();
     this.tickId = window.setInterval(() => this.drawStatus(), 1000);
@@ -371,6 +379,45 @@ export class Smartphone implements Layer {
   /** Redraws the current screen (after state changed). */
   refresh(): void {
     this.draw(false);
+  }
+
+  /** Something came into this thread, or its other side began to write: shown at once if it is open, down at its end. */
+  arrived(thread: string): void {
+    const s = this.cur;
+    if (s.kind !== 'app' || (s.view.app !== 'messages' && s.view.app !== 'messenger')) return;
+    if (s.view.arg !== undefined && s.view.arg !== thread) return;
+    if (this.screen.querySelector('.is-writing, .sp-sendsheet')) return; // not under what he is writing
+    this.refresh();
+    if (s.view.arg === thread) this.toEnd();
+  }
+
+  private banner: HTMLElement | null = null;
+
+  /** A message that has just come in, let down from the top of the screen for `ms`; a touch opens its chat. */
+  alert(a: { app: 'messages' | 'messenger'; thread: string; from: string; kind: string; text: string }, ms: number): void {
+    const s = this.cur;
+    if (s.kind === 'lock' || (s.kind === 'app' && s.view.arg === a.thread)) return; // he is looking at it
+    this.banner?.remove();
+    const el = h('button', { class: 'sp-alert', type: 'button', tabindex: '-1', onclick: () => {
+      el.remove();
+      this.open(a.app, a.app === 'messages' ? 'thread' : 'chat', a.thread);
+    } }, [h('span', { class: 'sp-alert-head' }, [h('b', { text: a.from }), h('span', { text: a.kind })]), h('span', { class: 'sp-alert-text', text: a.text })]);
+    this.banner = el;
+    this.root.querySelector('.sp-device')?.append(el);
+    this.after(ms, () => el.remove());
+  }
+
+  /** Put back into the pocket after a glance. */
+  lower(): void {
+    this.root.classList.add('is-down');
+  }
+
+  /** The open chat down to its newest message (after the redraw has put the old place back). */
+  toEnd(): void {
+    requestAnimationFrame(() => {
+      const sc = this.screen.querySelector('.sp-scroll');
+      if (sc) sc.scrollTop = sc.scrollHeight;
+    });
   }
 
   private show(s: Screen): void {
